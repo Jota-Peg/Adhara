@@ -23,19 +23,15 @@ import './summary.css';
 
 export type SummaryTab = 'scan' | 'references';
 const TABS: SummaryTab[] = ['scan', 'references'];
-/** Rows of a list that opens (the files of a rule, the references that leave a folder) shown at first and per "Show more". */
 const PAGE = 30;
-/** Extensions of the files of other types named in their row; the rest is counted. */
 const EXTENSIONS_SHOWN = 6;
 
-/** A size as the Summary writes it: bytes, then KB and MB with one decimal (1,024 bytes each). */
 export function sizeText(bytes: number, t: Translator['t']) {
   if (bytes < 1024) return t('{size} B', { size: bytes });
   if (bytes < 1024 * 1024) return t('{size} KB', { size: Math.round(bytes / 102.4) / 10 });
   return t('{size} MB', { size: Math.round(bytes / 104857.6) / 10 });
 }
 
-/** The title of the Summary: which project its numbers are of. */
 export function summaryTitle(model: Model, project: string, t: Translator['t']) {
   const root = model.roots.find((item) => item.path === project);
   return root ? t('Summary · {project}', { project: root.name }) : t('Summary · all projects');
@@ -45,18 +41,13 @@ type Row = {
   key: string;
   name: ReactNode;
   detail?: ReactNode;
-  /** The full detail in the tooltip, when it is not the detail itself (a text detail is its own tooltip). */
   detailTitle?: string;
   number?: ReactNode;
-  /** The number (or the word in its place) is a warning or a problem: only it takes the colour. */
   tone?: 'warning' | 'problem';
-  /** The name opens something: the Audit, a file, the evidence. */
   onSelect?: () => void;
   title?: string;
-  /** The row opens a list under it. */
   expanded?: boolean;
   onToggle?: () => void;
-  /** A row of a list that opened. */
   nested?: boolean;
 };
 
@@ -109,7 +100,6 @@ function Block({
   rows,
 }: {
   id: string;
-  /** Without a title: rows apart from the block above, under a line. */
   title?: ReactNode;
   detail?: ReactNode;
   number?: ReactNode;
@@ -117,7 +107,6 @@ function Block({
   numberTitle?: string;
   rows: Row[];
 }) {
-  // The same kind of block repeats with every project: the heading's id is the block's own.
   const heading = useId();
   return (
     <section
@@ -149,12 +138,6 @@ function Block({
   );
 }
 
-/**
- * The Summary: one place for the numbers of the scan, in two tabs of lists with columns. **Scan**: what was
- * listed and read, in parts that add up to the files listed. **References**: the
- * references written in the project, then those of the folder of the active view, as its map sums them.
- * Numbers that are observations open the Audit; files open in the inspector.
- */
 export function SummaryContent({
   model,
   project,
@@ -170,10 +153,8 @@ export function SummaryContent({
   onFocused,
 }: {
   model: Model;
-  /** An opened root, or `everyProject`. */
   project: string;
   setProject: (value: string) => void;
-  /** The folder of the active view ('' on Home); its block shows only when it is of `project`. */
   folder: string;
   tab: SummaryTab;
   setTab: (value: SummaryTab) => void;
@@ -181,7 +162,6 @@ export function SummaryContent({
   onEdge: (id: string) => void;
   onLimits: (cause: PartialCause) => void;
   onUnresolved: () => void;
-  /** Puts the focus on the chosen tab (when the Summary was opened by its button); `onFocused` says it did. */
   focusTab?: boolean;
   onFocused?: () => void;
 }) {
@@ -189,7 +169,6 @@ export function SummaryContent({
   const tabs = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Record<string, number>>({});
-  // The row that takes the focus once it is drawn: the first of the page that "Show more" brought.
   const [focusRow, setFocusRow] = useState('');
   useEffect(() => {
     if (!focusRow) return;
@@ -244,10 +223,6 @@ export function SummaryContent({
       tabs.current?.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus(),
     );
   }
-  /**
-   * A list a page at a time, with "Show more": one that opened under its row, or (`first`, not nested) the
-   * rows of a block, with the first page shown.
-   */
   function listed<T>(
     key: string,
     items: T[],
@@ -292,7 +267,6 @@ export function SummaryContent({
     const rest = facts.extensions.length - EXTENSIONS_SHOWN;
     if (rest > 0) extensions.push(plural(rest, '+{count} more', '+{count} more'));
     const cut = inventoryCut(model, chosen);
-    // A row with zero is left out, except the files not read by a limit: its zero says the scan was whole.
     const files = (
       [
         {
@@ -436,7 +410,6 @@ export function SummaryContent({
       row.key === 'unresolved' ? facts.notFound || facts.expected : row.number !== formatNumber(0),
     );
     const blocks = [<Block key="project" id="project-references" rows={project} />];
-    // The folder of the view, when it is of the project shown.
     const folderNode = folder ? nodes.get(folder) : undefined;
     if (
       folderNode?.kind === 'directory' &&
@@ -485,10 +458,7 @@ export function SummaryContent({
       const arriveWords = sums.inbound
         .map((group) => count(inboundWord(t, group.kind, group.projects), group.relations))
         .join(' · ');
-      // The folder by its path in the project, and the root as the root, so that its numbers are not read as
-      // those of a folder inside it.
       const root = model.roots.find((item) => item.path === folder);
-      // The open projects inside the folder: its map sums their references too, the project's block does not.
       const nested = model.roots.filter(
         (item) => item.path !== folder && within(item.path, folder),
       );
@@ -620,12 +590,6 @@ export function SummaryContent({
   );
 }
 
-/**
- * The Summary in a box under its button of the top bar. Esc closes it, with the focus back on the button; so
- * does a press outside the box and the button, and the focus going to another control of the page. A press
- * inside (a heading, a number, the edge, the scroll bar) or a drag that selects text keeps it open. What a
- * link of it opens closes it first.
- */
 export function SummaryPopover({
   anchor,
   title,
@@ -634,15 +598,12 @@ export function SummaryPopover({
   children,
 }: {
   anchor: RefObject<HTMLButtonElement | null>;
-  /** The whole title, the name of the box. */
   title: string;
-  /** The title on screen, when the project selector already says the project. */
   heading?: string;
   onClose: (focus: boolean) => void;
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  // Placed in the first render, so that the tab can take the focus as soon as the box shows.
   const [place] = useState<CSSProperties>(() => {
     const rect = anchor.current?.getBoundingClientRect();
     const footer = document.querySelector('.app-footer')?.getBoundingClientRect();
@@ -658,7 +619,6 @@ export function SummaryPopover({
       const target = event.target as Node;
       if (!panel.current?.contains(target) && !anchor.current?.contains(target)) onClose(false);
     };
-    // In the capture phase and wherever the focus is: this Esc only closes the Summary.
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape' || document.querySelector('[aria-modal="true"]')) return;
       event.preventDefault();
@@ -675,8 +635,6 @@ export function SummaryPopover({
       window.removeEventListener('resize', resize);
     };
   }, [anchor, onClose]);
-  // Only the focus taken by another control closes it: a press on text inside, which no control takes,
-  // leaves the focus nowhere, and the press outside is the `pointerdown` above.
   const leave = (event: FocusEvent) => {
     const next = event.relatedTarget as Node | null;
     if (next && !panel.current?.contains(next) && !anchor.current?.contains(next)) onClose(false);

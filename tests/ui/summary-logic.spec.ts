@@ -1,4 +1,3 @@
-// The numbers of the Summary as pure functions (src/summary.ts): the scan and the references of a project.
 import { expect, test } from '@playwright/test';
 import {
   everyProject,
@@ -61,11 +60,6 @@ const rule = (harness: string, base: string, name: string, load: string, files: 
 const settings = '/r/.claude/settings.json';
 const local = '/r/.claude/settings.local.json';
 
-/**
- * Two open projects, `r` and `o`. In `r`: fourteen files listed (eight read, one of them JSON read in part; one past
- * the size limit; one that failed; four of other types), a symlink, a folder that failed to list, a missing
- * target, the files of Claude Code and AGENTS.md, three hooks. In `o`: two files and a settled missing target.
- */
 function fixture(): Model {
   const nodes = [
     node('/r', 'directory'),
@@ -114,7 +108,6 @@ function fixture(): Model {
       raw: '$CLAUDE_PROJECT_DIR/.claude/hooks/guard.sh',
       evidence: 'PreToolUse[Bash]: $CLAUDE_PROJECT_DIR/.claude/hooks/guard.sh',
     }),
-    // Evidence cut before the event: the observation of the hook says it.
     edge(local, '/r/.claude/hooks/guard.sh', 'hook', {
       line: 3,
       raw: '.claude/hooks/guard.sh',
@@ -123,7 +116,6 @@ function fixture(): Model {
   ];
   const issues = [
     issue('broken', { node: settings, line: 10, target: '.claude/hooks/missing.sh' }),
-    // Another observation on the same line, about another word of the command: not this hook's.
     issue('broken', { node: settings, line: 10, target: 'other.sh' }),
     issue('hook-not-executable', {
       node: settings,
@@ -199,7 +191,6 @@ test('summary logic: the extension of a name, as the Scan tab groups files', () 
 
 test('summary logic: the scan of one project adds up to the files listed, without the symlink and the other project', () => {
   const facts = scanFacts(fixture(), '/r');
-  // Read: AGENTS.md, CLAUDE.md, a.md, c.json (in part), docs/d.md, the two settings and SKILL.md.
   expect(facts).toEqual({
     listed: 14,
     read: 8,
@@ -250,11 +241,9 @@ test('summary logic: files outside the projects are not counted in any view', ()
 
 test('summary logic: the items left out by the inventory limit, of one project or of all', () => {
   const model = fixture();
-  // Five items of docs/ past the limit in r; nothing of o's first-level folders.
   expect(inventoryCut(model, '/r')).toEqual({ omitted: 5, atLeast: false });
   expect(inventoryCut(model, '/o')).toBeNull();
   expect(inventoryCut(model, everyProject)).toEqual({ omitted: 9, atLeast: false });
-  // One project open: the whole count of the scan, even with no first-level folder to say it.
   const one = { ...model, roots: model.roots.slice(0, 1) } as Model;
   one.stats = {
     ...model.stats,
@@ -267,7 +256,6 @@ test('summary logic: the items left out by the inventory limit, of one project o
 
 test('summary logic: the references written in a project, by syntax, and the distinct targets not found', () => {
   const model = fixture();
-  // In r: two Markdown links, one written path and one import (the scope arrow is not written); three hooks.
   const facts = referenceFacts(model, '/r', new Set());
   expect(facts).toEqual({
     written: 7,
@@ -280,21 +268,18 @@ test('summary logic: the references written in a project, by syntax, and the dis
     notFound: 2,
     expected: 0,
   });
-  // Every project, with o's missing target marked as expected: counted apart.
   const all = referenceFacts(model, everyProject, new Set(['/o/gone.md']));
   expect([all.written, all.notFound, all.expected]).toEqual([9, 2, 1]);
 });
 
 test('summary logic: the items of a folder by kind', () => {
   const { folders, files, symlinks, sums } = folderFacts(fixture(), '/r');
-  // docs/ and .claude/; the symlink apart; nine files (the missing targets are not items).
   expect([folders, files, symlinks]).toEqual([2, 9, 1]);
   expect(sums.items).toHaveLength(12);
 });
 
 test('summary logic: the lists of a folder, what leaves it and what arrives, leave out the scope relations', () => {
   const model = fixture();
-  // A scope relation into docs/, as the reader writes one from an ancestor's instructions, and one out of it.
   model.edges.push(
     edge('/r/AGENTS.md', '/r/docs/d.md', 'scope'),
     edge('/r/docs/d.md', '/r/AGENTS.md', 'scope'),
@@ -313,7 +298,6 @@ test('summary logic: a path from its project, with the name of another one', () 
   expect(placeOf(model, '/r/docs/d.md', '/r')).toBe('docs/d.md');
   expect(placeOf(model, '/o/AGENTS.md', '/r')).toBe('o/AGENTS.md');
   expect(placeOf(model, '/r/docs/d.md', everyProject)).toBe('r/docs/d.md');
-  // A project's root, its own or another, by its name: never "." nor "o/.".
   expect(placeOf(model, '/r', '/r')).toBe('r');
   expect(placeOf(model, '/o', '/r')).toBe('o');
   expect(placeOf(model, '/elsewhere/x.md', '/r')).toBe('/elsewhere/x.md');

@@ -16,7 +16,7 @@ import tempfile
 
 try:
     from server.protected import MESSAGE as PROTECTED_MESSAGE, is_protected
-except ModuleNotFoundError:  # Direct invocation: python3 tests/create_audit_lab.py
+except ModuleNotFoundError:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server.protected import MESSAGE as PROTECTED_MESSAGE, is_protected
 
@@ -106,7 +106,6 @@ SYMLINKS = {'aurora/atalho.md': '../sentinelas/segredo-sintetico.md',
 
 
 def oracle():
-    """Authored expectations use paths relative to the laboratory, not scan output."""
     a = 'aurora/AGENTS.md'
     def edge(source, target, kind, line, evidence, origin=None):
         return dict(source=source, target=target, kind=kind, line=line,
@@ -147,12 +146,9 @@ def oracle():
             {'code': 'symlink', 'node': 'aurora/atalho-pasta'},
             {'code': 'limit', 'node': 'aurora/limites/grande.md'},
             {'code': 'unreadable', 'node': 'aurora/limites/invalido-utf8.md'},
-            # No explicit path from the entries: links.md is cited by nobody (orphan);
-            # caminho.md is cited only by links.md, itself without a path (island).
             {'code': 'unreachable', 'node': 'aurora/links.md', 'class': 'orphan', 'inbound': 0},
             {'code': 'unreachable', 'node': 'aurora/documentos/caminho.md', 'class': 'island', 'inbound': 1},
         ],
-        # Structural review aids: reported as signals, never as issues.
         'signals': [
             {'code': 'repeated-reference', 'node': a, 'line': 3},
             {'code': 'cycle'},
@@ -175,7 +171,6 @@ def oracle():
 
 
 def _open_directory(path):
-    """Pin ancestors so symlink parents (including races) cannot redirect writes."""
     descriptor = os.open(path.anchor, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         for part in path.parts[1:]:
@@ -211,7 +206,6 @@ def _write(root_fd, relative, data=None, link=None):
 
 
 def fingerprint(root):
-    """Snapshot without traversing symlinks; metadata files are outside test roots."""
     records = {}
     for folder, dirs, files in os.walk(root, followlinks=False):
         for name in sorted(dirs + files):
@@ -231,7 +225,6 @@ def fingerprint(root):
 
 def create_lab(destination=None):
     if destination is None:
-        # mkdtemp reserves the container exclusively; user-owned datasets are never reused.
         destination = Path(tempfile.mkdtemp(prefix='aae-audit-', dir='/tmp')) / 'lab'
     raw = Path(destination).expanduser()
     if '..' in raw.parts:

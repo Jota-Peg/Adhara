@@ -1,5 +1,3 @@
-"""The harness tables v2 (server/harness.py, TABLES): every rule well formed and grounded in its evidence, and no
-pattern that reaches a file a harness keeps private."""
 import copy
 from pathlib import Path
 import re
@@ -16,8 +14,6 @@ RULE_KEYS = {'id', 'patterns', 'anchor', 'load', 'order', 'layer', 'limit', 'con
 CHAINS = ('disk-cwd', 'repo-cwd')
 RUN = re.compile(r'test:(claude-code|codex):[TC]\d')
 GLOB = re.compile(r'[*?\[]')
-# Names a harness keeps for itself under a user base: credentials, history, transcripts, caches. A folder
-# ends in '/'; under `antigravity-cli/` only its settings and skills are read.
 PRIVATE = {
     'claude': ('.claude.json', '.credentials.json', 'history.jsonl', 'x.jsonl', 'rules/x.jsonl', 'agent-memory/a/x.jsonl', 'projects/',
                'plugins/', 'todos/', 'shell-snapshots/', 'file-history/', 'sessions/'),
@@ -58,7 +54,6 @@ class TableTests(unittest.TestCase):
                     self.assertIsNone(GLOB.search(path), path)
                 ids = [rule['id'] for rule in table['rules']]
                 self.assertEqual(len(ids), len(set(ids)), ids)
-                # A table that cites runs of the harness says which version ran.
                 ran = any(RUN.fullmatch(item) for rule in table['rules'] for item in rule['evidence'])
                 self.assertEqual(table['tested'] is not None, ran)
         self.assertEqual({name: (table['detect']['at'], table['detect']['any']) for name, table in harness.TABLES.items()}, {
@@ -69,7 +64,6 @@ class TableTests(unittest.TestCase):
             'cursor': ('root', ('.cursor/', '.cursorrules')),
             'antigravity': ('root', ('GEMINI.md', '.agents/GEMINI.md', '.agents/rules/', '.agent/rules/', '.agent/skills/', '_agents/rules/',
                                      '_agents/skills/', '_agent/rules/', '_agent/skills/'))})
-        # A note is what the app never knows of a harness; each one belongs to a table.
         self.assertEqual(sorted(code for table in harness.TABLES.values() for code in table['notes']), sorted(harness.NOTES))
 
     def test_every_rule_has_evidence_a_grade_and_the_source_of_its_evidence(self):
@@ -83,7 +77,6 @@ class TableTests(unittest.TestCase):
                 runs = [item for item in rule['evidence'] if RUN.fullmatch(item)]
                 rows = [item for item in rule['evidence'] if item not in runs]
                 self.assertEqual([item for item in rows if item not in harness.SOURCES], [])
-                # A run is of the harness the table describes.
                 self.assertEqual({item.split(':')[1] for item in runs} - {name}, set())
                 self.assertTrue(rows, 'every rule cites the documentation or the code as well')
                 self.assertIn(rule['grade'], harness.GRADES)
@@ -146,7 +139,6 @@ class TableTests(unittest.TestCase):
                     self.assertEqual(limit['unit'] == 'window', limit['value'] < 1)
                 self.assertIs(type(rule['reach']), bool)
                 if rule['load'] in {'never', 'unknown'}:
-                    # Only a file below the working folder, which a session started in its folder loads, reaches.
                     self.assertEqual(rule['reach'], rule['reason'] == 'below-cwd')
         self.assertEqual(used, set(harness.CONDITIONS), 'a condition nobody uses leaves the vocabulary')
         self.assertEqual(used_unknowns, set(harness.UNKNOWNS) - {'user-settings-default', 'hook-output', 'import-excluded'})
@@ -178,8 +170,6 @@ class TableTests(unittest.TestCase):
                         self.assertEqual(len({rule['order'] for rule in members}), len(members))
 
     def test_no_pattern_of_a_folder_outside_the_project_starts_with_a_wildcard(self):
-        # Inventory under a user, system or memory folder opens only what the literal start of a pattern names. The
-        # one exception is the listing of the memory folder itself, one level deep.
         starts = sorted((name, rule['id'], pattern) for name, rule in rules() if external(rule['anchor'])
                         for pattern in rule['patterns'] if GLOB.search(pattern.split('/')[0]))
         self.assertEqual(starts, [('claude-code', 'memory-topics', '*.md')])
@@ -193,7 +183,6 @@ class TableTests(unittest.TestCase):
                         if not private.endswith('/'):
                             self.assertFalse(matches(pattern, private))
                         elif pattern.startswith(private):
-                            # No pattern starts with a wildcard: only a literal start can reach inside the folder.
                             self.assertTrue(pattern in READ_IN_PRIVATE or pattern.startswith(READ_IN_PRIVATE[1]), pattern)
 
     def test_the_plugin_folders_name_rules_of_both_forms(self):

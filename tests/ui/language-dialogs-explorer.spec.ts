@@ -6,12 +6,8 @@ import { join } from 'node:path';
 import { enterProject, folderSummary, newProfile, openOnly, writeTree } from './helpers';
 import { menuButton, runMenuAction } from './more-menu';
 
-// The interface language in the dialogs, the explorer and the Structure view: English from the code,
-// Portuguese from the pack, switched in the More menu without reloading. Runs as a new profile, with
-// nothing stored but the tour seen (the rest of the suite fixes Portuguese, see playwright.config.ts).
 test.use({ storageState: newProfile });
 
-/** The Projects menu is written in the language of the top bar, which is not migrated yet. */
 const projectsButton = (page: Page) =>
   page.locator('.app-header').getByRole('button', { name: /^(Projects|Projetos)$/ });
 async function runProjectsItem(page: Page, name: RegExp) {
@@ -29,7 +25,6 @@ async function openProject(page: Page) {
   return await openOnly(page, [root]);
 }
 
-/** A `{parameter}` or `<tag>` written out on the screen, in the text or in an attribute. */
 async function rawPhrases(page: Page) {
   return await page.evaluate(() => {
     const attributes = ['title', 'aria-label', 'placeholder'];
@@ -113,7 +108,6 @@ test('language: the explorer and the Structure view change language at once, wit
   page.on('pageerror', (error) => errors.push(error.message));
   const close = await openProject(page);
   await page.goto('/');
-  // Home lists the projects, without the explorer: the tree is in the project.
   await enterProject(page);
   await page.evaluate(() => ((window as unknown as { sameDocument: boolean }).sameDocument = true));
 
@@ -133,7 +127,6 @@ test('language: the explorer and the Structure view change language at once, wit
     'Referenced by',
     'Observations',
   ]);
-  // The counts of the folder, in English, are in the Summary.
   expect((await folderSummary(page)).kinds).toBe('1 folder · 2 files');
   await expect(structure.getByRole('button', { name: 'Show contents of docs' })).toBeVisible();
   expect(await rawPhrases(page)).toEqual([]);
@@ -148,7 +141,6 @@ test('language: the explorer and the Structure view change language at once, wit
     page.getByRole('region', { name: /^Estrutura de / }).locator('.structure-heading'),
   ).toHaveText(['Classe', 'Aponta para', 'Citado por', 'Observações']);
   await expect(page.getByRole('button', { name: 'Mostrar conteúdo de docs' })).toBeVisible();
-  // The same document: the change did not reload the page.
   expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
   expect(await rawPhrases(page)).toEqual([]);
 

@@ -7,11 +7,6 @@ import { useI18n } from './i18n';
 import { serverText } from './serverText';
 import { version } from '../package.json';
 
-/**
- * The Help dialog: how to use each part of the window, and the limits of the reading in force. `folder`, a
- * folder of an open project, lets it ask the server what each harness never shows the app. `exclusions`: the
- * folder patterns each open project leaves out (`exclude` of its agent-architecture.json).
- */
 export function HelpDialog({
   policy,
   exclusions = [],
@@ -176,7 +171,6 @@ export function HelpDialog({
   );
 }
 
-/** The `exclude` patterns of the scope of each open project, by project, in the order of the roots. */
 export function projectExclusions(model: Model | null | undefined) {
   if (!model) return [];
   return model.roots
@@ -189,10 +183,6 @@ export function projectExclusions(model: Model | null | undefined) {
     .filter((item) => item.patterns.length > 0);
 }
 
-/**
- * What the app never sees of each harness, whatever the project: the fixed notes of its table, as the
- * server writes them for any session (`notes` of /api/context), asked for when the section opens.
- */
 function NotSeen({ folder }: { folder: string }) {
   const { t } = useI18n();
   const [notes, setNotes] = useState<[ContextHarness, ContextNotice[]][] | null>(null);

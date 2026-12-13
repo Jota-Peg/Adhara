@@ -29,8 +29,6 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByLabel('Caminho da pasta').fill(folder);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-  // Opening selects the folder, not a file; AGENTS.md is chosen in its structure,
-  // which adds the folder as one more step of the history.
   await expect(page.locator('.inspector h2')).toHaveText(basename(folder));
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
@@ -56,7 +54,6 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
 
   await page.getByRole('button', { name: 'Arquivo', exact: true }).click();
   await expect(page.locator('.source-code')).toContainText('# Entry');
-  // Home is the list of projects: no file text, and neither the inspector nor the explorer.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await expect(page.locator('.source-code')).toHaveCount(0);
   await expect(page.locator('.inspector')).toHaveCount(0);
@@ -65,8 +62,6 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await page.keyboard.press('Alt+ArrowRight');
   await expect(page.locator('.breadcrumbs')).toHaveText('Início');
-  // Back to the file, where the explorer and the inspector are; settled once the explorer has slid in
-  // from the left edge (180 ms).
   await page.keyboard.press('Alt+ArrowLeft');
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await expect.poll(async () => (await page.locator('.explorer').boundingBox())?.x).toBe(0);
@@ -86,7 +81,6 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   expect(resized).toBe(smaller + 20);
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
   const bottom = page.getByRole('separator', { name: 'Altura do painel inferior' });
-  // Without a saved size the tool panel opens at 420 px, up to 800.
   await expect(bottom).toHaveAttribute('aria-valuenow', '420');
   await expect(bottom).toHaveAttribute('aria-valuemax', '800');
   await bottom.focus();
@@ -95,7 +89,6 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   const inspector = page.getByRole('separator', { name: 'Largura do inspetor' });
   await inspector.focus();
   await page.keyboard.press('ArrowLeft');
-  // From the 580 px it opens at, 20 px wider.
   await expect(inspector).toHaveAttribute('aria-valuenow', '600');
   await runMoreAction(page, 'Recolher explorador');
   await expect(page.locator('.explorer')).toBeHidden();
@@ -130,7 +123,6 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   await runMoreAction(page, 'Ativar tema escuro');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  // The reload opens on Home: into the project, on the map of its folder.
   await enterProject(page);
   await showMap(page);
   await runProjectsAction(page, 'Nova arquitetura');
@@ -159,18 +151,14 @@ test('navigation, adjustable panels, drafts, themes and compact workspace', asyn
   await page.setViewportSize({ width: 1536, height: 960 });
   await page.locator('.tree-item', { hasText: 'AGENTS.md' }).click();
   await page.locator('.breadcrumb-root').click();
-  // The folder opens in the mode of its view (the map, kept since the search): framed with the files in view.
   const folderMap = page.getByRole('button', { name: `Mapa de ${basename(folder)}`, exact: true });
   await expect(folderMap).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.react-flow__node-file').first()).toBeInViewport();
-  // Its structure, one switch away.
   await page.getByRole('button', { name: `Estrutura de ${basename(folder)}`, exact: true }).click();
   await expect(page.locator('.structure-row').first()).toBeInViewport();
-  // Its folder map, one switch away, is framed with the files in view.
   await folderMap.click();
   await expect(page.locator('.react-flow__node-file').first()).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath('navigation-directory.png') });
-  // The tree's project action is "Fechar".
   await page.getByRole('button', { name: `Fechar ${basename(folder)}`, exact: true }).click();
   await expect(page.locator('.breadcrumbs')).toHaveText('Início');
   await expect(page.getByRole('button', { name: 'Voltar seleção' })).toBeDisabled();

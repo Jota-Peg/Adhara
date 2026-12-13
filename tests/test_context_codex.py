@@ -1,17 +1,9 @@
-"""What Codex loads in a session (server/context.py, table `codex`), against what the real harness did.
-
-C1 to C8 are the runs of Codex CLI 0.174.0 (`codex debug prompt-input`) on synthetic trees with marker files
-(`test:codex:C<n>` in the table's evidence). Each test rebuilds the tree of a run under a synthetic HOME, with
-the user's `config.toml` the run had, and checks that `resolve` gives the files, the order, the cut and the masks
-the harness gave.
-"""
 from tests.context_model import Tree, context
 
 KIB = 1024
 
 
 def unsure(code):
-    """An unknown condition as the answer gives it, with its sentence."""
     return {'code': code, 'state': 'unknown', 'message': context.UNSURE[code]}
 
 
@@ -37,8 +29,6 @@ class CodexTree(Tree):
 
 
 class ChainC1(CodexTree):
-    """C1: one file per folder, from the repository root down to the working folder."""
-
     def tree(self, top):
         for folder, marker in (('', 'ROOT'), ('a', 'A'), ('a/b', 'B'), ('a/b/c', 'C'), ('sibling', 'SIBLING')):
             self.write(top / folder / 'AGENTS.md', marker + '\n')
@@ -51,7 +41,6 @@ class ChainC1(CodexTree):
         self.assertEqual({(entry['rule'], entry['kind'], entry['grade'], entry['source']) for entry in result['start']},
                          {('project-instructions', 'instructions', 'observed', 'test:codex:C1')})
         self.assertEqual(result['orderBasis'], 'observed')
-        # The folder below comes in never; the sibling is no part of this session.
         self.assertEqual(self.reasons(result), {'a/b/c/AGENTS.md': 'below-cwd'})
         self.assertEqual(result['totals']['start'], {'files': 3, 'bytes': 9, 'complete': True})
 
@@ -86,8 +75,6 @@ class ChainC1(CodexTree):
 
 
 class ChoiceByFolderC2(CodexTree):
-    """C2: in a folder, the override, then AGENTS.md, then the fallback names; chosen by existence, not content."""
-
     FALLBACK = 'project_doc_fallback_filenames = ["TEAM_GUIDE.md"]\n'
 
     def test_c2a_the_override_takes_the_folder(self):
@@ -147,8 +134,6 @@ class ChoiceByFolderC2(CodexTree):
 
 
 class CeilingC3(CodexTree):
-    """C3: 32 KiB for the whole chain, spent from the root down; the deeper file is the one cut."""
-
     def setUp(self):
         super().setUp()
         self.write(self.repo / 'AGENTS.md', 'r' * (20 * KIB))
@@ -196,8 +181,6 @@ class CeilingC3(CodexTree):
 
 
 class TrustC4(CodexTree):
-    """C4: AGENTS.md leaves only with an explicit `untrusted`; the project's `.codex` counts only with `trusted`."""
-
     def setUp(self):
         super().setUp()
         self.write(self.repo / 'AGENTS.md', 'AG\n')
@@ -214,7 +197,6 @@ class TrustC4(CodexTree):
         self.config()
         result = self.resolve(self.repo)
         self.assertEqual(self.started(result), ['AGENTS.md'])
-        # No decision has a reason of its own, apart from an explicit `untrusted` (c4c).
         self.assertEqual(self.project(result), {'.codex/config.toml': ('never', 'undecided'), '.codex/hooks.json': ('never', 'undecided'),
                                                 '.codex/agents/helper.toml': ('never', 'undecided')})
         self.assertEqual(result['start'][0]['conditions'], [{'code': 'one-per-folder', 'state': 'met'}, {'code': 'not-untrusted', 'state': 'met'}])
@@ -262,8 +244,6 @@ class TrustC4(CodexTree):
 
 
 class GlobalC5(CodexTree):
-    """C5: the user's file comes before the project's and does not spend the ceiling; an empty override falls back."""
-
     def test_c5a_the_global_file_comes_first(self):
         self.write(self.codex / 'AGENTS.md', 'GLOBAL\n')
         self.write(self.repo / 'AGENTS.md', 'ROOT\n')
@@ -286,7 +266,6 @@ class GlobalC5(CodexTree):
         self.assertEqual(result['never'], [])
 
     def test_c5c_a_global_override_of_blank_lines_falls_back_too(self):
-        # The global files are taken by their trimmed text (instructions/mod.rs), unlike a folder of the project (C2b).
         self.write(self.codex / 'AGENTS.override.md', '\n  \n')
         self.write(self.codex / 'AGENTS.md', 'GLOBAL\n')
         result = self.resolve(self.repo)
@@ -316,8 +295,6 @@ class GlobalC5(CodexTree):
 
 
 class MemoryC6(CodexTree):
-    """C6: the run does not show the memory; where it goes comes from the source code, as inferred."""
-
     def setUp(self):
         super().setUp()
         self.write(self.codex / 'memories/memory_summary.md', 'SUMMARY\n')
@@ -334,7 +311,6 @@ class MemoryC6(CodexTree):
         self.assertEqual(root['order'], 1)
         index, = result['demand']
         self.assertEqual((index['rule'], index['trigger'], index['grade']), ('memory-index', {'kind': 'model-decision'}, 'inferred'))
-        # The summary is cut by tokens, which are not counted.
         self.assertTrue(result['totals']['start']['complete'])
 
     def test_c6_without_the_feature_neither_comes_in(self):
@@ -354,8 +330,6 @@ class MemoryC6(CodexTree):
 
 
 class SkillsC7(CodexTree):
-    """C7: the catalog has the skills from the working folder up to the repository root and the user's."""
-
     SKILL = '---\nname: {0}\ndescription: Skill {0}\n---\nBODY\n'
 
     def setUp(self):
@@ -377,7 +351,6 @@ class SkillsC7(CodexTree):
         self.assertEqual(self.catalog(result), ['s1', 's2', 's4', 's5'])
         self.assertEqual({entry['rule'] for entry in result['description']}, {'skills', 'project-codex-skills', 'user-skills', 'legacy-user-skills'})
         self.assertEqual({(entry['kind'], entry['body']['trigger']) for entry in result['description']}, {('skill', 'invoke')})
-        # The one without a description never comes in, nor the one below; the system skills are in no list.
         self.assertEqual(self.reasons(result), {'.agents/skills/s6/SKILL.md': 'no-description', 'a/.agents/skills/s3/SKILL.md': 'below-cwd'})
         listed = {entry['path'] for section in ('start', 'description', 'demand', 'config', 'never') for entry in result[section]}
         self.assertNotIn(str(self.codex / 'skills/.system/imagegen/SKILL.md'), listed)
@@ -394,8 +367,6 @@ class SkillsC7(CodexTree):
 
 
 class OrderC8(CodexTree):
-    """C8: the developer messages first, then one user message with the global file, the root and the working folder."""
-
     def test_c8_the_layers_and_the_order_of_the_user_message(self):
         self.write(self.codex / 'config.toml', f'developer_instructions = "DEV-USER"\n[features]\nmemories = true\n'
                                                f'[projects."{self.repo}"]\ntrust_level = "trusted"\n')
@@ -410,7 +381,6 @@ class OrderC8(CodexTree):
                          [('developer', None, 'memory-summary'), (None, 1, 'global-instructions'), (None, 2, 'project-instructions'),
                           (None, 3, 'project-instructions')])
         self.assertEqual(self.started(result, self.home)[1:], ['.codex/AGENTS.md', 'w/repo/AGENTS.md', 'w/repo/a/AGENTS.md'])
-        # `developer_instructions` is a key of the configuration, not a file: it is a fact of the file that sets it.
         facts = {entry['origin']: entry['facts'] for entry in result['config'] if entry['kind'] == 'settings'}
         self.assertEqual(facts['project'], {'developer_instructions': True})
         self.assertEqual((facts['user']['developer_instructions'], facts['user']['features.memories'], facts['user']['trust']), (True, True, 'trusted'))
@@ -428,10 +398,8 @@ class System(CodexTree):
         result = self.resolve(self.repo)
         managed = self.by_path(result, self.managed['codex-managed'] / 'config.toml')['config']
         self.assertEqual((managed['origin'], managed['node'], managed['bytes'], managed.get('facts')), ('managed', None, 27, None))
-        # The ceiling may be the one the system file sets, which is never read.
         self.assertEqual(result['budget'], {'by': 'bytes', 'limit': 32768, 'measured': False})
         self.assertFalse(result['totals']['start']['complete'])
-        # Whether a skill of the system folder has a description is not known: it stays in the catalog, as unknown.
         skill = self.by_path(result, self.managed['codex-managed'] / 'skills/adm/SKILL.md')['description']
         self.assertEqual(skill['conditions'], [unsure('has-description')])
         self.assertFalse(result['totals']['description']['complete'])

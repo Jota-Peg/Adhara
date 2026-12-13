@@ -1,4 +1,3 @@
-/* The default theme covers the entire workspace, including portal dialogs. */
 html[data-theme='dark'] {
   color-scheme: dark;
   --line: #253b58;
@@ -29,7 +28,7 @@ html[data-theme='dark']
 html[data-theme='dark'] :is(.trace-bar, .status-bar, .source-path, .blueprint-body nav) {
   background: #071328;
 }
-/* Fields take the plate of the plain button (brand.css). */
+
 html[data-theme='dark'] :is(button, input, select, textarea, .search-box, .primitive) {
   background: var(--button-plate);
   color: var(--button-text);
@@ -228,14 +227,12 @@ html[data-theme='dark'] .case-choice[aria-pressed='true'] {
   background: var(--scope-soft);
 }
 
-/* Quiet buttons look the same in both themes: bar buttons without a plate, text buttons as links.
-   The generic button rule above would otherwise give them the raised background in the dark theme. */
 html[data-theme] .dock-tools > button {
   border-color: transparent;
   background: transparent;
   color: var(--muted);
 }
-/* Hover: the 1 px frame of the frameless buttons of the bars (frame.css), instead of a plate. */
+
 html[data-theme] .dock-tools > button:not(:disabled):hover {
   border-color: var(--line);
   background: transparent;
@@ -249,9 +246,7 @@ html[data-theme] .dock-menu button {
 html[data-theme] .dock-menu button:is(:hover, :focus-visible) {
   background: var(--scope-soft);
 }
-/* Bottom bar: the active tool is a tab, the accent with a 2 px bar under it; hover is the frame, also on the
-   active tool, and pressed a plate, so rest, hover, pressed and active all differ by more than a faint
-   fill. */
+
 html[data-theme] .dock-tools > button.active,
 html[data-theme] .dock-tools > button.active:not(:disabled):hover {
   background: transparent;

@@ -31,19 +31,10 @@ import { formatNumber, useI18n } from './i18n';
 import { messageText } from './serverText';
 import type { Translator } from './i18n';
 
-/**
- * The number of a marker, in the colour of its strongest tone: problems and warnings only. An item with
- * informative ones only has no marker (`showsMarker`).
- */
 function markerCount(items: Issue[]) {
   return formatNumber(items.filter((item) => issueInfo(item).tone !== 'info').length);
 }
 
-/**
- * Marker of an item with a problem or a warning (explorer tree, Structure, Home): their count in the colour
- * of the strongest tone, and the same count in words in the tooltip and accessible name, the informative
- * ones apart (`describeMarker`); it opens the diagnosis of the item. Nothing for informative ones alone.
- */
 export function ObservationMarker({
   items,
   onOpen,
@@ -51,7 +42,6 @@ export function ObservationMarker({
 }: {
   items: Issue[];
   onOpen: () => void;
-  /** The marker of a whole project (the list of Home): it opens the Audit, not one diagnosis. */
   audit?: boolean;
 }) {
   const { t } = useI18n();
@@ -75,10 +65,6 @@ export function ObservationMarker({
   );
 }
 
-/**
- * The problems and warnings of the files inside a folder, in the Structure's column: their count in the
- * colour of the strongest tone, in words in the tooltip. It opens nothing; each file has its own marker.
- */
 export function FolderObservations({ items }: { items: Issue[] }) {
   if (!showsMarker(items)) return null;
   const words = describeMarker(items, 'folder');
@@ -93,11 +79,6 @@ export function FolderObservations({ items }: { items: Issue[] }) {
   );
 }
 
-/**
- * Discreet badge of a map tile, at most one per file: like the marker of the tree, one click opens the
- * file with its observations in the inspector (a request for detail; the tile itself only selects), and
- * nothing for informative ones alone.
- */
 export function ObservationBadge({ items, onOpen }: { items: Issue[]; onOpen: () => void }) {
   const { t } = useI18n();
   if (!showsMarker(items)) return null;
@@ -118,8 +99,6 @@ export function ObservationBadge({ items, onOpen }: { items: Issue[]; onOpen: ()
   );
 }
 
-// Line texts fetched for a diagnosis whose line has no relation in the model (an ambiguous reference
-// alone on its line); keyed by path and content hash, so a new reading of a changed file reads it again.
 const lines = new Map<string, Promise<string[]>>();
 function useLineText(path: string | undefined, line: number | undefined, version = '') {
   const [text, setText] = useState<string>();
@@ -148,14 +127,6 @@ function useLineText(path: string | undefined, line: number | undefined, version
   return text;
 }
 
-/**
- * The facts of one occurrence, from the model only (see `diagnose`): the line as written (and how the
- * reference was written when that changes the reading), where the reader looked, the candidates of an
- * ambiguity with the path to write for each, and the actions. What the type means is said once, by its group
- * (`meaning` shows it here when there is no group, as in the evidence of a relation). `scope`, when given,
- * keeps "Declare in project…" closed until clicked; without it the declaration is shown open. `source` and
- * `version` let it read the line text when the model has none for that line.
- */
 export function Diagnosis({
   diagnosis,
   source,
@@ -260,7 +231,6 @@ export function Diagnosis({
 
 type Place = NonNullable<DiagnosisData['scope']>['places'][number];
 
-/** Where the snippet goes in agent-architecture.json, given what the file holds now. */
 function editNote(place: Place, kind: ScopeKind, mode: string, rich: Translator['rich']) {
   const tags = {
     code: (chunks: ReactNode) => <code>{chunks}</code>,
@@ -316,7 +286,6 @@ function editNote(place: Place, kind: ScopeKind, mode: string, rich: Translator[
   }
 }
 
-/** One root where the declaration can go: why this pattern, where it goes and the snippet to copy. */
 function ScopePlaceEdit({
   place,
   kind,
@@ -336,7 +305,6 @@ function ScopePlaceEdit({
     return () => clearTimeout(timer);
   }, [copy]);
   const edit = kind && place.pattern ? scopeEdit(kind, place.pattern, place.manifest) : undefined;
-  // Until a kind is chosen there is no snippet: the options above are all there is.
   if (!edit) return null;
   return (
     <div className={`scope-place${alternative ? ' alternative' : ''}`}>
@@ -387,12 +355,6 @@ function ScopePlaceEdit({
   );
 }
 
-/**
- * The declared-scope snippet for agent-architecture.json, per root that can hold it (the owner project, then
- * enclosing open roots): the choice between the two readings of a missing destination in words, then, per root,
- * where the snippet goes (one sentence) and the snippet to copy. Without a fitting v1 pattern, one sentence says
- * why. What a declaration changes and proves is in the user guide, not here.
- */
 function ScopeSuggestion({
   scope,
   titled,
@@ -466,7 +428,6 @@ function ScopeSuggestion({
   );
 }
 
-/** Title line of one observation: title in words, with the meaning of the type in the tooltip, and the tone. */
 export function ObservationTitle({ code, form }: { code: string; form?: string }) {
   const info = issueInfo({ code, form });
   return (
@@ -476,34 +437,18 @@ export function ObservationTitle({ code, form }: { code: string; form?: string }
   );
 }
 
-/** What the inspector needs to mark an observation as expected, or undo it, from the app state. */
 export type ExpectedActions = {
-  /** The observation has a stable key inside an opened project. */
   can: (item: Issue) => boolean;
-  /** Title, destination and place, for accessible names. */
   subject: (item: Issue) => string;
-  /** Reason of a mark undone in this session. */
   initial: (item: Issue) => string;
   mark: (item: Issue, reason: string) => Promise<void>;
   unmark: (item: Issue) => Promise<void>;
   markOf: (item: Issue) => ExpectedMark | undefined;
 };
 
-/** Occurrences shown per group before "Show more". */
 const PAGE = 8;
-/** Key of the group of observations marked as expected (no code has a newline). */
 const EXPECTED = '\nexpected';
 
-/**
- * Observations of the selected item in the inspector: a summary by tone, then one group per type (problems,
- * warnings, informative ones), the type explained once by its meaning, and one line per occurrence in line
- * order (`L7  missing.md`): the line number goes to the line in the text, the rest opens the facts of that
- * occurrence, one at a time. Eight per group, then "Show more". Only the first group opens by itself, and
- * never an informative one; observations marked as expected come last, collapsed. `openId` is the open
- * occurrence. Render it with `key` = the item, so a new selection starts from the defaults. Without
- * `onHidden` (the list of a file, which its count in the inspector opens and hides) there is no summary:
- * only "refresh list", when there is one.
- */
 export function FileObservations({
   items,
   marked,
@@ -529,14 +474,11 @@ export function FileObservations({
   onOpen: (id: string) => void;
   diagnoseItem: (item: Issue) => DiagnosisData;
   version?: string;
-  /** The file's text is not served (a JSON or TOML outside the projects): its lines are not asked for. */
   withheld?: boolean;
   onSelect: (id: string) => void;
   onLine: (item: Issue) => void;
   expected: ExpectedActions;
-  /** While the file is edited the list keeps its lines: these ones a save resolved stay, so marked. */
   resolved?: Set<string>;
-  /** Observations of a later reading not in the kept list, and the gesture that takes the list again. */
   fresh?: number;
   onRefresh?: () => void;
 }) {
@@ -555,8 +497,6 @@ export function FileObservations({
   const [marking, setMarking] = useState('');
   const [scopeFor, setScopeFor] = useState('');
   const root = useRef<HTMLElement>(null);
-  /** Keeps the keyboard in the list: focus on a control of one occurrence once React has drawn it. */
-  // A few frames: a group that opens for it (the first mark of a file) is drawn one render later.
   const focusIn = (id: string, selector: string, frames = 6) =>
     requestAnimationFrame(() => {
       const target = root.current?.querySelector<HTMLElement>(
@@ -565,9 +505,7 @@ export function FileObservations({
       if (target) target.focus();
       else if (frames > 1) focusIn(id, selector, frames - 1);
     });
-  // Reasons typed in a form closed by the declaration, kept until it opens again.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  // An occurrence just marked as expected: its group opens and shows it.
   useEffect(() => {
     if (!openId) return;
     const group = groups.find((each) => each.items.some((item) => item.id === openId));
@@ -753,7 +691,6 @@ export function FileObservations({
                                 onSelect={onSelect}
                                 scope={{
                                   open: scopeFor === item.id,
-                                  // One form at a time: the declaration closes the mark, and back.
                                   onToggle: () => {
                                     setScopeFor(scopeFor === item.id ? '' : item.id);
                                     setMarking('');
@@ -781,7 +718,6 @@ export function FileObservations({
                                       setDrafts({ ...drafts, [item.id]: reason })
                                     }
                                     onCancel={() => {
-                                      // Cancelled, the reason is dropped; only the declaration keeps it.
                                       setDrafts(({ [item.id]: _dropped, ...rest }) => rest);
                                       setMarking('');
                                       focusIn(item.id, '.expected-button');
@@ -789,7 +725,6 @@ export function FileObservations({
                                     onSubmit={async (reason) => {
                                       await expected.mark(item, reason);
                                       setMarking('');
-                                      // The occurrence moves to "Marked as expected", still open.
                                       focusIn(item.id, '.file-observation-open');
                                     }}
                                   />
@@ -806,7 +741,6 @@ export function FileObservations({
                       className="observation-more"
                       onClick={() => {
                         setLimits({ ...limits, [group.key]: limit + PAGE });
-                        // The last page removes the button: the focus goes to the first new line.
                         if (limit + PAGE >= group.items.length)
                           focusIn(group.items[limit].id, '.file-observation-open');
                       }}

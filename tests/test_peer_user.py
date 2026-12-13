@@ -1,10 +1,3 @@
-"""The server refuses connections from a process of another system user (server/peer.py, server/main.py).
-
-The table tests use synthetic text; the connection tests use real loopback sockets of this process; the
-integration test runs a client as another kernel UID (a user namespace mapped to the /etc/subuid range, no
-privilege) and as the same user inside a user namespace, and is skipped, with the reason, where the system does
-not allow it. Every file lives in temporaries.
-"""
 import http.client
 import io
 import json
@@ -37,13 +30,12 @@ HEADER6 = ('  sl  local_address                         remote_address          
 
 
 def word(text):
-    """A 32-bit word of an address as the kernel prints it on this machine (native byte order)."""
     return '%08X' % struct.unpack('=I', bytes.fromhex(text))[0]
 
 
-LOOP4 = word('7f000001')  # 127.0.0.1
-MAPPED = word('00000000') * 2 + word('0000ffff') + LOOP4  # ::ffff:127.0.0.1
-LOOP6 = word('00000000') * 3 + word('00000001')  # ::1
+LOOP4 = word('7f000001')
+MAPPED = word('00000000') * 2 + word('0000ffff') + LOOP4
+LOOP6 = word('00000000') * 3 + word('00000001')
 
 
 def line(local, remote, uid, state='01', number=0, inode=None):
@@ -60,7 +52,7 @@ class TableTests(unittest.TestCase):
         self.assertEqual(peer.kernel_address('::1', 443, 6), f'{LOOP6}:01BB')
         self.assertIsNone(peer.kernel_address('::1', 443, 4))
         if sys.byteorder == 'little':
-            self.assertEqual(LOOP4, '0100007F')  # the form documented by the kernel for x86 and arm64
+            self.assertEqual(LOOP4, '0100007F')
 
     def test_ipv4_client_line_and_not_the_server_line(self):
         client, server = f'{LOOP4}:9C40', f'{LOOP4}:1F90'
@@ -80,8 +72,6 @@ class TableTests(unittest.TestCase):
         self.assertEqual(peer.owners('', client, server), [])
         self.assertEqual(peer.owners(HEADER + line(client, f'{LOOP4}:1F91', 1000), client, server), [])
         self.assertEqual(peer.owners(HEADER + line(client, server, 0, state='06'), client, server), [])
-        # A socket its process closed has no inode and UID 0, whoever created it; one still connecting, or in
-        # any state a connected client cannot be in before the answer, names no owner either.
         self.assertEqual(peer.owners(HEADER + line(client, server, 0, state='05', inode=0), client, server), [])
         self.assertEqual(peer.owners(HEADER + line(client, server, 1000, inode=0), client, server), [])
         for state in ('02', '03', '07', '08', '09', '0A', '0B'):
@@ -114,7 +104,6 @@ class TableTests(unittest.TestCase):
         mapped = HEADER6 + line(f'{MAPPED}:9C40', f'{MAPPED}:1F90', 4321)
         self.assertEqual(peer.peer_uid(client, server, tables(HEADER, mapped)), 4321)
         self.assertIsNone(peer.peer_uid(client, server, ((str(base / 'absent'), 4), (str(base / 'absent6'), 6))))
-        # In a user namespace that leaves users out, they all read as one UID: it names nobody.
         self.assertIsNone(peer.peer_uid(client, server, tables(HEADER + line(a, b, 65534)), unmapped=lambda: 65534))
         self.assertEqual(peer.peer_uid(client, server, tables(HEADER + line(a, b, 1234)), unmapped=lambda: 65534), 1234)
         self.assertEqual(peer.peer_uid(client, server, tables(HEADER + line(a, b, 65534)), unmapped=lambda: None), 65534)
@@ -127,10 +116,10 @@ class TableTests(unittest.TestCase):
         def unmapped(text):
             (base / 'map').write_text(text)
             return peer.unmapped_uid(str(base / 'map'), str(base / 'overflow'))
-        self.assertIsNone(unmapped('         0          0 4294967295\n'))  # the initial namespace
+        self.assertIsNone(unmapped('         0          0 4294967295\n'))
         self.assertEqual(unmapped('         0       1000          1\n'), 65533)
         self.assertEqual(unmapped('         0       1000          1\n         1     100000      65536\n'), 65533)
-        self.assertEqual(unmapped(''), 65533)  # started in a namespace without a mapping: the server's own UID
+        self.assertEqual(unmapped(''), 65533)
         self.assertEqual(unmapped('garbage\n'), 65534)
         self.assertEqual(peer.unmapped_uid(str(base / 'absent'), str(base / 'overflow')), 65534)
         self.assertEqual(peer.unmapped_uid(str(base / 'map'), str(base / 'absent')), 65534)
@@ -164,7 +153,7 @@ class RealConnectionTests(unittest.TestCase):
             self.skipTest(f'conexão IPv6 a um endereço mapeado indisponível: {exc}')
         accepted, address = server.accept()
         self.addCleanup(accepted.close)
-        self.assertEqual(address[0], '127.0.0.1')  # the server sees IPv4; the client socket is in tcp6
+        self.assertEqual(address[0], '127.0.0.1')
         self.assertEqual(peer.peer_uid(address, accepted.getsockname()), os.geteuid())
 
     def test_a_peer_that_reset_is_undetermined(self):
@@ -183,15 +172,13 @@ class RealConnectionTests(unittest.TestCase):
         accepted, address = server.accept()
         self.addCleanup(accepted.close)
         client.shutdown(socket.SHUT_WR)
-        self.assertEqual(accepted.recv(1), b'')  # the FIN arrived
+        self.assertEqual(accepted.recv(1), b'')
         self.assertEqual(peer.peer_uid(address, accepted.getsockname()), os.geteuid())
-        client.close()  # the kernel keeps the socket, without a process: UID 0 in the table, for any user
+        client.close()
         self.assertIsNone(peer.peer_uid(address, accepted.getsockname()))
 
     def test_a_dead_connection_is_not_given_to_whoever_connects_next_from_the_same_port(self):
-        # A client sends its request and resets: the request stays readable and the pair of addresses is free.
-        # Another program (here this process, standing for the server's user) connects from the same port
-        # before the refusal is decided. The first connection must not pass as that user's.
+        # A reset frees the port while the first client's request can still be read.
         server = self.listen()
         first = socket.socket()
         first.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -208,7 +195,7 @@ class RealConnectionTests(unittest.TestCase):
         second.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         second.bind(('127.0.0.1', port))
         second.connect(server.getsockname())
-        self.assertEqual(peer.peer_uid(address, accepted.getsockname()), os.geteuid())  # the table alone is fooled
+        self.assertEqual(peer.peer_uid(address, accepted.getsockname()), os.geteuid())
         refusal = main.peer_refusal(accepted, address)
         self.assertIsNotNone(refusal)
         self.assertEqual(refusal[0], UNKNOWN_USER)
@@ -224,7 +211,7 @@ class RealConnectionTests(unittest.TestCase):
             self.assertIsNone(launch.own_listener(port))
         server.close()
         self.assertIs(launch.own_listener(port), False)
-        everywhere = socket.socket()  # a listener on every address is not the app's, whoever owns it
+        everywhere = socket.socket()
         self.addCleanup(everywhere.close)
         everywhere.bind(('0.0.0.0', 0))
         everywhere.listen(1)
@@ -286,7 +273,6 @@ class RefusalTests(ServerFixture, unittest.TestCase):
                                                    body and body.replace('}', f', "{marker}": 1}}'))
                     self.assertEqual((status, json.loads(payload)), (403, {'error': OTHER_USER}))
         log = self.log.getvalue()
-        # The log takes a few refusal lines a minute and nothing the refused program sent: no method, no route.
         self.assertGreater(len(ROUTES), main.REFUSAL_LINES)
         self.assertEqual(log.count(f'runs as uid {os.geteuid() + 1}, not as uid {os.geteuid()}'), main.REFUSAL_LINES)
         self.assertEqual(len(log.splitlines()), main.REFUSAL_LINES)
@@ -305,11 +291,11 @@ class RefusalTests(ServerFixture, unittest.TestCase):
                     client.sendall(text.encode())
                     while client.recv(65536):
                         pass
-            with socket.create_connection(('127.0.0.1', self.port), timeout=10) as client:  # resets before the answer
+            with socket.create_connection(('127.0.0.1', self.port), timeout=10) as client:
                 client.sendall(f'GET /{marker} HTTP/1.0\r\n\r\n'.encode())
                 client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('ii', 1, 0))
         self.server.shutdown()
-        self.server.server_close()  # waits for the request threads
+        self.server.server_close()
         log = self.log.getvalue()
         self.assertNotIn(marker, log)
         self.assertEqual([entry.split('] ', 1)[1].split(':')[0] for entry in log.splitlines()],
@@ -338,7 +324,7 @@ class RefusalTests(ServerFixture, unittest.TestCase):
             with socket.create_connection(('127.0.0.1', self.port), timeout=10) as client:
                 started = time.monotonic()
                 client.settimeout(0.2)
-                while time.monotonic() - started < 5:  # one byte at a time, each well within the timeout
+                while time.monotonic() - started < 5:
                     try:
                         client.sendall(b'G')
                         if not client.recv(4096):
@@ -346,7 +332,7 @@ class RefusalTests(ServerFixture, unittest.TestCase):
                     except TimeoutError:
                         continue
                     except OSError:
-                        break  # closed with bytes unread: the answer may be lost, the connection is gone
+                        break
                 self.assertLess(time.monotonic() - started, 3)
 
     def test_a_target_that_cannot_be_split_is_answered(self):
@@ -375,7 +361,6 @@ class RefusalTests(ServerFixture, unittest.TestCase):
         self.assertIn('the system user of the program that connected is unknown', self.log.getvalue())
 
     def test_a_refused_body_is_not_read(self):
-        # The refusal is answered from the headers: the body is never read and no route runs.
         with patch.object(main, 'peer_uid', return_value=os.geteuid() + 1):
             status, payload = self.request('POST', '/api/create', json.dumps({'parent': str(self.base), 'name': 'x',
                                                                              'pad': 'y' * 1000}))
@@ -390,8 +375,6 @@ class RefusalTests(ServerFixture, unittest.TestCase):
 
 
 class LauncherTests(ServerFixture, unittest.TestCase):
-    """The launcher trusts a port only when this user's program listens on it (scripts/launch.py)."""
-
     def test_this_users_server_is_alive(self):
         self.assertIs(launch.server_alive(self.port), True)
 
@@ -400,7 +383,7 @@ class LauncherTests(ServerFixture, unittest.TestCase):
             with self.assertRaises(launch.OlderVersion) as caught:
                 launch.server_alive(self.port)
             self.assertIn(f'Version 1.0.0 of the app is running on port {self.port}', str(caught.exception))
-            with patch.object(launch, 'peer_uid', return_value=os.geteuid() + 1):  # Another user's: not asked.
+            with patch.object(launch, 'peer_uid', return_value=os.geteuid() + 1):
                 self.assertIs(launch.server_alive(self.port), False)
         with patch.object(main, 'PRODUCT', 'something-else'):
             self.assertIs(launch.server_alive(self.port), False)
@@ -416,17 +399,17 @@ class LauncherTests(ServerFixture, unittest.TestCase):
             launch.main()
         self.assertEqual(json.loads(runtime.read_text()), {'port': self.port, 'pid': 1})
         with patch.object(launch, 'STATE', state), patch.object(sys, 'argv', ['launch.py', '--print-url']), \
-                patch('sys.stdout', new=io.StringIO()) as output:  # Control: the server of this version is reused.
+                patch('sys.stdout', new=io.StringIO()) as output:
             launch.main()
         self.assertEqual(output.getvalue(), f'http://127.0.0.1:{self.port}\n')
 
     def test_a_port_held_by_another_user_is_not_the_server_whatever_it_answers(self):
         with patch.object(launch, 'peer_uid', return_value=os.geteuid() + 1):
             self.assertIs(launch.server_alive(self.port), False)
-        with patch.object(launch, 'read_table', side_effect=OSError(2, 'no table')):  # cannot tell: not trusted
+        with patch.object(launch, 'read_table', side_effect=OSError(2, 'no table')):
             self.assertIs(launch.server_alive(self.port), False)
         with patch.object(launch, 'peer_uid', return_value=os.geteuid() + 1), \
-                patch.object(launch, 'urlopen', side_effect=AssertionError('asked')):  # and it is not even asked
+                patch.object(launch, 'urlopen', side_effect=AssertionError('asked')):
             self.assertIs(launch.server_alive(self.port), False)
 
     def test_a_server_that_refuses_this_user_is_reported_and_not_replaced(self):
@@ -434,10 +417,10 @@ class LauncherTests(ServerFixture, unittest.TestCase):
             with self.assertRaises(launch.Refusing) as caught:
                 launch.server_alive(self.port)
             self.assertIn(UNKNOWN_USER, str(caught.exception))
-            with patch.object(launch, 'read_table', side_effect=OSError(2, 'no table')):  # no table for the launcher either
+            with patch.object(launch, 'read_table', side_effect=OSError(2, 'no table')):
                 with self.assertRaises(launch.Refusing):
                     launch.server_alive(self.port)
-            with patch.object(launch, 'peer_uid', return_value=os.geteuid() + 1):  # another user's refusal is not ours
+            with patch.object(launch, 'peer_uid', return_value=os.geteuid() + 1):
                 self.assertIs(launch.server_alive(self.port), False)
 
     def test_the_files_the_launcher_writes_are_this_users_only(self):
@@ -463,8 +446,6 @@ class LauncherTests(ServerFixture, unittest.TestCase):
 
 
 def launch_starting_a_server(state):
-    """launch.main() on `state` through the path that starts a server; the socket and the server are fakes, so no port
-    is bound and nothing runs."""
     class Socket:
         def __enter__(self):
             return self
@@ -493,8 +474,6 @@ CLIENT = ('import http.client, sys\n'
 
 
 class OtherKernelUserTests(ServerFixture, unittest.TestCase):
-    """Real processes: another kernel UID is refused; the same user inside a user namespace is served."""
-
     def run_as(self, prefix):
         python = '/usr/bin/python3'
         command = prefix + ['env', '-i', 'PATH=/usr/bin:/bin', python, '-I', '-c', CLIENT, str(self.port)]
@@ -529,7 +508,7 @@ class OtherKernelUserTests(ServerFixture, unittest.TestCase):
         prefix, _ = self.other_user()
         state = self.base / 'launcher-state'
         state.mkdir(mode=0o755)
-        self.base.chmod(0o755)  # Reachable, as a state folder under a HOME that others can cross.
+        self.base.chmod(0o755)
         launch_starting_a_server(state)
         (state / 'control').write_text('x')
         (state / 'control').chmod(0o644)

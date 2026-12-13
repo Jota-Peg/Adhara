@@ -4,14 +4,9 @@ import type { Translator } from './i18n';
 import type { FileNode } from './types';
 import { kinds } from './types';
 
-/**
- * Classes of the class filter, from the node kind the reader assigns (`node.kind`): instructions, memory,
- * skills, agents (Claude Code sub-agents), manifests and every other file. A symbolic link is in none: the filter leaves it out (`isCountedFile`).
- */
 export type FileClass = 'entry' | 'memory' | 'skill' | 'agent' | 'manifest' | 'other';
 export type ClassFilter = { only: FileClass | null; observed: boolean };
 export const noClassFilter: ClassFilter = { only: null, observed: false };
-/** The classes in the order of the selector; each label is resolved when shown (see `classLabel`). */
 export const classKeys: FileClass[] = ['entry', 'memory', 'skill', 'agent', 'manifest', 'other'];
 export function classLabel(key: FileClass, t: Translator['t']) {
   switch (key) {
@@ -34,7 +29,6 @@ export const classOf = (node: FileNode): FileClass =>
   named.has(node.kind) ? (node.kind as FileClass) : 'other';
 export const filterActive = (filter: ClassFilter) => filter.only !== null || filter.observed;
 
-/** Icon of a file class in the tree; the class name is its tooltip. */
 export function ClassIcon({ node, size = 14 }: { node: FileNode; size?: number }) {
   const { t } = useI18n();
   const Icon =

@@ -1,14 +1,3 @@
-/* Reading and editing a document in the inspector, composed of the patterns the window already has: one
-   name line above the text, the text (the editor in the place of the read-only text, with its metrics),
-   one foot line under it, as the bottom bar says its state, and the tabs at the foot; notes as text in
-   the tone's colour, no icon and no box; dialogs (.modal) and rows of the saved projects list
-   (.saved-case). The only motion is the slide of the area when a small window has no room for the text
-   (FileEditor.tsx). */
-
-/* The name line: 36 px, the name in the second weight and, muted, what the file is (class · lines · a
-   state · how it was read), cut at its end before the name is cut (App, `fileFacts`, leaves out the lines
-   and then the class in a narrow inspector); on the right the count of the file's observations, Edit or
-   Save, the "…" and ×, each 24 px high. */
 html .inspector-head {
   flex: none;
   display: flex;
@@ -63,8 +52,7 @@ html .inspector-head .inspector-meta > :is(.type-label, .file-lines, .file-statu
 html[data-theme] .inspector-head .inspector-meta > .tone-warning {
   color: var(--tone-warning);
 }
-/* The count of the file's observations: each tone in its colour and underlined, as a link; it opens and
-   closes the list over the text (thicker while it is open). */
+
 html[data-theme] .inspector-head button.observations-open {
   flex: none;
   height: 24px;
@@ -90,8 +78,7 @@ html .observations-open > .tone-problem {
 html .observations-open > .tone-warning {
   color: var(--tone-warning);
 }
-/* The count with its words, measured out of the line (App, `fitCount`): a box of no size, so that it
-   widens nothing. */
+
 html .inspector-head .observations-open-measure {
   position: absolute;
   width: 0;
@@ -106,9 +93,7 @@ html .observations-open-measure > span {
   font-size: var(--fs-ui);
   white-space: nowrap;
 }
-/* Edit, the plain button of the dialogs, and Save, the primary, in one box as wide as the wider word
-   (the hidden copies of both words), so that nothing on the line moves when one takes the other's place.
-   Unavailable keeps the tooltip with the reason (aria-disabled). */
+
 html .inspector-edit {
   flex: none;
   display: inline-grid;
@@ -140,8 +125,7 @@ html[data-theme] .inspector-edit > button {
   width: 100%;
   border-radius: 6px;
 }
-/* Edit and Save take each other's box under the pointer that clicked: the one that appears keeps its resting
-   look until the pointer moves; an unavailable Edit keeps it on hover. */
+
 html[data-theme] .inspector-head[data-fresh] .inspector-edit > .edit-button:hover,
 html[data-theme] .inspector-edit > .edit-button[aria-disabled='true']:hover {
   border-color: var(--button-border);
@@ -161,8 +145,7 @@ html[data-theme] .inspector-edit > button[aria-disabled='true'] {
 html[data-theme] .inspector-edit > .edit-save[aria-disabled='true'] {
   cursor: progress;
 }
-/* The "…" and ×: 24 px, no frame at rest; hover draws a 1 px frame in the colour of the lines, open keeps
-   the plate. */
+
 html[data-theme] .inspector-head :is(.inspector-more, .inspector-close) {
   flex: none;
   width: 24px;
@@ -184,9 +167,7 @@ html[data-theme] .inspector-head .inspector-more.active {
   background: var(--scope-soft);
   color: var(--text);
 }
-/* The list of the file's observations, over its text under the name line (placed in the inspector): as
-   wide as fits up to 380 px, 60% of the inspector high at most, scrolling inside; the frame and shadow of
-   the menus. */
+
 html .observations-popover {
   position: absolute;
   top: 40px;
@@ -210,15 +191,11 @@ html .observations-summary.is-bare:empty {
   display: none;
 }
 
-/* The tabs of the inspector at its foot, under the foot line: the line between them and the text goes
-   above them. */
 html .inspector > .inspector-tabs {
   border-top: 1px solid var(--line);
   border-bottom: 0;
 }
 
-/* A note: the sentence in the color of the problem, no icon and no box. Text buttons inside it are
-   underlined. */
 html .edit-note {
   display: flex;
   align-items: flex-start;
@@ -238,7 +215,7 @@ html .edit-note > .tone-problem {
 html .inspector-scroll > .edit-note {
   padding: 10px 13px 0;
 }
-/* A click target of at least 24 px, as the other links of the app, without changing the text line. */
+
 html[data-theme] .edit-note .text-button,
 html[data-theme] .edit-note .text-button:hover {
   display: inline-block;
@@ -254,12 +231,6 @@ html[data-theme] .edit-note .text-button:hover {
   text-underline-offset: 2px;
 }
 
-/* The editor in the place of the read-only text (.inspector .source-code): the same letter and line
-   height (`--file-font`), the indent of the line numbers and the right margin of 16 px, so that every line
-   stays where it was. No scroll of its own (it grows with the text; the area of
-   the inspector scrolls) and no border that would move the text: the field background, and the focus
-   drawn inside. The tab is a column, so that the text reaches the state line held at the foot; the
-   browser does not scroll the area to keep something in place (scroll anchoring). */
 html .inspector-scroll:has(> .file-editor) {
   overflow-anchor: none;
   display: flex;
@@ -271,16 +242,11 @@ html .inspector-scroll:has(> .file-editor) > * {
 html .file-editor {
   display: contents;
 }
-/* The column of the line numbers, the same in the read-only text and in the editor: 12 px free (where
-   the signs of "Show changes" go), the widest number of the file, 12 px to the text; 48 px at least, so
-   that nothing changes up to 99 lines. `--line-digits` is set by each text; `ch` is a digit of its
-   letter. */
+
 html .inspector :is(.source-code, .editor-lines) {
   --gutter: max(48px, calc(24px + var(--line-digits, 2) * 1ch));
 }
-/* The text and, at its left, the numbers of the lines in view, each at the top of its line (on the
-   first visual line of a line that wraps), in the letter, line height and color of the read-only
-   numbers; the line of the cursor in the color of the text. No background, no rule. */
+
 html .editor-lines {
   position: relative;
   flex: 1 0 auto;
@@ -291,7 +257,6 @@ html .editor-gutter {
   position: absolute;
   top: 8px;
   left: 0;
-  /* Its own letter, so that the width (in digits) is that of the numbers. */
   font: var(--file-font);
   width: var(--gutter);
   pointer-events: none;
@@ -309,11 +274,11 @@ html .editor-gutter > span {
   width: 100%;
   padding-right: 12px;
 }
-/* The number of the cursor line, and that of the line under the pointer, lit in the colour of the text. */
+
 html .editor-gutter > span:is(.is-current, .is-pointed) {
   color: var(--syntax-text);
 }
-/* The number of a line with a problem or a warning, in its tone, when read and when edited. */
+
 html :is(.editor-gutter > span, .inspector .source-code > div > span).tone-problem {
   color: var(--tone-problem);
 }
@@ -323,7 +288,6 @@ html :is(.editor-gutter > span, .inspector .source-code > div > span).tone-warni
 html[data-theme] .editor-text {
   flex: 1 0 auto;
   field-sizing: content;
-  /* Eight lines at least, and the 8 px above and below them. */
   min-height: calc(8lh + 16px);
   width: 100%;
   margin: 0;
@@ -335,24 +299,21 @@ html[data-theme] .editor-text {
   color: var(--syntax-text);
   background: transparent;
 }
-/* The right edge of the text: 16 px from the field's; for prose, also 80 characters from the numbers at
-   most (`ch` in the letter of the text, which the layer also sets). */
+
 html .editor-lines {
   --text-right: 16px;
 }
 html .editor-lines.is-prose {
   --text-right: max(16px, calc(100% - var(--gutter) - 80ch));
 }
-/* The letter of the field and of the layer that draws the text of a Markdown or JSON file: one rule, so
-   that both lay out every line alike. */
+
 html[data-theme] :is(.editor-text, .editor-code, .editor-code > div) {
   font: var(--file-font);
   tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* Editing is said by the frame of the area, in the accent colour, over the background the text has when it
-   is read: 1 px, and 2 px while the field has the focus (the field draws no frame of its own). */
+
 html .inspector-scroll:has(> .file-editor) {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
@@ -364,8 +325,7 @@ html .inspector-scroll:has(> .file-editor):has(.editor-text:focus-visible) {
 html[data-theme] .editor-text:focus-visible {
   outline: none;
 }
-/* A Markdown or JSON file: the field keeps the caret, the selection and the focus, with transparent
-   letters; the layer behind it draws the text, each line at the top the line map gives its number. */
+
 html[data-theme] .editor-text.is-coded {
   position: relative;
   color: transparent;
@@ -389,12 +349,7 @@ html .editor-code > div {
 html .editor-gutter > span.is-error {
   color: var(--tone-problem);
 }
-/* The text of a file by its syntax roles (src/syntax.ts), in the editor and in the read-only text: names
-   (keys, and the text of a heading, which names a section as a key names a value) and literal text in the
-   two cool hues, the marks of the syntax muted, headings and bold in the second weight, emphasis in
-   italic; everything else in the colour of the text. Only colour, weight and style: the layer behind the
-   field must keep the width of every letter. TOML, in two tones: the structure in the colour of marks, a
-   table name in the second weight. Where the text stops being JSON, the problem tone underlines it. */
+
 html :is(.syn-heading, .syn-key, .syn-function, .syn-option) {
   color: var(--syntax-name);
 }
@@ -413,8 +368,7 @@ html .syn-emphasis {
 html .syn-strike {
   text-decoration: line-through var(--syntax-mark);
 }
-/* On the highlighted line (a warm background in the dark theme) the marks and the line number take the
-   muted colour, which keeps 4.5:1 there. */
+
 html[data-theme='dark']
   .highlight-line
   :is(.syn-mark, .syn-punct, .syn-operator, .syn-comment, .syn-task, .syn-fence, .syn-html),
@@ -432,17 +386,12 @@ html .code-error {
   text-underline-offset: 3px;
 }
 
-/* The foot line: 28 px under the area that scrolls (so that focusing an action never scrolls the text),
-   above the tabs; while the editor is open, its state line, and while the file is read, the highlighted
-   line alone, with its way out. 11 px letter, the sentence on the left and its actions on the right; a
-   line of 1 px above it, no box. The state line is never cut: what does not fit leaves whole for the "…"
-   menu, measured on hidden copies (.editor-status-measure). */
 html .editor-foot {
   position: relative;
   flex: none;
   height: 28px;
 }
-/* Neither the editor nor a highlighted line: no room. */
+
 html .editor-foot:empty {
   height: 0;
 }
@@ -531,8 +480,7 @@ html[data-theme] :is(.editor-status, .editor-status-measure) .text-button {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* Show changes: thicker while the changes are in view; muted, with the reason in its tooltip, while there
-   is nothing to compare. */
+
 html[data-theme] .editor-status .text-button[aria-pressed='true'] {
   text-decoration-thickness: 2px;
 }
@@ -541,7 +489,7 @@ html[data-theme] .editor-status .text-button[aria-disabled='true'] {
   text-decoration: none;
   cursor: default;
 }
-/* Read, the highlighted line says itself in one line, cut at its end. */
+
 html .inspector-band .editor-status-text,
 html[data-theme] .inspector-band .editor-motive {
   min-width: 0;
@@ -555,8 +503,7 @@ html .inspector-band :is(.inspector-band-what, .editor-motive code) {
 html .inspector-band .inspector-band-what {
   color: var(--muted);
 }
-/* The observation being corrected: the line as the list writes it (underlined), the destination in
-   code, the kind in the muted color. */
+
 html[data-theme] :is(.editor-status, .editor-status-measure) .editor-motive {
   gap: 5px;
   color: var(--text);
@@ -592,8 +539,6 @@ html[data-theme] .editor-status .editor-status-more.bar-menu:hover {
   background: var(--scope-soft);
 }
 
-/* The list of a file's observations while it is edited: an observation a save resolved stays in its line,
-   marked; "refresh list" takes the list again. */
 html .file-observation-resolved {
   display: inline-flex;
   align-items: center;
@@ -618,8 +563,6 @@ html[data-theme] .file-observations button.observations-refresh {
   text-underline-offset: 2px;
 }
 
-/* The lines of a comparison: the line number and the text as the preview draws a file; the sign in green
-   or brick red (--mark-added, --mark-removed), never a colored background. */
 html .diff-list .source-code {
   padding: 2px 0;
   color: var(--text);
@@ -648,7 +591,6 @@ html .diff-note {
   color: var(--muted);
 }
 
-/* "Stale scan", in the line of notices under the bar, drawn as "Since the baseline…". */
 html .stale-notice > span {
   padding: 4px 6px;
   font-size: var(--fs-meta);
@@ -679,8 +621,7 @@ html .edit-dialog-body > p + .edit-note,
 html .edit-dialog-body > p + .diff-list {
   margin-top: 10px;
 }
-/* The conflict and the differences: the lists scroll inside the body, so that the footer with the ways
-   out is always in the window. The conflict's two lists side by side, each under its heading. */
+
 html .modal:has(> .conflict-body) {
   overflow: hidden;
 }
@@ -725,7 +666,6 @@ html[data-theme] .modal-footer .text-button {
   text-underline-offset: 2px;
 }
 
-/* The list of unsaved documents: rows divided by a line, as the saved projects list. */
 html .pending-list {
   list-style: none;
   margin: 0 0 20px;
@@ -783,9 +723,6 @@ html .diff-list .source-code code {
   max-width: none;
 }
 
-/* "Show changes": the colors of the signs and of the underline of what differs, only there (contrast
-   at least 4.5:1 on the text's background in both themes). Added is green, removed the brick red that
-   already says "erase". */
 html[data-theme='light'] {
   --mark-added: #0b6b1e;
   --mark-removed: #a3361f;
@@ -794,9 +731,7 @@ html[data-theme='dark'] {
   --mark-added: #6fd383;
   --mark-removed: #d97a5f;
 }
-/* The text with its changes, to read: the background of the read-only text, no cursor, no rule; the
-   field to edit stays behind it, as it was. Rows as the read-only text draws its lines: the number in
-   the column, the text with the same wrapping; the sign in the 12 px left of the number. */
+
 html[data-theme] .editor-text.is-behind {
   position: absolute;
   top: 0;
@@ -828,7 +763,6 @@ html .marks-row > .marks-number {
 html .marks-row > code {
   flex: 1;
   min-width: 0;
-  /* An empty line is a line (and copies as an empty line, not as a space). */
   min-height: var(--file-line);
   font: inherit;
   white-space: pre-wrap;
@@ -852,7 +786,7 @@ html .marks-added > .marks-sign {
 html .marks-removed > .marks-sign {
   color: var(--mark-removed);
 }
-/* A removed line is not in the file: muted, and out of the copy. */
+
 html .marks-removed > code {
   color: var(--muted);
   user-select: none;
@@ -868,8 +802,6 @@ html .marks-removed u {
   text-decoration-color: var(--mark-removed);
 }
 
-/* What is written is what is shown: no ligatures nor contextual alternates (`<=`, `!=`, `->`, `../`).
-   Last in the file: the `font` shorthand above resets both properties. */
 html[data-theme]
   :is(.editor-text, .editor-code > div, .editor-marks, .diff-list, .diff-list code, .pending-text) {
   font-variant-ligatures: none;
@@ -879,7 +811,7 @@ html[data-theme]
     'calt' 0,
     'dlig' 0;
 }
-/* The folder outside the projects that a permission names, whole: a path. */
+
 html .edit-dialog-body code.edit-dialog-path {
   font: var(--fs-meta) var(--font-mono);
   overflow-wrap: anywhere;

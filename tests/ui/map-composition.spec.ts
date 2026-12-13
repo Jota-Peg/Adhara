@@ -1,8 +1,3 @@
-// Composition of the map screen, measured by geometry: the corners of a map over its top band (the
-// controls on the right, what the map leaves out on the left), which the framing keeps free of cards,
-// "Abrir inspetor" as a link inside the selected card, and the explorer button of the top bar, in
-// 1536×960 and 749×396 and in both themes; then the negatives (a partial reading, a filter in front, two
-// projects one after the other, a manual zoom followed by another selection).
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -17,7 +12,6 @@ const SIZES = [
 ] as const;
 const THEMES = ['dark', 'light'] as const;
 
-/** A project whose entry references ten files: its map is taller than a small view. */
 function project(name = 'exemplo') {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-map-composition-')), name);
   const notes = Array.from({ length: 8 }, (_, index) => `docs/nota-${index + 1}.md`);
@@ -33,11 +27,9 @@ function project(name = 'exemplo') {
 const tile = (scope: Page | Locator, path: string) =>
   scope.locator('.react-flow__node-file', { has: scope.locator(`strong[title="${path}"]`) });
 const corners = (scope: Page | Locator) => scope.locator('.map-corners');
-/** The height of the band of the corners at the top of a map (CORNER_ROOM in src/MapCorners.tsx). */
 const BAND = 32;
 const location = (page: Page) => page.locator('.breadcrumbs [aria-current="location"]');
 
-/** Opens `roots` with the theme and the panels given, at the size given. */
 async function open(
   page: Page,
   roots: string[],
@@ -59,23 +51,17 @@ async function open(
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 }
 
-/**
- * Shows or hides the explorer by its button in the top bar. Right after a change of window size the
- * layout may still switch between desktop and compact (which starts with no side panel): try again.
- */
 async function explorer(page: Page, shown: boolean) {
   const button = page.getByRole('button', { name: 'Explorador', exact: true });
   await expect(async () => {
     if ((await button.getAttribute('aria-pressed')) !== String(shown)) await button.click();
     await expect(button).toHaveAttribute('aria-pressed', String(shown), { timeout: 1000 });
   }).toPass();
-  // Settled: the explorer slides in from the left edge (180 ms) and out to it.
   if (shown)
     await expect.poll(async () => (await page.locator('.explorer').boundingBox())?.x).toBe(0);
   else await expect(page.locator('.explorer')).toBeHidden();
 }
 
-/** The map of `file`: chosen in the tree (a file opens on its map), the explorer left as it was. */
 async function fileMap(page: Page, file: string) {
   const before = await page.locator('.explorer').isVisible();
   await explorer(page, true);
@@ -85,7 +71,6 @@ async function fileMap(page: Page, file: string) {
   await explorer(page, before && page.viewportSize()!.width > 1023);
 }
 
-/** The map of the folder `root` (its Estrutura first, then Mapa by the switch of the top bar). */
 async function folderMap(page: Page, root: string) {
   const name = root.split('/').at(-1)!;
   const before = await page.locator('.explorer').isVisible();
@@ -96,15 +81,8 @@ async function folderMap(page: Page, root: string) {
   await expect(page.locator('.folder-map')).toBeVisible();
 }
 
-/**
- * In the page: each element with text or a control drawn over a card whole in the area of a map on the
- * screen, or over the area of a map outside its corners, with what it covers of the area and of the cards
- * (px²). Out of the count: the cards, the arrows and their labels, the credit of the library, what is not
- * painted (a closed menu) and what is only read by a screen reader (1 px).
- */
 const overMaps = (page: Page) =>
   page.evaluate(() => {
-    // What of an element is seen: its box cut by every ancestor that clips its content.
     const seen = (element: Element) => {
       let rect = element.getBoundingClientRect();
       for (let parent = element.parentElement; parent; parent = parent.parentElement) {
@@ -150,8 +128,6 @@ const overMaps = (page: Page) =>
     for (const map of document.querySelectorAll('.react-flow')) {
       if (!painted(map)) continue;
       const area = map.getBoundingClientRect();
-      // The cards whole in the area of the map: one cut by its edge passes under the corners as under
-      // the edge (the framing keeps the band of the corners free of the cards it frames).
       const cards = [...map.querySelectorAll('.react-flow__node')]
         .map((card) => card.getBoundingClientRect())
         .filter(
@@ -182,11 +158,6 @@ const overMaps = (page: Page) =>
     return found;
   });
 
-/**
- * In the page: the corners of each map on the screen lie in its top band: the controls at its top right,
- * what the map leaves out at its top left, apart from each other; every control has a name; a note cut
- * ends in an ellipsis and is whole in its tooltip. Returns the problems found.
- */
 const cornerProblems = (page: Page) =>
   page.evaluate((band) => {
     const problems: string[] = [];
@@ -225,7 +196,6 @@ const cornerProblems = (page: Page) =>
     return problems;
   }, BAND);
 
-/** Every card of the map on the screen lies whole in its area, under the band of the corners. */
 const framedUnderTheBand = (page: Page) =>
   page.evaluate((band) => {
     const area = document.querySelector('.map-area')!.getBoundingClientRect();
@@ -240,7 +210,6 @@ const framedUnderTheBand = (page: Page) =>
       );
   }, BAND);
 
-/** Waits for a side panel to end sliding in (the map frames itself in the room it leaves). */
 const settled = (panel: Locator) =>
   expect.poll(() => panel.evaluate((element) => element.getAnimations().length)).toBe(0);
 
@@ -252,7 +221,6 @@ test('nothing with text or a button lies over a card or over the map out of its 
     for (const theme of THEMES) {
       await test.step(`${size.width}×${size.height} ${theme}`, async () => {
         await open(page, [root], size, theme);
-        // The map of a file, inspector closed, then open.
         await fileMap(page, join(root, 'AGENTS.md'));
         await expect.poll(() => overMaps(page)).toEqual([]);
         await expect.poll(() => cornerProblems(page)).toEqual([]);
@@ -263,11 +231,9 @@ test('nothing with text or a button lies over a card or over the map out of its 
         await expect.poll(() => cornerProblems(page)).toEqual([]);
         await page.getByRole('button', { name: 'Fechar inspetor' }).click();
         await expect(page.locator('.inspector')).toHaveCount(0);
-        // The map of a folder.
         await folderMap(page, root);
         await expect.poll(() => overMaps(page)).toEqual([]);
         await expect.poll(() => cornerProblems(page)).toEqual([]);
-        // The view of the path.
         await page.getByRole('button', { name: 'Caminho', exact: true }).click();
         await page.getByLabel('Arquivo de origem A').fill(join(root, 'guia.md'));
         await page.getByLabel('Arquivo de destino B').fill(join(root, 'docs/nota-2.md'));
@@ -300,8 +266,6 @@ test('the map has no line of its own: it takes the region of the Estrutura whole
     for (const theme of THEMES) {
       await test.step(`${size.width}×${size.height} ${theme}`, async () => {
         await open(page, [root], size, theme);
-        // A folder, then a file: Estrutura and Mapa take the same region, and the area of the map is all
-        // of it, with no line above.
         await folderMap(page, root);
         for (const file of [null, join(root, 'guia.md')]) {
           if (file) await fileMap(page, file);
@@ -328,7 +292,6 @@ test('legend, zoom, Enquadrar and Focar seleção are in the corner, named, work
   await fileMap(page, join(root, 'AGENTS.md'));
   const line = corners(page);
   await expect(line.getByRole('group', { name: 'Controles do mapa', exact: true })).toBeVisible();
-  // The level is in the tooltip of − and +.
   const percent = async () =>
     parseInt(
       /(\d+)%/.exec(
@@ -343,9 +306,7 @@ test('legend, zoom, Enquadrar and Focar seleção are in the corner, named, work
       .evaluate((element) =>
         Math.round(new DOMMatrix(getComputedStyle(element).transform).a * 100),
       );
-  // The zoom said in the tooltip of − and + is the zoom of the map.
   await expect.poll(async () => (await percent()) === (await viewport())).toBe(true);
-  // Tab goes through the controls in the order they appear.
   const names: string[] = [];
   await line.locator('.canvas-legend summary').focus();
   for (let index = 0; index < 5; index++) {
@@ -368,7 +329,6 @@ test('legend, zoom, Enquadrar and Focar seleção are in the corner, named, work
     .locator('summary, button:visible')
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().x));
   expect(order).toEqual([...order].sort((a, b) => a - b));
-  // The legend opens under its button, by the keyboard too, and closes again.
   await line.locator('.canvas-legend summary').focus();
   await page.keyboard.press('Enter');
   await expect(line.locator('.canvas-legend > div')).toBeVisible();
@@ -385,7 +345,6 @@ test('legend, zoom, Enquadrar and Focar seleção are in the corner, named, work
   ]);
   await line.locator('.canvas-legend summary').click();
   await expect(line.locator('.canvas-legend > div')).toBeHidden();
-  // Zoom in and out.
   const start = await percent();
   await line.getByRole('button', { name: 'Aproximar mapa', exact: true }).click();
   await expect.poll(percent).toBeGreaterThan(start);
@@ -393,8 +352,6 @@ test('legend, zoom, Enquadrar and Focar seleção are in the corner, named, work
   const closer = await percent();
   await line.getByRole('button', { name: 'Afastar mapa', exact: true }).click();
   await expect.poll(percent).toBeLessThan(closer);
-  // Closer, part of the map leaves the view; nothing says so, and "Enquadrar" shows the whole map again,
-  // under the band of the corners.
   for (let index = 0; index < 3; index++)
     await line.getByRole('button', { name: 'Aproximar mapa', exact: true }).click();
   await expect.poll(() => framedUnderTheBand(page)).toBe(false);
@@ -402,7 +359,6 @@ test('legend, zoom, Enquadrar and Focar seleção are in the corner, named, work
   await line.getByRole('button', { name: 'Enquadrar mapa', exact: true }).click();
   await expect.poll(() => framedUnderTheBand(page)).toBe(true);
   await expect.poll(() => overMaps(page)).toEqual([]);
-  // Focar seleção frames the selection again, larger.
   const fitted = await percent();
   await line.getByRole('button', { name: 'Focar seleção', exact: true }).click();
   await expect.poll(percent).toBeGreaterThan(fitted);
@@ -460,7 +416,6 @@ test('"Abrir inspetor" is a link inside the footer of the selected card, nothing
         expect(measured.inFoot, 'inside the footer').toBe(true);
         expect(measured.leftOfCounts, 'left of the counts').toBe(true);
         expect(measured.height, 'target height').toBeGreaterThanOrEqual(24);
-        // A link of the product: underlined, no fill, no outline, no shadow.
         const look = await link.evaluate((element) => {
           const style = getComputedStyle(element);
           return [
@@ -471,13 +426,11 @@ test('"Abrir inspetor" is a link inside the footer of the selected card, nothing
           ];
         });
         expect(look).toEqual(['underline', 'rgba(0, 0, 0, 0)', '0px', 'none']);
-        // It opens the inspector, and leaves while the inspector is open.
         await link.click();
         await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
         await expect(page.locator('.tile-inspect')).toHaveCount(0);
         await page.getByRole('button', { name: 'Fechar inspetor' }).click();
         await expect(link).toBeVisible();
-        // Enter on the selected card opens it too.
         await page.locator(`.react-flow__node-file[data-id="${join(root, 'AGENTS.md')}"]`).focus();
         await page.keyboard.press('Enter');
         await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
@@ -499,7 +452,6 @@ test('the explorer button of the top bar hides and shows the explorer; the centr
         .locator('.app-header')
         .getByRole('button', { name: 'Explorador', exact: true });
       await expect(button).toBeInViewport({ ratio: 1 });
-      // In the group of navigation, left of Voltar, with the form of the icon buttons there.
       const [own, back] = await Promise.all([
         button.boundingBox(),
         page.getByRole('button', { name: 'Voltar seleção', exact: true }).boundingBox(),
@@ -523,7 +475,6 @@ test('the explorer button of the top bar hides and shows the explorer; the centr
       await expect(button).toHaveAttribute('aria-pressed', 'false');
       await expect(button).toHaveAttribute('title', 'Explorador recolhido · Ctrl+B mostra');
       await expect(page.locator('.explorer')).toBeHidden();
-      // The centre takes exactly the width of the panel, and the map frames its selection again.
       await expect
         .poll(async () => (await page.locator('.main-pane').boundingBox())!.width)
         .toBeCloseTo(centre.width + panel.width, 0);
@@ -534,13 +485,11 @@ test('the explorer button of the top bar hides and shows the explorer; the centr
       await expect
         .poll(async () => (await page.locator('.main-pane').boundingBox())!.width)
         .toBeCloseTo(centre.width, 0);
-      // The shortcut and the menu item stay.
       await page.keyboard.press('Control+b');
       await expect(button).toHaveAttribute('aria-pressed', 'false');
       await page.keyboard.press('Control+b');
       await expect(button).toHaveAttribute('aria-pressed', 'true');
       if (size.width > 1023) {
-        // The preference persists as before, in aae-layout.
         await button.click();
         await expect
           .poll(() =>
@@ -560,7 +509,6 @@ test('the explorer button of the top bar hides and shows the explorer; the centr
 test('negative: a folder map with a partial reading leaves it to the bottom bar, with nothing in its corner', async ({
   page,
 }) => {
-  // A reading cut by the inventory limit, served by a mocked API (as folder-map.spec does).
   const fixture = '/tmp/aae-map-composition-partial';
   const node = (relative: string, kind: string, extra: Record<string, unknown> = {}) => ({
     id: `${fixture}${relative ? `/${relative}` : ''}`,
@@ -640,7 +588,6 @@ test('negative: a folder map with a partial reading leaves it to the bottom bar,
     await page
       .getByRole('button', { name: 'Mapa de aae-map-composition-partial', exact: true })
       .click();
-    // The partial scan is said once, in the bottom bar; the corner keeps only the controls.
     await expect(partialStatus(page)).toHaveText('Leitura parcial');
     await expect(partialStatus(page)).toBeInViewport({ ratio: 1 });
     await expect(corners(page).locator('.map-notes')).toHaveCount(0);
@@ -653,8 +600,6 @@ test('negative: a folder map with a partial reading leaves it to the bottom bar,
 test('a folder map over the card limit says how many items it leaves out and the limit in its corner, as text, whole beside the inspector in a 749 px window; the arrows that wait are in the legend', async ({
   page,
 }) => {
-  // Eight items that all reference each other in one column (arrows that wait for the focus) and 30
-  // more that they reference: 39 linked items, 15 over the 24 cards.
   const root = join(mkdtempSync(join(tmpdir(), 'aae-map-composition-')), 'denso');
   const hubs = Array.from({ length: 8 }, (_, i) => `hub${i}.md`);
   const leaves = Array.from({ length: 30 }, (_, i) => `folha${String(i).padStart(2, '0')}.md`);
@@ -672,7 +617,6 @@ test('a folder map over the card limit says how many items it leaves out and the
     ),
     ...Object.fromEntries(leaves.map((leaf) => [leaf, `# ${leaf}\n`])),
   });
-  // The inspector, when shown, as wide as the window lets it: the view keeps its least width.
   await page.addInitScript(() =>
     localStorage.setItem(
       'aae-layout',
@@ -682,27 +626,19 @@ test('a folder map over the card limit says how many items it leaves out and the
   await open(page, [root], { width: 749, height: 396 });
   await folderMap(page, root);
   const note = corners(page).locator('.map-notes > span');
-  // The whole fact is the text, for the eye and for a screen reader; the tooltip only repeats it, for a
-  // note cut by a narrower map. It is text, not a control: no outline, no focus.
   await expect(note).toHaveText('15 itens além do limite de 24 cartões');
   await expect(note).toHaveAttribute('title', '15 itens além do limite de 24 cartões');
   await expect(corners(page).locator('.map-notes')).toHaveCSS('border-top-width', '0px');
   expect(await note.evaluate((element) => element.tabIndex)).toBe(-1);
   const cut = () => note.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
-  // Whole in the map of the view alone.
   expect(await cut()).toBe(false);
   await expect.poll(() => cornerProblems(page)).toEqual([]);
-  // Nothing says how many arrows wait: the legend says that some only appear with the pointer or the
-  // focus on a card.
   await expect(page.getByText(/setas? não desenhadas?/)).toHaveCount(0);
   await corners(page).locator('.canvas-legend summary').click();
   await expect(corners(page).locator('.canvas-legend > div > small')).toContainText([
     'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
   ]);
   await page.keyboard.press('Escape');
-  // The inspector narrows the map as far as this window lets it: the note and the controls stay whole,
-  // apart. With less room (two notes in a narrow map) the note gives way with an ellipsis, whole in its
-  // tooltip; the controls never do.
   await runMoreAction(page, 'Mostrar inspetor');
   await settled(page.locator('.inspector'));
   await expect(corners(page).locator('.map-controls')).toBeVisible();
@@ -726,7 +662,6 @@ test('negative: a filter in front, then two projects one after the other', async
   const alfa = project('alfa');
   const beta = project('beta');
   await open(page, [alfa, beta], SIZES[0]);
-  // A highlight filter: its box has its header and the corners of its map, nothing over the cards. The app opens on Home, where the explorer comes in only when asked for.
   await explorer(page, true);
   await page.locator(`.tree-item[title="${join(alfa, 'AGENTS.md')}"]`).click();
   await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
@@ -735,7 +670,6 @@ test('negative: a filter in front, then two projects one after the other', async
   await expect(page.getByLabel('Incluir convenções de escopo')).toHaveCount(0);
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
   const filter = page.locator('.map-workspace > .filter-pane');
-  // The header names the filter; the mode is in its close button.
   await expect(filter.locator('header')).toContainText('Entrada');
   await expect(filter.locator('header')).not.toContainText('Destaque');
   await expect(filter.locator('.map-controls')).toBeVisible();
@@ -747,7 +681,6 @@ test('negative: a filter in front, then two projects one after the other', async
   await expect.poll(() => cornerProblems(page)).toEqual([]);
   await page.getByRole('button', { name: 'Fechar destaque Entrada' }).click();
 
-  // Each project in the centre in turn, with its corners, in both windows.
   for (const size of SIZES) {
     await page.setViewportSize(size);
     for (const name of ['alfa', 'beta']) {
@@ -795,7 +728,6 @@ test('negative: a manual zoom, then another selection: the map frames the new on
     await line.getByRole('button', { name: 'Aproximar mapa', exact: true }).click();
     await line.getByRole('button', { name: 'Aproximar mapa', exact: true }).click();
     await expect.poll(percent).toBeGreaterThan(framed);
-    // Another selection: a new context, framed again; the zoom said is the zoom of the new map.
     await fileMap(page, join(root, 'guia.md'));
     await expect(tile(page, join(root, 'guia.md'))).toBeInViewport({ ratio: 0.9 });
     await expect.poll(async () => (await percent()) === (await viewport())).toBe(true);
@@ -804,10 +736,6 @@ test('negative: a manual zoom, then another selection: the map frames the new on
   }
 });
 
-/**
- * On the screen: the cards of the map that lie in part in its area without being whole under the band of
- * its corners (half under the corners, or across an edge; across the bottom only with `bottom`).
- */
 const halfCards = (page: Page, bottom = true) =>
   page.evaluate(
     ([band, bottom]) => {
@@ -837,7 +765,6 @@ const halfCards = (page: Page, bottom = true) =>
     [BAND, bottom] as const,
   );
 
-/** A file that references 40 others, referenced by AGENTS.md: its map is taller and wider than the view. */
 function crowded() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-map-composition-')), 'grande');
   const notes = Array.from({ length: 40 }, (_, index) => `notes/n${index + 1}.md`);
@@ -865,12 +792,10 @@ test('the first framing of a map leaves no card half under the corners or across
       await explorer(page, true);
       await fileMap(page, join(root, 'CLAUDE.md'));
       await expect(tile(page, join(root, 'CLAUDE.md'))).toBeVisible();
-      // The rows that do not fit stay below, within reach of a drag: the bottom may cut one.
       await expect.poll(() => halfCards(page, false)).toEqual([]);
       await expect(tile(page, join(root, 'CLAUDE.md'))).toBeInViewport({ ratio: 0.99 });
       await expect.poll(() => cornerProblems(page)).toEqual([]);
       await page.screenshot({ path: test.info().outputPath(`crowded-${size.width}.png`) });
-      // With the inspector open, narrower: no card cut at a side either.
       await tile(page, join(root, 'CLAUDE.md')).click();
       await expect(page.locator('.inspector h2')).toHaveText('CLAUDE.md');
       await settled(page.locator('.inspector'));

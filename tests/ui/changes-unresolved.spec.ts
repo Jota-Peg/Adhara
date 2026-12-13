@@ -16,8 +16,6 @@ import {
 } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// Package with real files, reference placeholders that look like files, a twin skill
-// pair (.agents × .claude) and two high-fanout hubs emitted smallest first.
 const hub = (count: number) =>
   '# Hub\n' +
   Array.from({ length: count }, (_, index) => `[Destino ${index}](destinos/d${index}.md)\n`).join(
@@ -44,7 +42,6 @@ function fixture() {
   return root;
 }
 
-/** Text color against the first opaque background up the tree. */
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -70,15 +67,13 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
     '.claude/skills/pecas/.agents/skills/_shared/politica-editorial.md',
   ]);
   expect(real).toHaveLength(21);
-  expect([model.stats.files, model.stats.unresolvedTargets]).toEqual([21, 2]); // real files only; placeholders are counted apart
+  expect([model.stats.files, model.stats.unresolvedTargets]).toEqual([21, 2]);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // Summary: the files read of the real files, and the unresolved destinations apart.
   expect(await scanCounts(page)).toMatchObject({ listed: 21, read: model.stats.parsed });
   await expectSummaryRow(page, 'references', 'unresolved', '2');
 
-  // Search: one real file; the two placeholders are collapsed in one line, marked as not existing.
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill('politica-editorial');
   await expect(page.locator('.search-results > p').first()).toHaveText('1 arquivo');
@@ -120,7 +115,6 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
   await group.locator('.unresolved-item').first().click();
   await expect(page.locator('.file-status')).toContainText('Ausente');
 
-  // Objects: full relative path distinguishes the skill from its projection.
   await page.getByLabel('Limpar busca').click();
   await page.locator('.explorer .small-tabs button', { hasText: /^Skills/ }).click();
   await expect(page.locator('.object-list small')).toContainText([
@@ -128,7 +122,6 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
     'Skill · .claude/skills/pecas/SKILL.md',
   ]);
 
-  // Filter suggestions: same separation (a real file is selected, so it starts the draft).
   await page.locator('.object-list button').first().click();
   await page.getByRole('button', { name: 'Filtros do mapa' }).click();
   await page.getByLabel('Buscar arquivo para filtro').fill('politica-editorial');
@@ -146,7 +139,6 @@ test('unresolved destinations: search and filter suggestions collapse them, the 
   await page.keyboard.press('Escape');
   await expect(page.locator('.modal')).toHaveCount(0);
 
-  // Audit: "Muitas saídas" opens with the largest number; a type without occurrences is not offered.
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   await showAudit(page, 'Padrões', 'high-fanout');
   await expect(auditRows(page)).toHaveCount(2);
@@ -200,7 +192,6 @@ test('model extensions from a newer backend: unresolved-name issues, skill-relat
     await route.fulfill({ response, json: model });
   });
   await page.goto('/');
-  // Home lists the projects, without the explorer: the tree is in a project.
   await enterProject(page);
   await page.locator('.explorer').getByTitle(entry, { exact: true }).click();
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
@@ -230,11 +221,8 @@ test('model extensions from a newer backend: unresolved-name issues, skill-relat
   );
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   await showAudit(page, 'Informativos', 'unresolved-name');
-  // Grouped by the source file with most observations in the selection, then by line.
-  // One group per file, with the path relative to the project (the absolute path in the tooltip).
   const heads = auditFiles(page).locator('.observation-group-head');
   await expect(heads.locator('strong')).toHaveText(['z-hub.md', 'AGENTS.md']);
-  // A group of one line says no count.
   await expect(heads.locator('.observation-group-count')).toHaveText(['· 2']);
   await expect(heads.last()).toHaveAttribute('title', entry);
   await expect(auditRows(page).locator('.file-observation-line')).toHaveText(['L2', 'L5', 'L3']);
@@ -242,7 +230,6 @@ test('model extensions from a newer backend: unresolved-name issues, skill-relat
     'title',
     `Abrir ${entry} na linha 3`,
   );
-  // Informative lines: no icon; what is written in the normal colour, the rest muted.
   await expect(page.locator('.audit-line').locator(ALERT_ICONS)).toHaveCount(0);
   await expect(page.locator('.audit-line.tone-info')).toHaveCount(3);
   expect(await expectAuditLineColours(page)).toBe(3);
@@ -286,13 +273,10 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // First reading of the root in this server: it is the reference, nothing changed yet.
   await page.getByRole('button', { name: 'Alterações', exact: true }).click();
   await expect(page.locator('.changes-times')).toContainText('Leitura salva:');
   await expect(page.locator('.changes-times')).toContainText('Leitura atual:');
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
-  // A reference set by this server is saved in the app state: it survives a restart, which the user
-  // guide says, not the panel.
   await expect(page.locator('.changes-origin')).toHaveText('desta sessão');
   await expect(page.locator('.changes-origin')).not.toHaveAttribute('title', /.*/);
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
@@ -304,7 +288,6 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeDisabled();
   await page.getByRole('button', { name: 'Alterações', exact: true }).click();
 
-  // Swap one link outside the interface, then reread.
   const agents = join(root, 'AGENTS.md');
   const text = readFileSync(agents, 'utf8');
   writeFileSync(
@@ -316,7 +299,6 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   );
   const after = audit('depois.json');
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-  // No notice under the bar: the count of Alterações, with the detail in its tooltip.
   await expect(page.locator('.bar-notices')).toHaveCount(0);
   const changesTool = page
     .locator('.dock-tools')
@@ -344,7 +326,6 @@ test('changes: a link swapped outside the interface is exactly one relation adde
     /alterado.*AGENTS\.md/,
   ]);
 
-  // Observations: the same set compare-audit returns for the two states.
   const comparison = cli('compare-audit', '--before', before, '--after', after);
   const delta = (await workspace()).delta;
   expect(delta.findings.new.map((item: any) => item.id).sort()).toEqual(
@@ -354,7 +335,6 @@ test('changes: a link swapped outside the interface is exactly one relation adde
     comparison.resolved.map((item: any) => item.id).sort(),
   );
   expect(comparison.new.length + comparison.resolved.length).toBe(1);
-  // Dock count: 2 relations, 1 changed file and the observation set.
   await expect(
     page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
   ).toHaveText(String(3 + comparison.new.length + comparison.resolved.length));
@@ -391,7 +371,6 @@ test('changes: a link swapped outside the interface is exactly one relation adde
     await runMoreAction(page, `Ativar tema ${next}`);
   }
 
-  // The added relation opens its evidence line; the removed one opens the file where it was.
   await added.click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await expect(page.locator('.highlight-line')).toContainText(
@@ -399,7 +378,6 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   );
   await expect(page.locator('.highlight-line > span')).toHaveText('4');
 
-  // Rereading again keeps the delta (fixed reference); with the tool open no extra notice is needed.
   const current = await page.locator('.changes-times > span').nth(1).textContent();
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reler projetos', exact: true })).toBeEnabled();
@@ -417,7 +395,6 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   expect(adopted.reference.at).toBe(adopted.current.at);
   expect(adopted.roots[0].referenceOrigin).toBe('user');
   expect(reference).toContain('Leitura salva:');
-  // The interface never wrote into the inspected root.
   expect(readFileSync(agents, 'utf8')).toBe(
     text.replace(
       '[Contrato repetido](core/contrato.md)',

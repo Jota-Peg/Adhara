@@ -1,8 +1,3 @@
-// The numbers of the lines in the editor and "Ver mudanças" (the changes in the text itself), by geometry
-// and by behavior, in the large window (1536×960) and
-// the small one (749×396), and the cases around them (the colours of the syntax with the changes in view,
-// switching ten times, saving with the changes in view, a file changed on disk, nothing changed, the first
-// and the last line removed, a trailing space).
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,7 +20,6 @@ const WINDOWS = [
 ];
 const TEXT = 1;
 
-/** The numbers in view: text, top, the edges of the digits (a range over them) and color. */
 const numbers = (page: Page) =>
   page.evaluate(() => {
     const area = document.querySelector('.inspector-scroll')!.getBoundingClientRect();
@@ -51,7 +45,6 @@ const numbers = (page: Page) =>
       .filter((number) => number.top >= area.top - 1 && number.top + 19 <= area.bottom + 1);
   });
 
-/** The top of each line of the editor's text (a copy with the same letter and wrapping), by number. */
 const editorTops = (page: Page) =>
   page.evaluate(() => {
     const textarea = document.querySelector<HTMLTextAreaElement>('.editor-text')!;
@@ -92,7 +85,6 @@ const editorTops = (page: Page) =>
     return tops;
   });
 
-/** The rows of the text with its changes: kind, number, top, text, sign and the part underlined. */
 const marked = (page: Page) =>
   page.evaluate(() => {
     const inspector = document.querySelector('.inspector')!.getBoundingClientRect();
@@ -127,7 +119,6 @@ const marked = (page: Page) =>
       .sort((a, b) => a.top - b.top);
   });
 
-/** The boxes that must not move when the changes are shown. */
 const boxes = (page: Page) =>
   page.evaluate(() => {
     const box = (selector: string) => {
@@ -154,7 +145,6 @@ const boxes = (page: Page) =>
 const status = (page: Page) => page.locator('.inspector .editor-status');
 const marksButton = (page: Page) => page.locator('.inspector .editor-status .editor-status-marks');
 const statusText = (page: Page) => page.locator('.inspector .editor-status .editor-status-text');
-/** What the state line says, whole: in a narrow window, with what it leaves in its "…". */
 const said = async (page: Page) => {
   const parts = [(await statusText(page).textContent()) ?? ''];
   const more = status(page).locator('.editor-status-more');
@@ -167,7 +157,6 @@ const said = async (page: Page) => {
   return parts.join(' · ');
 };
 
-/** Opens the editor at line 7 (the missing destination selected) and types the fix. */
 async function fixLine7(page: Page) {
   await openLine(page, 7);
   await page.locator('.inspector .edit-button').click();
@@ -208,7 +197,6 @@ for (const size of WINDOWS) {
         await expect(page.locator('.editor-text')).toBeVisible();
         await still(page);
         const after = await numbers(page);
-        // Each number in view, 0 px (±0.5) in its top and the right edge of its digits.
         expect(after.map((number) => number.n)).toEqual(before.map((number) => number.n));
         for (const [index, number] of after.entries()) {
           expect(Math.abs(number.top - before[index].top), `top of ${number.n}`).toBeLessThan(0.51);
@@ -216,9 +204,6 @@ for (const size of WINDOWS) {
             0.51,
           );
         }
-        // 12 px from the edge of the digits to the first character; the numbers of the read-only
-        // text in letter and color (the line of the cursor in the color of the text, unless it has the
-        // tone of an observation, as 7 has).
         const geometry = await page.evaluate(() => {
           const textarea = document.querySelector<HTMLTextAreaElement>('.editor-text')!;
           const inspector = document.querySelector('.inspector')!.getBoundingClientRect();
@@ -229,7 +214,6 @@ for (const size of WINDOWS) {
               textarea.getBoundingClientRect().left +
               parseFloat(getComputedStyle(textarea).paddingLeft) -
               inspector.left,
-            // The field's own letters are transparent over the layer, which has the colour of the text.
             textColor: getComputedStyle(document.querySelector('.editor-code') ?? textarea).color,
             font: `${getComputedStyle(span).fontSize} ${getComputedStyle(span).lineHeight} ${getComputedStyle(span).fontFamily}`,
             background: getComputedStyle(gutter).backgroundColor,
@@ -247,7 +231,6 @@ for (const size of WINDOWS) {
         for (const number of after)
           expect(number.color).toBe(before.find((each) => each.n === number.n)!.color);
         expect(after.find((number) => number.n === 7)!.color).not.toBe(geometry.textColor);
-        // The cursor goes down a line: its number takes the color of the text, 7 keeps its tone.
         await page.keyboard.press('ArrowDown');
         await expect
           .poll(async () => (await numbers(page)).find((number) => number.n === 8)?.color)
@@ -255,7 +238,6 @@ for (const size of WINDOWS) {
         expect((await numbers(page)).find((number) => number.n === 7)!.color).toBe(
           before.find((number) => number.n === 7)!.color,
         );
-        // Line 2 wraps: its number on its first visual line, none on the second.
         const tops = await editorTops(page);
         const two = after.find((number) => number.n === 2);
         if (two) {
@@ -265,7 +247,6 @@ for (const size of WINDOWS) {
             after.filter((number) => number.top > two.top && number.top < tops[2] - 1),
           ).toEqual([]);
         }
-        // Out of the selection, the copy, the focus and what is read aloud; a click changes nothing.
         expect(geometry).toMatchObject({
           hidden: 'true',
           select: 'none',
@@ -309,8 +290,6 @@ for (const size of WINDOWS) {
       await expect(page.locator('.editor-text')).toBeVisible();
       await still(page);
       const after = await numbers(page);
-      // Around line 4,000: every number in view in the editor (whose area ends at the state line)
-      // is where the read-only text had it.
       expect(after.length).toBeGreaterThan(5);
       for (const number of after) {
         const old = before.find((each) => each.n === number.n)!;
@@ -320,7 +299,6 @@ for (const size of WINDOWS) {
       expect(after.map((number) => number.n)).toEqual(
         before.map((number) => number.n).slice(0, after.length),
       );
-      // 12 px free, the widest number (4 digits), 12 px: no number starts before 12 px.
       const digit = await page.evaluate(() => {
         const probe = document.createElement('span');
         probe.textContent = '0000000000';
@@ -337,8 +315,6 @@ for (const size of WINDOWS) {
       expect(gutter).toBeCloseTo(Math.max(48, 12 + 4 * digit + 12), 0);
       for (const number of after) expect(number.left).toBeGreaterThanOrEqual(12 - 0.5);
       measured[`gutter ${W} 5000`] = { gutter, digit };
-      // Few numbers drawn; after scrolling to lines 1, 2,500, 4,000 and 5,000 every line in view
-      // has its number at its top.
       const most = W === 1536 ? 80 : 40;
       const drawn: number[] = [];
       const check = async () => {
@@ -363,7 +339,6 @@ for (const size of WINDOWS) {
           const textarea = document.querySelector<HTMLTextAreaElement>('.editor-text')!;
           const area = document.querySelector<HTMLElement>('.inspector-scroll')!;
           const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight);
-          // Near enough: the exact line is checked through the copy.
           const before = textarea.value.split('\n').slice(0, target - 1);
           const wraps = before.filter((text) => text.length > 40).length;
           area.scrollTop =
@@ -374,7 +349,6 @@ for (const size of WINDOWS) {
         }, line);
         await check();
       }
-      // Typing on line 4,000: the numbers follow, the scroll does not move.
       await openLine(page, 4000);
       await still(page);
       const scroll = await page.locator('.inspector-scroll').evaluate((area) => area.scrollTop);
@@ -417,7 +391,6 @@ for (const size of WINDOWS) {
       await expect(page.locator('.editor-text')).toBeVisible();
       await still(page);
       expect((await column()).width).toBeCloseTo(reading.width, 1);
-      // At the end of the file, the five-digit numbers.
       await page
         .locator('.inspector-scroll')
         .evaluate((area) => (area.scrollTop = area.scrollHeight));
@@ -438,8 +411,6 @@ for (const size of WINDOWS) {
       await page.locator('.inspector .edit-button').click();
       await expect(page.locator('.editor-text')).toBeVisible();
       await still(page);
-      // Unavailable with the reason while nothing changed. In the small window the observation named in
-      // the state line leaves no room for it: it waits in the "…" of the line.
       const button = marksButton(page);
       const narrow = W === 749;
       const more = page.locator('.inspector .editor-status .editor-status-more');
@@ -457,7 +428,6 @@ for (const size of WINDOWS) {
         await button.click({ force: true });
       }
       await expect(page.locator('.editor-marks')).toHaveCount(0);
-      // Back to the text, the destination still selected.
       await page.locator('.editor-text').focus();
       await page.keyboard.type('hostil.md');
       await still(page);
@@ -476,8 +446,6 @@ for (const size of WINDOWS) {
       } else await button.click();
       await expect(page.locator('.editor-marks')).toBeVisible();
       await still(page);
-      // Pressed, the same name (and box, where it was in view); nothing else moves but the text and the
-      // sentence, which, with only the count, leaves it room in the line.
       await expect(button).toHaveAttribute('aria-pressed', 'true');
       await expect(button).toHaveText('Ver mudanças');
       if (buttonBox) expect(await button.boundingBox()).toEqual(buttonBox);
@@ -486,10 +454,7 @@ for (const size of WINDOWS) {
       );
       const on = await boxes(page);
       expect(on).toEqual(before);
-      // The count of the signs alone: the bottom bar says that the text is not saved.
       await expect(statusText(page)).toHaveText('+1 −1');
-      // The old line right above the new one, the part that differs underlined in both; the old
-      // one muted and without number.
       const rows = await marked(page);
       const removed = rows.findIndex((row) => row.kind === 'removed');
       expect(rows[removed]).toMatchObject({
@@ -509,8 +474,6 @@ for (const size of WINDOWS) {
       });
       const muted = rows.find((row) => row.kind === 'same')!;
       expect(rows[removed].textColor).not.toBe(muted.textColor);
-      // The signs inside the first 12 px, in the middle of the first visual line; the numbers
-      // in sequence and in their place, the text at the same x.
       for (const row of rows.filter((each) => each.sign)) {
         expect(row.signLeft!).toBeGreaterThanOrEqual(0);
         expect(row.signRight!).toBeLessThanOrEqual(12);
@@ -532,7 +495,6 @@ for (const size of WINDOWS) {
         );
       });
       for (const row of rows) expect(row.codeLeft).toBeCloseTo(textX, 1);
-      // The lines above the change, 0 px; from line 7 on, one removed line lower.
       const lineHeight = 20;
       for (const row of rows.filter((each) => each.line)) {
         const shift = row.line! >= 7 ? lineHeight : 0;
@@ -541,7 +503,6 @@ for (const size of WINDOWS) {
           `line ${row.line}`,
         ).toBeLessThanOrEqual(TEXT);
       }
-      // The colors of the signs and their contrast on the text's background.
       const background = await page.evaluate(() => {
         let node: Element | null = document.querySelector('.editor-marks');
         let color = 'rgba(0, 0, 0, 0)';
@@ -560,7 +521,6 @@ for (const size of WINDOWS) {
         added: contrast(added, background),
         removed: contrast(gone, background),
       };
-      // No typing, no cursor, no outline, the background of the read-only text.
       const reading = await page.evaluate(() => {
         const box = document.querySelector<HTMLElement>('.editor-marks')!;
         const textarea = document.querySelector<HTMLTextAreaElement>('.editor-text')!;
@@ -579,7 +539,6 @@ for (const size of WINDOWS) {
       });
       await page.keyboard.type('nada');
       await page.keyboard.press('Backspace');
-      // The copy of a selection: no removed line, number nor sign.
       await page.evaluate(() => {
         const rows = [...document.querySelectorAll('.marks-row')].sort(
           (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top,
@@ -597,10 +556,8 @@ for (const size of WINDOWS) {
       expect(copied).toContain('[Ausente](hostil.md)');
       expect(copied).not.toContain('ausente.md');
       expect(copied).not.toMatch(/[+−]|\b7\b|Incluída|Excluída/);
-      // Esc turns it off: the draft, the selection and every line as before.
       await page.keyboard.press('Escape');
       await expect(page.locator('.editor-marks')).toHaveCount(0);
-      // In the small window the named observation takes the line again, and the button the "…".
       if (!narrow) await expect(button).toHaveAttribute('aria-pressed', 'false');
       await still(page);
       expect(await boxes(page)).toEqual(before);
@@ -624,14 +581,11 @@ for (const size of WINDOWS) {
     }) => {
       const { close } = await begin(page, size);
       await fixLine7(page);
-      // One more line, at the end of the text: +2 −1.
       await page.locator('.editor-text').press('Control+End');
       await page.keyboard.type('nota de teste\n');
       await still(page);
       await toggleMarks(page);
       await still(page);
-      // First, as the switch left the area: eight lines of text in view at least, and a whole
-      // state line, also in the small window.
       const room = await page.evaluate(() => {
         const area = document.querySelector('.inspector-scroll')!.getBoundingClientRect();
         const box = document.querySelector('.editor-marks')!.getBoundingClientRect();
@@ -645,8 +599,6 @@ for (const size of WINDOWS) {
       });
       expect(room.text).toBeGreaterThanOrEqual(158.4);
       expect(room.cut).toBe(false);
-      // The rows drawn now, where they are; and every sign of the text, scrolling through it (only the
-      // rows around the view are drawn).
       const drawn = async () =>
         (await marked(page)).map((row) => [
           row.kind,
@@ -682,14 +634,12 @@ for (const size of WINDOWS) {
       const draft = await signs();
       await expect(statusText(page)).toHaveText(`+${draft.plus} −${draft.minus}`);
       expect([draft.plus, draft.minus]).toEqual([2, 1]);
-      // Saving with the changes in view moves no row and no sign.
       const rowsBefore = await drawn();
       await page.keyboard.press('Control+s');
       await expect.poll(() => said(page)).toContain('Gravado · +2 −1');
       await still(page);
       expect(await drawn()).toEqual(rowsBefore);
       expect(await signs()).toEqual(draft);
-      // Desfazer: the signs turn, the count follows.
       await status(page).getByRole('button', { name: 'Desfazer' }).click();
       await expect.poll(() => said(page)).toContain('Gravação desfeita · +1 −2');
       await still(page);
@@ -714,7 +664,6 @@ for (const size of WINDOWS) {
       await page.locator('.inspector .edit-button').click();
       await expect(page.locator('.editor-text')).toBeVisible();
       await still(page);
-      // A change near the end, then back to the top.
       await page.locator('.editor-text').press('Control+End');
       await page.keyboard.type('fim do arquivo');
       await page.locator('.inspector-scroll').evaluate((area) => (area.scrollTop = 0));
@@ -743,7 +692,6 @@ for (const size of WINDOWS) {
       expect(end).toBeGreaterThan(0);
       expect(duration).toBeGreaterThanOrEqual(140);
       expect(duration).toBeLessThanOrEqual(220);
-      // The nearest change is in view.
       const inView = await page.evaluate(() => {
         const area = document.querySelector('.inspector-scroll')!.getBoundingClientRect();
         return [...document.querySelectorAll('.marks-added, .marks-removed')].some((row) => {
@@ -772,7 +720,6 @@ for (const size of WINDOWS) {
           3 * Math.ceil(area.height / 20),
         );
       };
-      // A few changes: rows drawn around the view only.
       await page.locator('.editor-text').evaluate((area: HTMLTextAreaElement, text) => {
         area.focus();
         area.setSelectionRange(0, 0);
@@ -785,7 +732,6 @@ for (const size of WINDOWS) {
       await still(page);
       await fit();
       await page.keyboard.press('Escape');
-      // More than 1,000 lines changed: the middle is one block, and the state line says so whole.
       await page.locator('.editor-text').evaluate((area: HTMLTextAreaElement) => {
         const value = area.value
           .split('\n')
@@ -798,7 +744,6 @@ for (const size of WINDOWS) {
       await still(page);
       await toggleMarks(page);
       await still(page);
-      // The first line changed too: the block starts the text.
       await page.locator('.inspector-scroll').evaluate((area) => (area.scrollTop = 0));
       await still(page);
       await expect(page.locator('.marks-block')).toHaveCount(1);
@@ -806,7 +751,6 @@ for (const size of WINDOWS) {
       await expect.poll(() => said(page)).toContain('um bloco substituído');
       expect(
         await status(page).evaluate((line) =>
-          // The name of the "…" for a screen reader is clipped on purpose.
           [line, ...line.querySelectorAll('span:not(.visually-hidden), button')]
             .filter((part) => part.scrollWidth > part.clientWidth + 0.5)
             .map((part) => `${part.className} ${part.scrollWidth}>${part.clientWidth}`),
@@ -833,7 +777,6 @@ test('with the changes in view, the lines of the file keep the colours of their 
     await colour(layer.locator('.syn-heading:not(.syn-mark)')),
     await colour(layer.locator('.syn-code')),
   ];
-  // Line 4 changed: its old version, removed, above the new one.
   await text.evaluate((area: HTMLTextAreaElement) => {
     const at = area.value.indexOf('velha');
     area.focus();
@@ -848,7 +791,6 @@ test('with the changes in view, the lines of the file keep the colours of their 
   const removed = view.locator('.marks-removed');
   await expect(removed).toContainText('Linha velha.');
   await expect(removed.locator('[class*="syn-"]')).toHaveCount(0);
-  // The new line: in its colours, with the part that changed underlined.
   await expect(view.locator('.marks-added u')).toHaveText('novo');
   await expect(removed.locator('u')).toHaveText('velha');
   await close();
@@ -874,7 +816,6 @@ test('switching ten times moves no line and keeps the draft (and the file has no
     COMPOSITION_AGENTS.replace('(ausente.md)', '(hostil.md)'),
   );
   await expect(page.locator('.status-bar [data-key="editing"]')).toContainText('1 não gravado');
-  // No "Diferenças" anywhere, no dialog of differences.
   await page.keyboard.press('Control+s');
   await expect(statusText(page)).toContainText('Gravado');
   await expect(page.getByRole('button', { name: /Diferenças|Ver diferenças/ })).toHaveCount(0);
@@ -888,14 +829,12 @@ test('nothing changed: the button is unavailable and says why; a conflict from a
   const { root, close } = await begin(page, WINDOWS[0]);
   await page.locator('.inspector .edit-button').dblclick();
   await expect(page.locator('.editor-text')).toBeVisible();
-  // A double click on Editar does not turn the changes on.
   await expect(page.locator('.editor-marks')).toHaveCount(0);
   await expect(marksButton(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(marksButton(page)).toHaveAttribute(
     'title',
     'Nada mudou ainda: digite ou grave antes',
   );
-  // Typed, shown, then another program writes the file and a reading finds it.
   await page.locator('.editor-text').press('Control+End');
   await page.keyboard.type('meu texto');
   await toggleMarks(page);
@@ -908,7 +847,6 @@ test('nothing changed: the button is unavailable and says why; a conflict from a
   await expect(marksButton(page)).toHaveAttribute('aria-disabled', 'true');
   await expect(marksButton(page)).toHaveAttribute('title', 'Resolva o conflito antes');
   await expect(page.locator('.editor-text')).toHaveValue(/meu texto$/);
-  // The conflict dialog uses the same signs and colors.
   await status(page).getByRole('button', { name: 'Resolver…' }).click();
   const dialog = page.getByRole('dialog', { name: 'O arquivo mudou no disco' });
   expect(
@@ -928,7 +866,6 @@ test('the first and the last line removed, and a change of trailing space only',
   await page.locator('.inspector .edit-button').click();
   await expect(page.locator('.editor-text')).toBeVisible();
   const lines = COMPOSITION_AGENTS.split('\n');
-  // Without the first and the last line of text, and a space at the end of line 3 of the file.
   const changed = [...lines.slice(1, -2), lines.at(-1)!];
   changed[1] = `${changed[1]} `;
   await page.locator('.editor-text').evaluate((area: HTMLTextAreaElement, value) => {
@@ -939,10 +876,8 @@ test('the first and the last line removed, and a change of trailing space only',
   await toggleMarks(page);
   await still(page);
   const rows = await marked(page);
-  // The first row is the removed first line, without number; numbering starts at 1 below it.
   expect(rows[0]).toMatchObject({ kind: 'removed', text: lines[0], line: undefined, sign: '−' });
   expect(rows[1]).toMatchObject({ kind: 'same', line: 1 });
-  // The trailing space: the old line 3 and the new line 2, the space underlined.
   const space = rows.findIndex((row) => row.kind === 'removed' && row.text === lines[2]);
   expect(rows[space + 1]).toMatchObject({
     kind: 'added',
@@ -950,13 +885,11 @@ test('the first and the last line removed, and a change of trailing space only',
     text: `${lines[2]} `,
     underlined: ' ',
   });
-  // The last line of text removed, at the end, before the empty last line.
   const last = rows.findIndex((row) => row.text === lines.at(-2));
   expect(rows[last]).toMatchObject({ kind: 'removed', line: undefined });
   await expect(statusText(page)).toHaveText('+1 −3');
   expect(rows.filter((row) => row.sign === '+')).toHaveLength(1);
   expect(rows.filter((row) => row.sign === '−')).toHaveLength(3);
-  // In the light theme, the light-theme colors.
   await page.keyboard.press('Escape');
   await runMoreAction(page, 'Ativar tema claro');
   await toggleMarks(page);

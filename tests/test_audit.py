@@ -1,4 +1,3 @@
-"""Adversarial scanner cases with disposable architectures and exact evidence."""
 import json
 import sys
 import tempfile
@@ -74,7 +73,6 @@ class AuditTests(unittest.TestCase):
             self.write(f'd{i}.md', '# Document')
         before = {str(path): (path.stat().st_size, path.stat().st_mtime_ns) for path in self.root.rglob('*')}
         model = scan([str(self.root)])
-        # Structural observations are signals: none of them is reported as an issue.
         self.assertFalse(model['issues'])
         observations = {signal['code']: signal for signal in model['signals']}
         self.assertEqual(set(observations), {'cycle', 'repeated-reference', 'high-fanout'})
@@ -98,7 +96,6 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(model['stats']['structure']['cycles'], 0)
         self.write('d.md', '[Self](d.md)')
         model = scan([str(self.root)])
-        # A file citing its own name is counted, never signalled as a cycle.
         self.assertFalse(any(item['code'] == 'cycle' for item in model['issues'] + model['signals']))
         self.assertEqual((model['stats']['structure']['cycles'], model['stats']['structure']['selfReferences']), (0, 1))
 
@@ -135,7 +132,6 @@ class AuditTests(unittest.TestCase):
         self.assertEqual([(edge['source'], edge['target'], edge['line']) for edge in model['edges']], [(source, target, 3)])
 
     def test_fifty_thousand_json_references_keep_lines_and_obey_relation_limit(self):
-        # The cap (MAX_EDGES, 100,000) is lowered to 50,000 here: one manifest under MAX_BYTES holds that many.
         self.assertGreaterEqual(MAX_EDGES, 50000)
         self.write('AGENTS.md', '# Entry')
         target = self.write('target.md', '# Target')
@@ -153,7 +149,6 @@ class AuditTests(unittest.TestCase):
         self.assertTrue(any(issue['code'] == 'limit' and 'relations' in issue['message'] for issue in model['issues']))
         limit = next(issue['message'] for issue in model['issues'] if issue['code'] == 'limit' and 'relations' in issue['message'])
         self.assertTrue(limit.startswith('Limit of 50,000 relations reached'), limit)
-        # Marked as numbers, so a Portuguese interface writes them as 50.000.
         self.assertEqual((limit.params['max'].number, limit.params['omitted'].number), (CAP, 1))
         self.assertEqual(model['stats']['relations'], {'complete': False, 'omitted': 1, 'max': CAP})
         self.assertEqual(len(model['nodes']), 4)

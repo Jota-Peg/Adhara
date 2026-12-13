@@ -4,9 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { closeAllProjects, enterProject, sessionHeaders } from './helpers';
 
-// A class filter opens, in the tree, the folders on the way to every file it keeps: with "Outros" in a
-// project of 3,000 files, the whole tree is listed. Navigating the Estrutura must not render all those
-// rows again: it stays about as fast as with the tree closed (it took 5 to 7 times longer).
 function project() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-tree-performance-')), 'grande');
   mkdirSync(root);
@@ -37,11 +34,9 @@ test('tree performance: with a class filter listing 3,000 files, navigating the 
   );
   await page.goto('/');
   const explorer = page.locator('.explorer');
-  // From Home, the list of projects, by the row of the project.
   await enterProject(page, 'grande');
   await expect(page.getByRole('region', { name: 'Estrutura de grande' })).toBeVisible();
 
-  // Milliseconds from a click until the page stays still for 200 ms (renders and effects included).
   const timed = (selector: string, text: string) =>
     page.evaluate(
       async ([selector, text]) => {

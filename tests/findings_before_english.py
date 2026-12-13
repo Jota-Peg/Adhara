@@ -1,21 +1,3 @@
-"""The findings a baseline saved by the earlier server keeps, in Portuguese, and the same findings read now.
-
-`findings_before_english.json` is what the earlier server saved in a baseline (`delta.read`, the
-compact reading) for the synthetic projects `build` makes, under several forced limits (`CONFIGS`): each finding
-with its `aae audit` id and its message in Portuguese, without a phrase, once (with the first limits that gave it).
-The paths in it are written from a placeholder base.
-
-    python3 -B tests/findings_before_english.py --pairs
-
-reads the same projects, under the same limits, with the server of this repository, and prints, for each
-recorded finding, the one of this reading with the same id: `before` as it was saved, `now` with its English
-message and its phrase. tests/ui/server-text.spec.ts checks with them that the interface never reads the message
-of a finding of such a baseline: in Portuguese its line is the one the earlier interface showed (the line of the
-finding of this server, worded by the pack), and in English only what its fields say.
-
-The fixtures are frozen recordings of the format saved before the server wrote in English;
-they are not regenerated.
-"""
 import json
 import os
 from pathlib import Path
@@ -24,9 +6,8 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 FIXTURE = HERE / 'findings_before_english.json'
-BASE = '/aae-findings-before-english'  # the placeholder of the temporary base in the recorded paths
+BASE = '/aae-findings-before-english'
 AT = '2026-11-17T10:00:00-03:00'
-# Limits forced for a reading, by scanner constant: each one makes the reader write other sentences.
 CONFIGS = {
     'normal': {},
     'bytes': {'MAX_BYTES': 200},
@@ -39,8 +20,6 @@ CONFIGS = {
 
 
 def build(base):
-    """Projects under `base` (a repository: `.git` above them) whose reading has findings of many kinds and,
-    under the limits of `CONFIGS`, the findings of each limit. Returns their paths."""
     base = Path(base)
 
     def write(path, text):
@@ -81,13 +60,11 @@ def build(base):
     write(main / 'ruim' / 'agent-architecture.json', '{"objects": 3}')
     write(main / 'cortado' / 'agent-architecture.json', '{"objects": [')
     write(main / 'tipo' / 'agent-architecture.json', json.dumps({'relationships': [{'source': '.', 'target': 'a.md', 'type': 5}]}))
-    # Folders the inventory limit cuts, with entry files in them.
     for folder in ('fundo', 'fundo/mais', 'outro'):
         write(main / 'arquivo' / folder / 'AGENTS.md', '# Sub\n')
         for index in range(12):
             write(main / 'arquivo' / folder / f'n{index}.txt', 'n\n')
     roots = [str(main)]
-    # Scope declarations, each with what makes it invalid or a pattern without effect.
     scopes = [{'version': 1, 'runtimeWorkspace': ['nunca/']}, {'version': 1, 'entries': ['/absoluto/x.md']},
               {'version': 1, 'localFiles': ['a/../b']}, {'version': 1, 'a': [], 'b': [], 'c': [], 'd': [], 'e': [], 'f': []},
               {'version': 2}]
@@ -101,8 +78,6 @@ def build(base):
 
 
 def read(server, base):
-    """{config: {root (placeholder base): [compact finding]}} of the projects of `build` under `base`, read by the
-    server at `server` (a folder with `server/`), as a baseline keeps them."""
     sys.path.insert(0, str(Path(server) / 'server'))
     import delta
     import scanner
@@ -117,19 +92,17 @@ def read(server, base):
             result[config] = {root.replace(base, BASE): [json.loads(json.dumps(item).replace(base, BASE)) for item in compact[root]['audit']['findings']]
                               for root in roots}
     finally:
-        for name, value in defaults.items():  # the limits of the reader, whatever happened
+        for name, value in defaults.items():
             setattr(scanner, name, value)
     return result
 
 
 def isolated(action):
-    """`action` on a temporary base folder, deleted after."""
     with tempfile.TemporaryDirectory(prefix='aae-findings-') as temporary:
         return action(str(Path(temporary).resolve() / 'base'))
 
 
 def pairs():
-    """[{config, root, before, now}] for each recorded finding, `now` the finding of this reading with its id."""
     recorded = json.loads(FIXTURE.read_text(encoding='utf-8'))
     now = isolated(lambda base: read(HERE.parent, base))
     found = []
@@ -142,7 +115,6 @@ def pairs():
 
 
 def distinct(findings):
-    """[{config, root, finding}] of `read`, each finding once: by root, id and message, with the first limits that gave it."""
     seen, result = set(), []
     for config, roots in findings.items():
         for root, items in roots.items():
@@ -154,7 +126,6 @@ def distinct(findings):
 
 
 if __name__ == '__main__':
-    # Never the home folder or the protected paths of whoever runs it.
     home = tempfile.TemporaryDirectory(prefix='aae-findings-home-')
     os.environ['HOME'] = home.name
     os.environ.pop('AAE_PROTECTED_PATHS', None)

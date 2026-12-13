@@ -6,9 +6,6 @@ import { join } from 'node:path';
 import { closeAllProjects, readable, sessionHeaders, toneColor } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// Complete "Alterações" flow: files created, altered and deleted outside the interface; the panel says
-// the app does not reread by itself; "Reler" at the top reads the disk; the three file changes
-// and their consequences (one observation resolved, one new) appear; adopting the reading empties the delta.
 const files: Record<string, string> = {
   'AGENTS.md': '# Pacote\n[Contrato](contrato.md)\n[Novo](novo.md)\n[Apagar](apagar.md)\n',
   'contrato.md': '# Contrato\n',
@@ -22,7 +19,6 @@ function fixture() {
   return root;
 }
 
-// openOnly of helpers.ts for one root, without returning the function that closes it.
 async function openOnly(page: Page, root: string) {
   const headers = await sessionHeaders(page);
   await closeAllProjects(page, headers);
@@ -31,7 +27,6 @@ async function openOnly(page: Page, root: string) {
   );
 }
 
-/** Text color against the first opaque background up the tree. */
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -52,28 +47,22 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler" shows t
     await openOnly(page, root);
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    // The top button has a visible label and a tooltip saying what it does.
     const top = page.getByRole('button', { name: 'Reler projetos', exact: true });
     await expect(top).toContainText('Reler');
     await expect(top).toHaveAttribute('title', 'Lê de novo os arquivos do disco');
 
-    // Edits made in another program: one file altered, one created, one deleted.
     writeFileSync(join(root, 'contrato.md'), '# Contrato\nNova cláusula.\n');
     writeFileSync(join(root, 'novo.md'), '# Novo\n');
     rmSync(join(root, 'apagar.md'));
 
-    // Nothing was reread yet: the panel says only that; the times are in its header, next to the button.
     await page.getByRole('button', { name: 'Alterações', exact: true }).click();
     const empty = page.locator('.changes-empty');
     await expect(empty).toHaveText('Nenhuma alteração.');
-    // A state is said by its words: no "i" before them.
     await expect(empty.locator('svg')).toHaveCount(0);
     await expect(page.locator('.changes-times')).toContainText('Leitura atual:');
-    // The top button is the only one that reads the disk: the panel has no button of its own for it.
     await expect(page.locator('.tool-panel').getByRole('button', { name: /^Reler/ })).toHaveCount(
       0,
     );
-    // No method note on the panel, collapsed or not: how the saved scan works is in the user guide.
     await expect(page.locator('.changes-content > .audit-note')).toHaveCount(0);
     await expect(page.locator('.changes-content details')).toHaveCount(0);
     for (const [theme, next] of [
@@ -92,7 +81,6 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler" shows t
       await runMoreAction(page, `Ativar tema ${next}`);
     }
 
-    // With the tool open no extra notice is needed.
     const reading = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
     await top.click();
     expect((await reading).status()).toBe(200);
@@ -109,17 +97,13 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler" shows t
     await expect(page.locator('.changes-section[aria-label="Arquivos"] h3')).toContainText(
       '1 alterado · 1 adicionado · 1 removido',
     );
-    // Consequences: the link to the created file is resolved, the one to the deleted file is new.
     const observations = page.locator('.changes-section[aria-label="Observações"] .change-row');
     await expect(observations).toHaveCount(2);
     const fresh = observations.filter({ has: page.locator('.change-tag.added') });
     const resolved = observations.filter({ has: page.locator('.change-tag.removed') });
-    // The short line of the audit: the destination as written, not the reader message.
     await expect(fresh).toContainText('apagar.md');
     await expect(fresh).not.toContainText('Destino não encontrado');
     await expect(resolved).toContainText('novo.md');
-    // A new observation and a removed file are said by their words, in the colour of the text: the
-    // warning tone is for warnings only. A resolved one takes the calm tone of an added file.
     const color = (locator: import('@playwright/test').Locator) =>
       locator.first().evaluate((element) => getComputedStyle(element).color);
     const fileSection = page.locator('.changes-section[aria-label="Arquivos"]');
@@ -131,8 +115,6 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler" shows t
     expect(await color(resolved.locator('.change-tag'))).toBe(
       await color(fileSection.locator('.change-tag.added')),
     );
-    // The observation code is named in Portuguese, its tone in the tooltip; the code of the CLI is not on
-    // the screen.
     await expect(fresh.locator('.change-code')).toHaveText('Referência ausente');
     await expect(fresh.locator('.change-code')).toHaveAttribute('title', 'Problema');
     await expect(page.locator('.changes-section[aria-label="Observações"]')).not.toContainText(
@@ -141,8 +123,6 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler" shows t
     await expect(
       page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
     ).toHaveText('5');
-    // A non-empty delta can always become the reference. Whether this reading shares the second of the
-    // reference depends on timing here; changes-reference.spec.ts forces the same second deterministically.
     await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeEnabled();
     for (const [theme, next] of [
       ['dark', 'claro'],
@@ -159,21 +139,17 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler" shows t
       await runMoreAction(page, `Ativar tema ${next}`);
     }
 
-    // The new observation opens the file at the line of the reference to the deleted file.
     await fresh.click();
     await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
     await expect(page.locator('.highlight-line')).toContainText('[Apagar](apagar.md)');
 
-    // Adopting the current reading empties the delta and the dock count.
     await page.getByRole('button', { name: 'Salvar a leitura atual' }).click();
-    // The new time in the header is the confirmation: no sentence repeats it.
     await expect(empty).toHaveText('Nenhuma alteração.');
     await expect(page.locator('.tool-panel')).not.toContainText(/Leitura de .+ salva\./);
     await expect(page.locator('.changes-section')).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
     ).toHaveCount(0);
-    // The interface never wrote into the inspected root.
     expect(readFileSync(join(root, 'contrato.md'), 'utf8')).toBe('# Contrato\nNova cláusula.\n');
     expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe(files['AGENTS.md']);
     expect(errors).toEqual([]);

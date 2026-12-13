@@ -1,6 +1,3 @@
-// The map of a folder without arrows between its items, and the references that reach it from outside
-// (src/folderMap.ts, src/FolderMap.tsx): the items are cards, never an empty map, and the box "From
-// outside this folder" lists who writes those references and what they reach. In English, a new profile.
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -11,10 +8,6 @@ import { runMenuAction } from './more-menu';
 
 test.use({ storageState: newProfile });
 
-/**
- * A project whose `.agents` holds one folder, `skills`, with every reference inside it; and a folder
- * `tools` with one script (not read) that two Markdown files of the project reference, one twice.
- */
 function fixture() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-folder-outside-')), 'project');
   writeTree(root, {
@@ -27,7 +20,6 @@ function fixture() {
   return root;
 }
 
-/** The map of the folder `name` of the project at `root`, from its row in the Structure. */
 async function mapOfFolder(page: Page, root: string, name: string) {
   await page.goto('/');
   await enterProject(page, 'project');
@@ -56,14 +48,12 @@ test('a folder whose single child holds every reference shows that child as a ca
   await expect(view.locator('.react-flow__node-file')).toHaveCount(1);
   const skills = card(view, join(root, '.agents/skills'));
   await expect(skills.locator('.item-facts')).toHaveText('2 files · 2 inside');
-  // No arrow can reach it from another item: the card has no ↙ ↗, the sentence says why.
   await expect(skills.locator('.tile-foot')).not.toContainText('↙');
   await expect(view.locator('.folder-lane')).toHaveText(
     'No references between the items of this folder.',
   );
   await expect(view.locator('.folder-strip')).toHaveCount(0);
   await expect(view.locator('.react-flow__node-inbound')).toHaveCount(0);
-  // The counts are in the Summary; the corner of the map adds none.
   await expect(view.locator('.map-notes')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({
     items: '1',
@@ -86,23 +76,17 @@ test('a folder with one unread file referenced from outside: the box from outsid
   await expect(view.locator('.folder-lane')).toHaveText(
     'No references between the items of this folder.',
   );
-  // The counts of the Summary: the items, then the references from outside as a figure of their own.
   expect(await folderSummary(page)).toMatchObject({ items: '1', written: '0', arrive: '3' });
   const box = view.locator('.react-flow__node-inbound');
-  // The title alone: each group says its own count.
   await expect(box.locator('.tile-name')).toHaveText('Point to this folder');
   const group = box.locator('.inbound-group[data-kind="project"]');
   await expect(group.locator('.outside-kind')).toHaveText('Elsewhere in this project · 3');
   await expect(group.locator('.tile-path')).toHaveText(['docs/plan.md', 'AGENTS.md']);
   await expect(group.locator('.outside-from')).toHaveText('to run.py');
-  // It reads left to right: the box from outside is above the card, in the same column.
   const [above, below] = [(await box.boundingBox())!, (await script.boundingBox())!];
   expect(above.y + above.height).toBeLessThan(below.y);
   expect(Math.abs(above.x - below.x)).toBeLessThan(1);
-  // No arrow to or from the box.
   await expect(view.locator('g.folder-arrow')).toHaveCount(0);
-  // A click on the group lists its references, each with its file and line, the file relative to the
-  // project, as the box writes it.
   await group.click();
   const list = view.getByRole('region', { name: 'References of the arrow' });
   await expect(list.locator('> header strong')).toHaveText(
@@ -119,8 +103,6 @@ test('a folder with one unread file referenced from outside: the box from outsid
 test('in a short map area the cards are framed first; the box from outside joins only when there is room', async ({
   page,
 }) => {
-  // A folder cited as a folder and, from three files of the project, at its script: a box of two
-  // groups, one of them with three sources (181 px), above the cards.
   const root = join(mkdtempSync(join(tmpdir(), 'aae-folder-outside-')), 'project');
   writeTree(root, {
     'AGENTS.md': '# Project\n[Tools](tools/)\n[Run](tools/run.py)\n',
@@ -144,20 +126,16 @@ test('in a short map area the cards are framed first; the box from outside joins
         boxAbove: box.bottom < card.top,
       };
     });
-  // A short pane: the map area about 250 px high.
   await page.setViewportSize({ width: 1280, height: 347 });
   let view = await mapOfFolder(page, root, 'tools');
   await expect(view.locator('.inbound-group')).toHaveCount(2);
-  // The framing settles after the map is drawn.
   await page.waitForTimeout(800);
   const short = await geometry(view);
   console.log(`short pane: ${JSON.stringify(short)}`);
   expect(short.area).toBeLessThan(300);
   expect(short.cardInside).toBe(true);
   expect(short.boxAbove).toBe(true);
-  // The box did not fit with the cards: it is reached by dragging, or by Enquadrar.
   expect(short.boxInside).toBe(false);
-  // A pane of normal height: the box and the cards, the box above them.
   await page.setViewportSize({ width: 1280, height: 900 });
   view = await mapOfFolder(page, root, 'tools');
   await expect
@@ -173,8 +151,6 @@ test('in a short map area the cards are framed first; the box from outside joins
 test('a folder the project excludes: a reference into it is a group of its own, and the Help lists the exclusion', async ({
   page,
 }) => {
-  // `archive` is left out by the scope of agent-architecture.json (version 2, `exclude`); `docs/plan.md`
-  // links to a file that is there and to one that is not.
   const root = join(mkdtempSync(join(tmpdir(), 'aae-folder-outside-')), 'project');
   writeTree(root, {
     'AGENTS.md': '# Project\n[Plan](docs/plan.md)\n',
@@ -188,7 +164,6 @@ test('a folder the project excludes: a reference into it is a group of its own, 
   await expect(box.locator('.outside-group[data-kind="excluded"] .outside-kind')).toHaveText(
     'In excluded folder · 1',
   );
-  // The one that is not there is missing, as anywhere else.
   await expect(box.locator('.outside-group[data-kind="missing"] .outside-kind')).toHaveText(
     'Missing · 1',
   );

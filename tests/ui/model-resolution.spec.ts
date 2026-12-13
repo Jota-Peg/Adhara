@@ -21,8 +21,6 @@ import {
 } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// Synthetic package: root-relative and unique-name references, a declared runtime
-// workspace, an unused declared pattern, orphans, islands, an ambiguity and cycles.
 const files: Record<string, string> = {
   'AGENTS.md':
     '# Pacote\n[Equipe](team/AGENTS.md)\n[Guia](docs/guide.md)\n[Guia de novo](docs/guide.md)\n[Execução](workspace/run.md)\n[Ausente](missing.md)\nVeja `./notes/`.\nCritérios: `criterios.md`.\n',
@@ -57,7 +55,6 @@ function unchanged(root: string, listing: string[]) {
   expect(readdirSync(root, { recursive: true }).map(String).sort()).toEqual(listing);
 }
 
-/** Text color against the first opaque background up the tree. */
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -93,8 +90,6 @@ test('model resolution: root-relative and unique-name references are shown on th
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // (a) A root-relative reference written in a subfolder resolves, and the target lists the entry as a source.
-  // The app opens on Home: Ctrl+K brings the explorer with its search.
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill('policies/sla');
   await page.locator('.search-results button', { hasText: 'policies/sla.md' }).click();
@@ -128,7 +123,6 @@ test('model resolution: root-relative and unique-name references are shown on th
     'Confira se é o destino pretendido',
   );
 
-  // (e) Embedded scope declaration: the absorbed target is "declared", not missing, with kind and pattern on the relation.
   await page.getByLabel('Limpar busca').click();
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
@@ -136,7 +130,6 @@ test('model resolution: root-relative and unique-name references are shown on th
   await expect(
     outgoing.locator('.relation-row', { hasText: 'run.md' }).locator('.declared-mark'),
   ).toContainText('escopo declarado: workspace/');
-  // A missing destination says "não existe"; a name without a file says so apart.
   await expect(outgoing.locator('.relation-row', { hasText: 'run.md' })).not.toContainText(
     'não existe',
   );
@@ -169,7 +162,6 @@ test('model resolution: root-relative and unique-name references are shown on th
     await page.screenshot({ path: test.info().outputPath(`declared-${theme}.png`) });
     await runMoreAction(page, `Ativar tema ${next}`);
   }
-  // Selecting the placeholder expands its existing folder, yet it is never listed as its content.
   await expect(page.getByRole('button', { name: 'Recolher pasta workspace' })).toBeVisible();
   await expect(page.locator('.explorer .tree-item', { hasText: 'README.md' })).toHaveCount(1);
   await expect(page.locator('.explorer .tree-item', { hasText: 'run.md' })).toHaveCount(0);
@@ -240,7 +232,6 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   ]);
   await page.goto('/');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
-  // (d) The tabs count by level and sum to the total: 1 problem, 1 warning, 6 informative, 8 in all.
   await expect(auditTab(page, 'Problemas')).toHaveText('Problemas 1');
   await expect(auditTab(page, 'Avisos')).toHaveText('Avisos 1');
   await expect(auditTab(page, 'Informativos')).toHaveText('Informativos 6');
@@ -253,8 +244,6 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   );
   await expect(auditRows(page)).toHaveCount(5);
 
-  // (c) Unreachable candidates: orphan with its referenced ancestor folder, island, and review framing.
-  // The meaning once above the list; the counts of the reachability in one line at the end of it.
   await expect(page.locator('.audit-type-meaning')).toHaveText(
     observationCodes.unreachable.meaning,
   );
@@ -289,7 +278,6 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
         `${selector} (${theme})`,
       ).toBeGreaterThanOrEqual(4.5);
     }
-    // Candidates are informative: no icon; what is written in the normal colour, the rest muted.
     await expect(page.locator('.audit-line.tone-info')).toHaveCount(5);
     await expect(page.locator('.audit-line').locator(ALERT_ICONS)).toHaveCount(0);
     expect(await expectAuditLineColours(page, theme)).toBe(5);
@@ -302,7 +290,6 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   await orphan.getByRole('button', { name: 'notes', exact: true }).click();
   await expect(page.locator('.directory-overview h2')).toHaveText('notes');
 
-  // Ambiguity lists every candidate without choosing one; a candidate is navigable.
   await showAudit(page, 'Todas', 'ambiguous');
   await expect(auditRows(page)).toHaveCount(1);
   const ambiguity = await openAuditDetail(auditRow(page, 'criterios.md'));
@@ -317,7 +304,6 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
     join(root, 'policies/criterios.md'),
   );
 
-  // The declaration is counted per pattern, including the one without effect.
   await showAudit(page, 'Avisos', 'scope-unused-pattern');
   await expect(auditRows(page)).toHaveCount(1);
   await expect(auditRows(page).locator('.file-observation-text')).toHaveText('config/*.local.json');
@@ -333,7 +319,6 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   await expect(scope.locator('li.unused')).toContainText('config/*.local.json');
   await expect(scope.locator('li.unused')).toContainText('Arquivo local');
 
-  // (b) Structural signals live in their own tab and stay outside the observation total.
   await expect(auditTab(page, 'Padrões')).toHaveText('Padrões 3');
   await showAudit(page, 'Padrões');
   const signalType = page.getByLabel('Tipo de padrão');
@@ -343,8 +328,6 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
       .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value)),
   ).toEqual(['', 'cycle', 'repeated-reference']);
   await expect(page.locator('.audit-line.signal')).toHaveCount(3);
-  // The tab and the selector name the patterns: no sentence explains them, and no line repeats the icon of
-  // the tab.
   await expect(page.locator('.audit-type-meaning')).toHaveCount(0);
   await expect(page.locator('.audit-line.signal > svg')).toHaveCount(0);
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 8');
@@ -364,8 +347,6 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   await showAudit(page, 'Todas');
   await expect(auditRows(page)).toHaveCount(8);
   await expect(page.locator('.audit-line.signal')).toHaveCount(0);
-  // Two defects, in a tone's colour; the candidates are informative (the ambiguity written as a bare
-  // name, `criterios.md`, too). No line has an icon.
   await expect(page.locator('.audit-line:not(.tone-info)')).toHaveCount(2);
   await expect(page.locator('.audit-line.tone-info')).toHaveCount(6);
   await expect(page.locator('.audit-line').locator(ALERT_ICONS)).toHaveCount(0);
@@ -381,7 +362,6 @@ test('audit panel: a model without signals, scope or the newer stats blocks stil
   page.on('pageerror', (error) => errors.push(error.message));
   const root = '/tmp/aae-legacy-model-fixture';
   const entry = `${root}/AGENTS.md`;
-  // A partial model: no signals, no scope, stats without resolution/structure/reachability.
   const legacy = {
     savedCases: [{ path: root, name: 'legado', available: true }],
     roots: [{ path: root, name: 'legado', parent: null, level: 0, entries: [entry] }],
@@ -452,9 +432,7 @@ test('audit panel: a model without signals, scope or the newer stats blocks stil
   );
   await expect(page.locator('.audit-line.tone-info')).toHaveCount(1);
   await expect(page.locator('.audit-line').locator(ALERT_ICONS)).toHaveCount(0);
-  // No signals in this model: no tab for them.
   await expect(auditTab(page, 'Padrões')).toHaveCount(0);
-  // A refresh goes through the same entry point.
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await refreshed;

@@ -1,4 +1,3 @@
-"""Real CLI use on fresh filesystems, with independently written oracles."""
 import copy
 import json
 import os
@@ -71,7 +70,6 @@ class BuilderCLIUsageTests(unittest.TestCase):
         codes = {finding['code'] for finding in audit['findings']}
         self.assertIn('broken', codes)
         self.assertFalse(any(code.startswith('scanner-') for code in codes))
-        # Repetition is a structural signal counted in metrics, not a finding.
         self.assertNotIn('repeated-reference', codes)
         self.assertGreaterEqual(audit['metrics']['structure']['repeatedReferences'], 1)
         self.assertTrue(audit['paths'])

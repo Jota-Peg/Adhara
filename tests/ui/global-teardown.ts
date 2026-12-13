@@ -1,10 +1,6 @@
 import { existsSync, rmSync } from 'node:fs';
 import { basename } from 'node:path';
 
-/**
- * Removes the run directory created by playwright.config.ts (server state and synthetic fixtures) and
- * fails the run when it cannot: a run leaves nothing of its own in the temporary directory.
- */
 export default function teardown() {
   const run = process.env.AAE_UI_RUN_DIR;
   if (!run || !basename(run).startsWith('aae-ui-run-')) return;

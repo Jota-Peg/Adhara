@@ -1,4 +1,3 @@
-"""Adversarial storage/HTTP checks: every filesystem and server is disposable."""
 import hashlib
 import http.client
 import json
@@ -122,7 +121,6 @@ class AdversarialWorkspaceTests(StorageFixture, unittest.TestCase):
             create_directory(self.payload)
         self.assertTrue(swapped)
         self.assertEqual(before, fingerprint(outside))
-        # An unexpected entry is left for inspection, never recursively removed.
         self.assertTrue((destination / 'agent').is_symlink())
 
     def test_rollback_preserves_concurrent_replacement_directory(self):
@@ -283,7 +281,7 @@ class AdversarialHTTPTests(StorageFixture, unittest.TestCase):
             try:
                 connection.request(method, route, body=body, headers=headers or {})
             except (BrokenPipeError, ConnectionResetError):
-                pass  # refused by its headers and closed before the whole body was sent: the answer is there to read
+                pass
             response = connection.getresponse()
             return response.status, dict(response.getheaders()), response.read()
         finally:

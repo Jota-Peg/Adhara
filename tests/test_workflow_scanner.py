@@ -1,4 +1,3 @@
-"""Production-like document maintenance using a disposable fictional agent."""
 import sys
 import tempfile
 import unittest
@@ -31,7 +30,6 @@ class WorkflowScannerTests(unittest.TestCase):
         self.assertEqual({e['target'] for e in model['edges']},
                          {str(self.root / 'retired/runbook'), str(self.root / 'runbook')})
         self.assertEqual([i['line'] for i in model['issues'] if i['code'] == 'broken'], [2, 3])
-        # Repair the exact requested locations, then remove one during maintenance.
         intended = self.write('retired/runbook.md', '# Retired procedure\n')
         local = self.write('runbook.md', '# Local procedure\n')
         repaired = scan([str(self.root)])
@@ -70,13 +68,11 @@ class WorkflowScannerTests(unittest.TestCase):
                 model = scan([str(self.root)])
                 self.assertEqual({(e['kind'], e['target']) for e in model['edges']},
                                  {('markdown', str(self.root / 'runbook')), ('wiki', target)})
-                # A link to a word without extension is reported as a name, not a broken path.
                 self.assertEqual([i['line'] for i in model['issues'] if i['code'] == 'unresolved-name'], [index + 1])
                 self.assertFalse([i for i in model['issues'] if i['code'] == 'broken'])
                 self.assertEqual(find_path(model, entry, target)['nodes'], [entry, target])
 
     def test_unresolved_markdown_node_is_not_a_wiki_extension_candidate(self):
-        # A missing .md node is also not an inventoried Markdown candidate.
         self.write('AGENTS.md', '[Missing extension](ghost.md)\n[[ghost]]\n')
         model = scan([str(self.root)])
         self.assertEqual([(e['kind'], e['target']) for e in model['edges']],

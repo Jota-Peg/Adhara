@@ -33,7 +33,6 @@ async function laboratory(page: Page) {
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByLabel('Caminho da pasta').fill(root);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-  // Opening selects no file (structure first); these scenarios start from AGENTS.md, chosen here.
   await expect(page.getByRole('region', { name: 'Estrutura de agente-atlas' })).toBeVisible();
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
@@ -205,8 +204,6 @@ test('audit workflow: late arrival must never overwrite the last persisted revis
   await page.getByLabel('Anotação do arquivo').fill('Última revisão aprovada');
   const save = page.getByRole('button', { name: 'Salvar anotação' });
   try {
-    // The old UI accepts an overlapping save. Exercise the real persisted result,
-    // so a fix that only hides the stale acknowledgement cannot pass this test.
     if (await save.isEnabled()) {
       await save.click();
       await expect.poll(() => lab.saved()).toBe('Última revisão aprovada');

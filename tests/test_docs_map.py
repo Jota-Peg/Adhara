@@ -1,4 +1,3 @@
-"""The "Where to change" map of AGENTS.md: it cites every code module and only paths that exist."""
 import re
 import unittest
 from pathlib import Path
@@ -8,11 +7,10 @@ MODULES = ('server/*.py', 'src/**/*.ts', 'src/**/*.tsx', 'scripts/*.py', 'script
 
 
 def files_column(text):
-    """Paths between backticks in the Files column of the table of the "Where to change" section."""
     section = text.split('\n## Where to change\n', 1)[1].split('\n## ', 1)[0]
     rows = [line for line in section.splitlines() if line.startswith('| ') and not line.startswith('| ---')]
     cited = set()
-    for row in rows[1:]:  # The first row is the header.
+    for row in rows[1:]:
         cells = [cell.strip() for cell in row.strip().strip('|').split('|')]
         cited.update(re.findall(r'`([^`]+)`', cells[-1]))
     return cited

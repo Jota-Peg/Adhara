@@ -19,9 +19,6 @@ import { pickFile } from './edit-helpers';
 import { menuButton, runMenuAction } from './more-menu';
 import { portugueseIn } from './portuguese';
 
-// The interface language: English in the code, Portuguese from the optional pack, chosen in the More
-// menu. This spec runs without the transitional Portuguese of the rest of the suite
-// (playwright.config.ts): every test starts as a new profile, with nothing stored but the tour seen.
 test.use({ storageState: newProfile });
 
 const english = [
@@ -44,7 +41,6 @@ const portuguese = [
   'Tour rápido',
   'Ajuda',
 ];
-/** The language item: the other language by its own name, in its language, with a title. */
 const toPortuguese = {
   name: 'Português',
   lang: 'pt-BR',
@@ -52,7 +48,6 @@ const toPortuguese = {
 };
 const toEnglish = { name: 'English', lang: 'en', title: 'Mostrar a interface em inglês' };
 
-/** Opens a small project, so that the More menu shows all of its items. */
 async function openProject(page: Page) {
   const root = mkdtempSync(join(tmpdir(), 'aae-language-'));
   writeTree(root, { 'AGENTS.md': '# Agent\n\n[Notes](notes.md)\n', 'notes.md': '# Notes\n' });
@@ -63,10 +58,6 @@ const stored = (page: Page) => page.evaluate(() => localStorage.getItem('aae-lan
 const choosePortuguese = (page: Page) =>
   page.addInitScript(() => localStorage.setItem('aae-lang', 'pt'));
 
-/**
- * What on the screen looks like a phrase not written out: a `{parameter}` or a `<tag>`, in the
- * visible text or in `title`, `aria-label` and `placeholder`.
- */
 async function rawPhrases(page: Page) {
   return await page.evaluate(() => {
     const attributes = ['title', 'aria-label', 'placeholder'];
@@ -80,7 +71,6 @@ async function rawPhrases(page: Page) {
   });
 }
 
-/** Opens the More menu, checks its items and the language item, and closes it with Esc. */
 async function checkMenu(
   page: Page,
   name: 'More' | 'Mais',
@@ -98,11 +88,6 @@ async function checkMenu(
   await expect(menu).toHaveCount(0);
 }
 
-/**
- * Serves the application with the Portuguese pack edited: `remove` takes entries out, `add` puts
- * entries in. The pack is an object literal in the bundle, so each edit must match exactly once;
- * returns what did not, which the test expects to be nothing.
- */
 async function editPack(page: Page, remove: string[], add: Record<string, string> = {}) {
   const problems: string[] = [];
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -142,7 +127,6 @@ test('language: a new profile is in English, with nothing stored and no raw phra
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(menuButton(page, 'More')).not.toHaveAttribute('title');
   await checkMenu(page, 'More', english, toPortuguese);
-  // The default is not written: only a choice is.
   expect(await stored(page)).toBeNull();
   expect(errors).toEqual([]);
   await close();
@@ -161,7 +145,6 @@ test('language: switching renders again at once, without reloading, and persists
   await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
   await expect(menuButton(page, 'Mais')).toBeVisible();
   expect(await stored(page)).toBe('pt');
-  // The same document: the change did not reload the page.
   expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
   await checkMenu(page, 'Mais', portuguese, toEnglish);
 
@@ -214,7 +197,6 @@ test('language: with an empty pack, Portuguese chosen shows everything in Englis
   await choosePortuguese(page);
   const close = await openProject(page);
   await page.goto('/');
-  // The language is Portuguese (<html lang>, the selector offers English); the text is English.
   await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
   await checkMenu(
     page,
@@ -230,7 +212,6 @@ test('language: with an empty pack, Portuguese chosen shows everything in Englis
 test('language: the saved language is in the first render, with no English before the Portuguese', async ({
   page,
 }) => {
-  // Every state of the More button as the page builds, with the language of the document then.
   await page.addInitScript(() => {
     localStorage.setItem('aae-lang', 'pt');
     const seen: string[] = [];
@@ -266,7 +247,6 @@ for (const variant of ['methods', 'getter'] as const)
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(menuButton(page, 'More')).toBeVisible();
-    // For this session only: nothing could be stored.
     await runMenuAction(page, 'More', 'Português');
     await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
     await expect(menuButton(page, 'Mais')).toBeVisible();
@@ -290,8 +270,6 @@ test('language: an invalid saved value means English, without error', async ({ p
   expect(errors).toEqual([]);
 });
 
-// The Audit and Changes tools. The buttons that open them belong to the top and bottom bars (another
-// area), so their name is taken in either language.
 const openTool = (page: Page, name: RegExp) => page.getByRole('button', { name }).first().click();
 
 test('language: the audit and the changes are in English, and switching renders them again with the Audit open', async ({
@@ -330,7 +308,6 @@ test('language: the audit and the changes are in English, and switching renders 
   await expect(page.locator('.diagnosis-searched')).toContainText('Looked in');
   expect(await rawPhrases(page)).toEqual([]);
 
-  // The language changes with the Audit open, without reloading: the same elements, now in Portuguese.
   await runMenuAction(page, 'More', 'Português');
   await expect(
     page
@@ -343,11 +320,8 @@ test('language: the audit and the changes are in English, and switching renders 
   expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
   expect(await rawPhrases(page)).toEqual([]);
 
-  // Changes: the header of the tool, in Portuguese and back in English.
   await openTool(page, /^(Alterações|Changes)$/);
   await expect(page.locator('.changes-times')).toContainText('Leitura salva:');
-  // The moment of a scan in the format of the language: day/month and a 24-hour clock here,
-  // month/day and AM or PM in English.
   await expect(page.locator('.changes-times')).toContainText(
     /Leitura atual: \d{2}\/\d{2} \d{2}:\d{2}(?! [AP]M)/,
   );
@@ -361,7 +335,6 @@ test('language: the audit and the changes are in English, and switching renders 
     const now = new Date();
     return [now.getDate(), now.getMonth() + 1].map((value) => String(value).padStart(2, '0'));
   });
-  // Scanned in this test: today, month first (unless the test ran across midnight).
   await expect(page.locator('.changes-times')).toContainText(`Current scan: ${month}/${day} `);
   await expect(page.locator('.changes-empty')).toHaveText('No changes.');
   await expect(
@@ -372,15 +345,9 @@ test('language: the audit and the changes are in English, and switching renders 
   await close();
 });
 
-// No Portuguese in the default language, on the screen: every line of the visible text, `aria-label`,
-// `title` and `placeholder`, by the detector of portuguese.ts (the Portuguese pack is its inventory).
-// Data is taken out first: the text of the open files (the read-only preview and the lines of a
-// comparison) and the names and paths of the projects, files and folders.
 const FILE_TEXT = '.source-code, [class^="diff-"] code, [class*=" diff-"] code';
-// The name of each language, in its own language, in the More menu: Portuguese by design.
 const LANGUAGE_NAME = 'Português';
 
-/** The lines of the screen that look Portuguese, each with the reason. */
 async function portugueseOnScreen(page: Page) {
   const headers = await sessionHeaders(page);
   const model = await (await page.request.get('/api/workspace', { headers })).json();
@@ -422,7 +389,6 @@ async function portugueseOnScreen(page: Page) {
   ];
 }
 
-/** Checks the screen; `where` names it in the failure. */
 async function noPortuguese(page: Page, where: string) {
   await page.waitForTimeout(150);
   expect(await portugueseOnScreen(page), where).toEqual([]);
@@ -435,14 +401,13 @@ const layoutWithPanels = (page: Page) =>
       localStorage.setItem('aae-layout', JSON.stringify({ inspector: true, bottom: false }));
   });
 
-/** Opens a menu of the top bar, checks it and closes it. */
 async function checkTopMenu(page: Page, name: 'More' | 'Projects') {
   await menuButton(page, name).click();
   await expect(page.getByRole('menu', { name })).toBeVisible();
   await noPortuguese(page, `${name} menu`);
   await page.keyboard.press('Escape');
 }
-/** Opens a dialog, checks it and closes it with Esc. */
+
 async function checkDialog(page: Page, where: string, open: () => Promise<unknown>) {
   await open();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -456,7 +421,6 @@ test('language: a new profile sees no Portuguese on an empty Home, its menus and
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // The first use: no project open nor saved (the other specs of the run leave saved ones).
   await page.route('**/api/workspace', async (route) => {
     const response = await route.fetch();
     const model = await response.json();
@@ -489,7 +453,6 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await layoutWithPanels(page);
-  // Copying a path fails, so the strip shows its error.
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: () => Promise.reject(new Error('denied')) },
@@ -509,7 +472,6 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
     'b/common.md': '# B\n',
     'lonely.md': '# Lonely\n',
     'memory/MEMORY.md': '# Memory\n\n- [[notes]]\n',
-    // Over the text limit of a file: a partial scan, in the bottom bar and in the Audit.
     'big.md': `# Big\n${'x'.repeat(1100 * 1024)}\n`,
   });
   writeTree(other, { 'AGENTS.md': '# Other\n' });
@@ -546,19 +508,16 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await noPortuguese(page, 'A failed copy in the strip');
   await page.getByRole('button', { name: 'Dismiss error' }).click();
 
-  // An empty inspector: a file with no relation.
   await pickFile(page, `${root}/lonely.md`);
   await page.locator('.inspector-tabs').getByRole('button', { name: 'Evidence' }).click();
   await expect(page.getByText('No relation found for this file.')).toBeVisible();
   await noPortuguese(page, 'Inspector › Evidence, empty');
   await page.locator('.inspector-tabs').getByRole('button', { name: 'File' }).click();
 
-  // The Trace: candidates, no file, no trace, and a trace found.
   await page.getByRole('button', { name: 'Trace', exact: true }).click();
   await page.locator('#trace-start').fill('AGENTS.md');
   await page.locator('#trace-end').fill('common.md');
   await page.locator('#trace-end').press('Enter');
-  // The candidates alone, under the field: the screen does not count them nor ask to choose.
   await expect(page.locator('#trace-start-message button')).toHaveCount(2);
   await expect(page.locator('#trace-start-message')).not.toContainText('Choose');
   await expect(page.getByText('No file at this path. With that ending:')).toBeVisible();
@@ -576,7 +535,6 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
 
   await page.locator('.dock-tools').getByRole('button', { name: 'Audit' }).click();
   await page.locator('.audit-levels [data-level="all"]').click();
-  // Every file group open (each click changes which ones are still closed).
   const closed = page.locator('.tool-panel .observation-group-head[aria-expanded="false"]');
   for (let open = 0; open < 20 && (await closed.count()); open++) await closed.first().click();
   await page
@@ -590,7 +548,6 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
     page.getByRole('button', { name: 'Map filters' }).click(),
   );
 
-  // A change on disk, read again: the count of Changes, its tooltip, and the Changes with a change.
   const changesTool = page.locator('.dock-tools').getByRole('button', { name: 'Changes' });
   await changesTool.click();
   writeFileSync(join(root, 'notes.md'), '# Notes\n\nOne.\n[Guide](docs/guide.md)\n');
@@ -606,12 +563,10 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await pickFile(page, `${root}/sub/AGENTS.md`);
   await expect(page.locator('.map-workspace > *')).toHaveCount(1);
   await noPortuguese(page, 'A file in a folder with its own instructions');
-  // The other project in the centre, chosen in the tree.
   await page.getByRole('button', { name: 'Back to project other', exact: true }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('other');
   await noPortuguese(page, 'Another project in the centre');
 
-  // Closing a project from the tree: the notice that offers to reopen it.
   await page.getByRole('button', { name: 'Close other', exact: true }).click();
   await expect(page.locator('.removed-notice')).toBeVisible();
   await noPortuguese(page, 'The notice of a closed project');
@@ -619,7 +574,6 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await page.setViewportSize({ width: 749, height: 396 });
   const summary = await openSummary(page, 'scan');
   await noPortuguese(page, 'Window of 749×396, the Summary');
-  // No icon of a tone or a state in the Summary.
   await expect(summary.locator(ALERT_ICONS)).toHaveCount(0);
   await closeSummary(page);
   expect(errors).toEqual([]);
@@ -636,7 +590,6 @@ test('language: a new profile sees no Portuguese in a scan cut by the item limit
   const root = join(mkdtempSync(join(tmpdir(), 'aae-language-cut-')), 'cut');
   writeTree(root, { 'AGENTS.md': '# Cut\n\n[Notes](notes.md)\n', 'notes.md': '# Notes\n' });
   const close = await openOnly(page, [root]);
-  // The inventory limit needs tens of thousands of items: the reading says it was reached instead.
   await page.route('**/api/workspace', async (route) => {
     const response = await route.fetch();
     const model = await response.json();
@@ -651,7 +604,6 @@ test('language: a new profile sees no Portuguese in a scan cut by the item limit
   });
   await page.goto('/');
   await enterProject(page, 'cut');
-  // No strip: the bottom bar says it, and opens the Summary on the row of the items not listed.
   await expect(page.locator('.error-banner')).toHaveCount(0);
   await partialStatus(page).click();
   const row = page.locator('.summary-content [data-row="inventory"]');
@@ -694,7 +646,6 @@ test('language: a new profile sees no Portuguese in the editor: permission, draf
   await noPortuguese(page, 'Editor › Show changes');
   await page.getByRole('button', { name: 'Show changes' }).click();
 
-  // Another program writes the file: the save meets the conflict.
   writeFileSync(join(root, 'notes.md'), '# Notes\n\nOne.\nTwo.\nThree, theirs.\n');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -702,7 +653,6 @@ test('language: a new profile sees no Portuguese in the editor: permission, draf
   await page.keyboard.press('Escape');
   await noPortuguese(page, 'The conflict in the state line');
 
-  // Another file, gone from the disk before its save.
   await pickFile(page, `${root}/guide.md`);
   await page.locator('.inspector .edit-button').click();
   await page
@@ -748,7 +698,6 @@ test('language: switching without reloading rewrites the changes said in the too
   await expect(page.locator('.bar-notices')).toHaveCount(0);
   await expect(tool).toHaveAttribute('title', words);
   await runMenuAction(page, 'More', 'Português');
-  // The whole tooltip in Portuguese, the words of the changes too.
   await expect(tool).toHaveAttribute('title', palavras);
   await runMenuAction(page, 'Mais', 'English');
   await expect(tool).toHaveAttribute('title', words);

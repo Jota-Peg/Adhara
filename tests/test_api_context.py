@@ -1,10 +1,3 @@
-"""The route of the session context, GET /api/context (server/main.py, Workspace.context): the answer, the cache of
-the last answers of a scan and each refusal.
-
-Every filesystem is a disposable temporary: HOME is a folder inside the fixture, with the variables of
-`external.ENV_VARS` and the protection variable removed, the system folders moved into it and the ceiling of the
-walk up at its top, so no folder of the machine changes a result. The server runs in a thread of the test process.
-"""
 import builtins
 import http.client
 import io
@@ -107,7 +100,6 @@ class Fixture(unittest.TestCase):
         return self.call('/api/context?' + '&'.join(query), token=options.get('token', TOKEN), headers=options.get('headers'))
 
     def assertRefused(self, answer, code):
-        """`{error, code}` with the status of the code (and `errorPhrase`, which reads as the sentence)."""
         status, body = answer
         self.assertEqual((status, body.get('code')), (context.STATUS[code], code), body)
         self.assertEqual(set(body) - {'errorPhrase'}, {'error', 'code'})
@@ -125,7 +117,6 @@ class RouteTests(Fixture):
         self.assertEqual(body, expected)
         self.assertEqual((body['version'], body['harness'], body['cwd'], body['root'], body['home']),
                          (1, 'claude-code', str(self.project), str(self.project), str(self.home)))
-        # What Claude Code loads from outside the project comes with it: the user's file, the folder above and the memory.
         started = [entry['path'] for entry in body['start']]
         for path in (self.home / '.claude' / 'CLAUDE.md', self.home / 'w' / 'CLAUDE.md', self.project / 'CLAUDE.md', self.memory / 'MEMORY.md'):
             self.assertIn(str(path), started)
@@ -153,8 +144,6 @@ class RouteTests(Fixture):
                 self.assertRefused(self.context(path=path), 'not-a-folder')
 
     def test_a_path_that_is_no_folder_of_an_open_project_is_outside_the_workspace(self):
-        """Outside the projects, the home folder, a base outside them and its files, a path written another way,
-        one that does not exist, and none at all."""
         paths = [self.other, self.home, self.home / 'w', self.base, '/', self.home / '.claude', self.memory,
                  self.home / '.claude' / 'CLAUDE.md', self.memory / 'MEMORY.md', f'{self.project}/', f'{self.project}/../proj',
                  f'{self.project}/./pkg', 'w/proj', '~/w/proj', self.project / 'absent', self.project / 'pkg' / '..', '']
@@ -170,7 +159,6 @@ class RouteTests(Fixture):
         self.assertRefused(self.context(), 'conventions-off')
 
     def test_the_refusal_comes_before_any_reading_of_the_disk(self):
-        """The calculation is a function of the model: a refused path is never looked up on disk, nor an accepted one."""
         touched = []
 
         def spy(real):
@@ -210,7 +198,6 @@ class CacheTests(Fixture):
         def counted(model, harness, cwd, *args, **kwargs):
             self.resolved.append((harness, cwd))
             return real(model, harness, cwd, *args, **kwargs)
-        # Only the workspace's reference: other modules (what a harness always loads) call `resolve` too.
         patcher = mock.patch.object(workspace_module, 'sessions', types.SimpleNamespace(resolve=counted))
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -222,7 +209,6 @@ class CacheTests(Fixture):
         self.context('codex')
         self.context(path=self.project / 'pkg')
         self.assertEqual(len(self.resolved), 3)
-        # A new scan is a new model: the answers of the one before are gone, even with nothing changed on disk.
         self.assertEqual(self.call('/api/refresh', {}, method='POST')[0], 200)
         self.assertEqual(self.context(), first)
         self.assertEqual(len(self.resolved), 4)
@@ -230,7 +216,7 @@ class CacheTests(Fixture):
     def test_an_answer_reflects_the_files_after_a_new_scan(self):
         before = self.context()[1]
         self.write(self.project / '.claude' / 'CLAUDE.md', '# Dot\n')
-        self.assertEqual(self.context()[1], before)  # Same scan: the same answer.
+        self.assertEqual(self.context()[1], before)
         self.call('/api/refresh', {}, method='POST')
         after = self.context()[1]
         self.assertIn(str(self.project / '.claude' / 'CLAUDE.md'), [entry['path'] for entry in after['start']])
@@ -244,9 +230,9 @@ class CacheTests(Fixture):
         for harness, folder in keys[:CONTEXT_CACHE]:
             self.assertEqual(self.context(harness, folder)[0], 200)
         self.assertEqual(len(self.resolved), CONTEXT_CACHE)
-        self.context(*keys[0])  # Used again: now the most recent.
+        self.context(*keys[0])
         self.assertEqual(len(self.resolved), CONTEXT_CACHE)
-        self.context(*keys[CONTEXT_CACHE])  # One more: the oldest unused one leaves.
+        self.context(*keys[CONTEXT_CACHE])
         self.assertEqual(len(self.resolved), CONTEXT_CACHE + 1)
         self.context(*keys[0])
         self.assertEqual(len(self.resolved), CONTEXT_CACHE + 1)

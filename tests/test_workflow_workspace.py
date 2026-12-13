@@ -1,4 +1,3 @@
-"""Maintenance and recovery workflows over disposable roots and a real HTTP server."""
 import http.client
 import json
 from pathlib import Path
@@ -85,7 +84,6 @@ class WorkflowWorkspaceTests(unittest.TestCase):
         status, refreshed = self.request('refresh', {})
         self.assertEqual(status, 200)
         self.assertEqual(refreshed['roots'], [])
-        # The note on the moved path still belongs to the saved case, unavailable or not.
         self.assertEqual(refreshed['savedCases'], [{'path': str(self.root), 'name': self.root.name, 'available': False, 'notes': 1}])
         self.assertTrue(refreshed['restoreErrors'])
         self.root.symlink_to(moved, target_is_directory=True)

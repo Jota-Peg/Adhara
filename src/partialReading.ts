@@ -1,17 +1,10 @@
 import type { FileNode, Model } from './types';
 import { plural, t } from './i18n';
 
-/**
- * Whether a reading is partial, and why: the same rule as the `analysis-partial` finding of `aae audit`
- * (server/audit.py), which makes the CLI answer `inconclusive`. A reading is partial when the reader left
- * an issue `limit` or `unreadable`, a text was analysed in part or skipped, or the stats say the
- * inventory or the relations were cut.
- */
 export type PartialCause = 'inventory' | 'relations' | 'text' | 'unreadable' | 'depth';
 
-/** The causes in the order the Summary lists them. */
 const causeOrder: PartialCause[] = ['inventory', 'text', 'unreadable', 'depth', 'relations'];
-/** Words of one cause, in the active language. */
+
 function causeWord(cause: PartialCause) {
   switch (cause) {
     case 'inventory':
@@ -32,7 +25,6 @@ export type PartialReading = {
   causes: PartialCause[];
 };
 
-/** The ids of the files outside the projects (`model.external`). */
 const listedIds = (model: Model) =>
   new Set(model.nodes.filter((node) => node.listRoot).map((node) => node.id));
 
@@ -42,7 +34,6 @@ export function partialReading(model: Model | undefined): PartialReading {
   const inventory = model.stats.inventory;
   if (inventory && !inventory.complete) causes.add('inventory');
   if (model.stats.relations?.complete === false) causes.add('relations');
-  // The files outside the projects (`listRoot`) are not part of the scan of a project, as in the CLI.
   const listed = listedIds(model);
   for (const node of model.nodes) {
     if (node.listRoot) continue;
@@ -62,21 +53,13 @@ export function partialReading(model: Model | undefined): PartialReading {
   };
 }
 
-/** The tooltip of “Partial scan” in the bottom bar: the causes found; none without a cause. */
 export function describePartial(reading: PartialReading) {
   const words = causeOrder.filter((cause) => reading.causes.includes(cause)).map(causeWord);
   return words.length ? t('Partial scan ({causes})', { causes: words.join(', ') }) : undefined;
 }
 
-/** One cause of a partial scan as the Summary lists it: the fact with its count, and its base. */
 export type PartialFact = { cause: PartialCause; text: string; base: string };
 
-/**
- * Each cause of a partial scan, in the order of `causeOrder`: "1 file not read" (larger than the size
- * limit), "2 read failures", "3 items not listed"… Empty for a complete reading, and for a limit issue that
- * none of the causes names (a reader of a newer version): the summary then has only the coverage in the
- * warning colour.
- */
 export function partialFacts(model: Model | undefined): PartialFact[] {
   const reading = partialReading(model);
   if (!model || !reading.partial) return [];
@@ -148,17 +131,11 @@ export function partialFacts(model: Model | undefined): PartialFact[] {
   return reading.causes.map(fact);
 }
 
-/**
- * Why a folder is `partial` or `unread`, as the reader says for that folder (`leftOutBy`): the inventory limit
- * (`limit`), what it could not read there (`unreadable`: a name that is not valid UTF-8, or a listing that
- * failed), or both. Without the field, the limit.
- */
 export function listingCauses(node: FileNode) {
   const by = node.leftOutBy ?? ['limit'];
   return { limit: by.includes('limit'), unreadable: by.includes('unreadable') };
 }
 
-/** "at least " when the count of items left out below a folder is a minimum (`omittedMinimum`). */
 export function omittedAtLeast(node: FileNode) {
   return node.omittedMinimum ? t('at least') + ' ' : '';
 }

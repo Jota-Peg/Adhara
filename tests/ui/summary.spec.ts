@@ -28,13 +28,6 @@ import {
   writeTree,
 } from './helpers';
 
-// The Summary (a box under its button of the top bar) gathers the numbers
-// of the scan in two tabs of lists: Scan (the files listed, in parts that add up to them) and References (of the
-// project, then of the folder of the active view). The bottom bar keeps only "Leitura parcial", in the warning colour, when a limit or a failure cut the
-// scan. The causes of a partial scan and the targets not found open the Audit. The tools count in one format
-// ("Auditoria · 5"), and the explorer counts with the bases of the Summary.
-
-/** The synthetic audit lab (tests/create_audit_lab.py): a partial scan, symlinks, three projects. */
 function lab() {
   const { lab } = JSON.parse(
     execFileSync(
@@ -50,7 +43,6 @@ function lab() {
   return [join(lab, 'aurora'), join(lab, 'compartilhado'), join(lab, 'sem-entrada')];
 }
 
-/** A project read whole: two files, one missing target. */
 function whole() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-status-')), 'inteiro');
   writeTree(root, {
@@ -60,7 +52,6 @@ function whole() {
   return root;
 }
 
-/** A symbolic link next to the file it points to: listed, never followed, and not a file of any count. */
 function linked() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-status-link-')), 'vinculos');
   writeTree(root, { 'AGENTS.md': '# Entrada\n[B](docs/b.md)\n', 'docs/b.md': '# B\n' });
@@ -68,10 +59,6 @@ function linked() {
   return root;
 }
 
-/**
- * Past the cap of 100,000 relations: an observation of the whole scan, without a file. With `large`, also a
- * text over the size limit, a warning with a file, whose group comes before the cap's in the Audit.
- */
 function overCap(large = false) {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-status-cap-')), 'teto');
   const many = '[t](t.md)\n'.repeat(60000);
@@ -90,7 +77,6 @@ async function workspace(page: Page) {
   return await (await page.request.get('/api/workspace', { headers })).json();
 }
 
-/** Every text node of `scope` that is on the screen: its size in CSS px. */
 const textSizes = (scope: Locator) =>
   scope.evaluate((root) => {
     const sizes: number[] = [];
@@ -101,13 +87,10 @@ const textSizes = (scope: Locator) =>
     return sizes;
   });
 
-/** The keys of the rows of the open tab, in order. */
 const rowKeys = (page: Page) =>
   page
     .locator('.summary-tabpanel [data-row]')
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row')));
-/** The number of a row as a number (the Portuguese separator of thousands taken out). */
-/** The number of a row of the Summary; a row with zero is left out. */
 const rowNumber = async (page: Page, key: string) => {
   const number = summaryRow(page, key).locator('.summary-number');
   return (await number.count()) ? Number((await number.textContent())!.replace(/\D/g, '')) : 0;
@@ -123,8 +106,6 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   const model = await workspace(page);
   const files = model.stats.files;
 
-  // The bar: one control at the right, in the warning colour, with no number; the Summary is a button of
-  // the top bar, not a tool of the bottom one.
   const partial = partialStatus(page);
   await expect(partial).toHaveText('Leitura parcial');
   expect(await colorOf(partial)).toBe(await toneColor(page, 'warning'));
@@ -138,8 +119,6 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await expect(page.locator('.app-header [data-tour="status"]')).toHaveCount(1);
   await expect(bar.getByRole('button', { name: 'Resumo', exact: true })).toHaveCount(0);
 
-  // "Leitura parcial" opens the Summary on Scan, with the focus, on the project where the scan was cut:
-  // aurora, the only one of the three with a cause, also from Home.
   await partial.click();
   const cut = page.getByRole('dialog', { name: 'Resumo · aurora' });
   await expect(cut).toBeVisible();
@@ -149,7 +128,6 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   );
   await expect(summaryRow(page, 'limit').locator('.summary-number')).toHaveText('1');
   await expect(summaryRow(page, 'unreadable').locator('.summary-number')).toHaveText('1');
-  // Every project, from its selector: the numbers of the three.
   await cut.getByLabel('Projeto do resumo').selectOption('');
   const panel = page.getByRole('dialog', { name: 'Resumo · todos os projetos' });
   await expect(panel).toBeVisible();
@@ -159,12 +137,9 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await expect(tool).toHaveAttribute('aria-expanded', 'true');
   await expect(panel.getByRole('tab')).toHaveText(['Leitura', 'Referências']);
   await expect(panel.getByLabel('Projeto do resumo')).toHaveValue('');
-  // The selector says the project: the title on screen does not repeat it, nor the heading of the block.
   await expect(panel.locator('.summary-popover-title')).toHaveText('Resumo');
   await expect(panel.locator('.summary-meta')).toHaveText(/^Leitura de hoje, \d{2}:\d{2}$/);
-  // The base once, in the heading of the block, with the total; the parts below it.
   await expect(panel.locator('.summary-heading')).toHaveText([`Arquivos listados${files}`]);
-  // No file of another type in the lab: a row with zero is left out, except the files not read by a limit.
   expect(await rowKeys(page)).toEqual(['read', 'limit', 'unreadable', 'symlinks']);
   const counted = (predicate: (node: Record<string, string>) => boolean) =>
     model.nodes.filter(
@@ -181,7 +156,6 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   expect(await rowNumber(page, 'symlinks')).toBe(
     model.nodes.filter((node: { kind: string }) => node.kind === 'symlink').length,
   );
-  // The four parts add up to the files listed.
   expect(
     (await rowNumber(page, 'read')) +
       (await rowNumber(page, 'other')) +
@@ -196,18 +170,14 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   ]);
   const details = await panel.locator('.summary-row > .summary-detail').allTextContents();
   expect(details[0]).toBe('.md .markdown .mdc .txt .json .yaml .yml .toml');
-  // No file of another type in the lab.
   expect(await rowNumber(page, 'other')).toBe(0);
-  // Only a detail that adds a fact: the failures and the symlinks have none.
   expect(details.slice(1)).toEqual(['acima do limite de tamanho', '', '']);
-  // Colour only for the warnings: the two causes; the rest in the text colour.
   const warning = await toneColor(page, 'warning');
   for (const key of ['limit', 'unreadable'])
     expect(await colorOf(summaryRow(page, key).locator('.summary-number'))).toBe(warning);
   for (const key of ['read', 'symlinks'])
     expect(await colorOf(summaryRow(page, key).locator('.summary-number'))).not.toBe(warning);
   expect(await colorOf(summaryTotal(page, 'files'))).not.toBe(warning);
-  // The links are underlined text, at least 24 px tall; no icon, no card and no type under 11 px.
   const links = panel.locator('.summary-tabpanel').getByRole('button');
   await expect(links).toHaveText(['Não lidos', 'Falhas de leitura']);
   for (const link of await links.all()) {
@@ -220,13 +190,11 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await expect(panel.locator('.summary-tabpanel svg')).toHaveCount(0);
   expect(Math.min(...(await textSizes(panel)))).toBeGreaterThanOrEqual(11);
   expect(Math.min(...(await textSizes(page.locator('.app-footer'))))).toBeGreaterThanOrEqual(11);
-  // The numbers in one column, at the right edge of the list.
   const rights = await panel
     .locator('.summary-tabpanel .summary-number')
     .evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().right)));
   expect(new Set(rights).size).toBe(1);
 
-  // The keyboard: one tab stop for the tabs, the arrows, Home and End move between them.
   await page.keyboard.press('ArrowRight');
   const referencesTab = panel.getByRole('tab', { name: 'Referências', exact: true });
   await expect(referencesTab).toBeFocused();
@@ -236,7 +204,6 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await page.keyboard.press('Home');
   await expect(scanTab).toBeFocused();
   await expect(panel.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
-  // Tab goes to the project, then through the links; Esc closes and gives the focus to the button.
   await page.keyboard.press('Tab');
   await expect(panel.getByLabel('Projeto do resumo')).toBeFocused();
   await page.keyboard.press('Tab');
@@ -245,14 +212,12 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await expect(panel).toHaveCount(0);
   await expect(tool).toBeFocused();
   await expect(tool).toHaveAttribute('aria-expanded', 'false');
-  // A second press on the button closes it too.
   await tool.click();
   await expect(panel).toBeVisible();
   await tool.click();
   await expect(panel).toHaveCount(0);
   await expect(tool).toHaveAttribute('aria-expanded', 'false');
 
-  // Each link opens the Audit on its cause.
   await openSummary(page, 'scan');
   await summaryRow(page, 'limit').getByRole('button').click();
   await expect(summaryContent(page)).toHaveCount(0);
@@ -262,7 +227,6 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   await summaryRow(page, 'unreadable').getByRole('button').click();
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('unreadable');
-  // References: the written references (no scope arrow) and the distinct targets not found.
   await openSummary(page, 'references');
   expect(await rowNumber(page, 'written')).toBe(
     model.edges.filter((edge: { kind: string }) => edge.kind !== 'scope').length,
@@ -270,7 +234,6 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   expect(await rowNumber(page, 'unresolved')).toBe(
     model.nodes.filter((node: { kind: string }) => node.kind === 'unresolved').length,
   );
-  // On Home there is no folder: only the block of the projects.
   await expect(page.locator('.summary-tabpanel .summary-block')).toHaveCount(1);
   await summaryRow(page, 'unresolved').getByRole('button').click();
   await expect(auditTab(page, 'Todas')).toHaveAttribute('aria-selected', 'true');
@@ -287,14 +250,12 @@ test('Summary: it opens on the project of the active view, another one can be ch
   const model = await workspace(page);
   await enterProject(page, 'aurora');
   const aurora = model.roots.find((root: { name: string }) => root.name === 'aurora').path;
-  // The root of aurora, then a folder with files that were not read.
   for (const folder of [null, 'limites']) {
     if (folder) await page.locator('.structure-open', { hasText: folder }).first().click();
     const content = await openSummary(page, 'scan');
     await expect(page.getByRole('dialog', { name: 'Resumo · aurora' })).toBeVisible();
     await expect(content.getByLabel('Projeto do resumo')).toHaveValue(aurora);
     await expect(content.locator('.summary-heading')).toHaveText([/^Arquivos listados\d+$/]);
-    // The files of aurora only, as the Audit's project filter counts them.
     const inAurora = model.nodes.filter(
       (node: { kind: string; path: string }) =>
         !['directory', 'unresolved', 'symlink'].includes(node.kind) &&
@@ -304,12 +265,10 @@ test('Summary: it opens on the project of the active view, another one can be ch
       inAurora,
     );
     await openSummary(page, 'references');
-    // The block of the project has no heading; the block of the folder is named.
     await expect(content.locator('[data-block="project-references"] h3')).toHaveCount(0);
     await expect(content.locator('.summary-heading')).toHaveText([
       folder ? `Na pasta ${folder}` : 'Na pasta raiz de aurora',
     ]);
-    // Without a heading, the rows of the project are not indented under one: they start where it would.
     const left = async (selector: string) =>
       (await content.locator(selector).first().boundingBox())!.x;
     expect(await left('[data-block="project-references"] .summary-name')).toBe(
@@ -317,9 +276,6 @@ test('Summary: it opens on the project of the active view, another one can be ch
     );
     await closeSummary(page);
   }
-  // The header of the Structure does not sum what a limit kept out ("não lido") and what the reader failed
-  // to read ("falha de leitura"): the class column of each file says it, and the Summary counts the folder
-  // shown.
   const header = page.locator('.structure-summary').first();
   await expect(header).toHaveText('');
   expect((await folderSummary(page)).kinds).toBe('0 pastas · 2 arquivos');
@@ -329,7 +285,6 @@ test('Summary: it opens on the project of the active view, another one can be ch
   await expect(
     page.locator('.structure-row', { hasText: 'invalido-utf8.md' }).locator('.structure-state'),
   ).toHaveText('falha de leitura');
-  // The Summary's rows of the same two parts, for the whole project.
   const scan = await openSummary(page, 'scan');
   await expect(scan.locator('[data-row="limit"] .summary-name')).toHaveText('Não lidos');
   await expect(scan.locator('[data-row="unreadable"] .summary-name')).toHaveText(
@@ -338,7 +293,6 @@ test('Summary: it opens on the project of the active view, another one can be ch
   await closeSummary(page);
   await page.locator('.structure-up').click();
   await expect(header).not.toContainText('lido');
-  // Every project from the selector, as the Audit's: the numbers of the three.
   const content = await openSummary(page, 'scan');
   await content.getByLabel('Projeto do resumo').selectOption('');
   await expect(page.getByRole('dialog', { name: 'Resumo · todos os projetos' })).toBeVisible();
@@ -347,8 +301,6 @@ test('Summary: it opens on the project of the active view, another one can be ch
   );
   await closeSummary(page);
 
-  // A project chosen in the selector: its numbers, and no block for the folder of the view, which is of
-  // another project.
   const shared = model.roots.find((root: { name: string }) => root.name === 'compartilhado').path;
   await openSummary(page, 'references');
   await expect(page.getByRole('dialog', { name: 'Resumo · aurora' })).toBeVisible();
@@ -357,7 +309,6 @@ test('Summary: it opens on the project of the active view, another one can be ch
   await expect(page.getByRole('dialog', { name: 'Resumo · compartilhado' })).toBeVisible();
   await expect(content.locator('[data-block="project-references"]')).toBeVisible();
   await expect(content.locator('[data-block="folder-references"]')).toHaveCount(0);
-  // Opened again, it follows the view: every project on Home, then the project entered.
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await openSummary(page, 'references');
@@ -372,11 +323,6 @@ test('Summary: it opens on the project of the active view, another one can be ch
   await close();
 });
 
-/**
- * The quantities on the screen, as "number word" keys (the number and the stem of the last word of what it
- * counts): the counts of the bottom bar's tools, the bar's right side and every row and heading of the
- * Summary's tabs. "2 não lidos" is 2:lido; the row "Lidos em busca de referências" with 8 is 8:refe.
- */
 async function quantities(page: Page) {
   const parts: string[] = await page.evaluate(() => {
     const found: string[] = [];
@@ -419,7 +365,6 @@ test('Summary: no quantity is said twice among the tools, the bottom bar and the
   const close = await openOnly(page, lab());
   await page.goto('/');
   await enterProject(page, 'aurora');
-  // The root of aurora, then a folder with files that were not read.
   for (const folder of [null, 'limites']) {
     if (folder) await page.locator('.structure-open', { hasText: folder }).first().click();
     const found = await quantities(page);
@@ -444,7 +389,6 @@ test('Summary: the targets not found of one project open the Audit in that proje
   await openSummary(page, 'references');
   await expect(summaryRow(page, 'unresolved').locator('.summary-number')).toHaveText('1');
   await summaryRow(page, 'unresolved').getByRole('button').click();
-  // The Audit takes the place of the box, which closes.
   await expect(page.getByRole('dialog', { name: /^Resumo/ })).toHaveCount(0);
   await expect(page.locator('.audit-content')).toBeVisible();
   await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(two);
@@ -452,7 +396,6 @@ test('Summary: the targets not found of one project open the Audit in that proje
     .getByLabel('Tipo de observação')
     .locator('option[value="unresolved-targets"]');
   await expect(references).toHaveText('Referências sem destino encontrado (1)');
-  // Every project: the four references.
   await page.getByLabel('Projeto da auditoria').selectOption('');
   await expect(references).toHaveText('Referências sem destino encontrado (4)');
   await close();
@@ -466,11 +409,9 @@ test('Summary: the counts of the explorer and of the tools have the bases of the
   const model = await workspace(page);
   await enterProject(page, 'aurora');
   const explorer = page.locator('.explorer');
-  // "Todos" counts the files listed in the Summary (no symbolic link); the tab counts with "·" too.
   await expect(explorer.getByLabel('Classe dos arquivos').locator('option').first()).toHaveText(
     `Todos · ${model.stats.files}`,
   );
-  // The Summary opens on aurora, the project of the view; with every project, the same count.
   const content = await openSummary(page, 'scan');
   await content.getByLabel('Projeto do resumo').selectOption('');
   await expect(summaryTotal(page, 'files')).toHaveText(String(model.stats.files));
@@ -479,7 +420,6 @@ test('Summary: the counts of the explorer and of the tools have the bases of the
     `Skills e objetos · ${model.objects.length}`,
   );
 
-  // "Auditoria · N": the problems and warnings, as the Audit's tabs count them, in the strongest tone.
   const audit = page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true });
   const count = audit.locator('.dock-count');
   await audit.click();
@@ -500,7 +440,6 @@ test('Summary: the counts of the explorer and of the tools have the bases of the
   expect(await colorOf(count)).toBe(await toneColor(page, problems ? 'problem' : 'warning'));
   expect(await colorOf(audit.locator('.tool-count'))).not.toBe(await colorOf(count));
   await expect(audit).toHaveAttribute('title', /^\d+ problemas?(, \d+ avisos?)?$|^\d+ avisos?$/);
-  // Changes uses the same format (a number only for a change), the number muted.
   const changes = page
     .locator('.dock-tools')
     .getByRole('button', { name: 'Alterações', exact: true });
@@ -509,7 +448,6 @@ test('Summary: the counts of the explorer and of the tools have the bases of the
       await colorOf(changes.locator('.tool-count')),
     );
 
-  // "Com observações" counts and keeps exactly the files the observations column marks.
   const closed = explorer.locator('.tree-directory-toggle[aria-expanded="false"]');
   for (let turn = 0; turn < 200 && (await closed.count()); turn++) await closed.first().click();
   await expect(closed).toHaveCount(0);
@@ -526,7 +464,6 @@ test('Summary: the counts of the explorer and of the tools have the bases of the
     .evaluateAll((items) => items.map((item) => item.getAttribute('title')).sort());
   expect(kept).toEqual(marked);
 
-  // "Filtros · 2": the number, hidden from screen readers in the label, is in the button's name.
   const filters = page.locator('.dock-tools .map-filter-button');
   await expect(filters).toHaveAccessibleName('Filtros do mapa');
   await expect(filters.locator('.tool-count')).toHaveCount(0);
@@ -565,7 +502,6 @@ test('Summary: a symbolic link is listed, but no count of files takes it, and th
   expect(await scanCounts(page)).toMatchObject({ listed: 2, read: 2 });
   const classes = explorer.getByLabel('Classe dos arquivos');
   await expect(classes.locator('option')).toHaveText(['Todos · 2', 'Instruções · 1', 'Outros · 1']);
-  // Without a filter the tree lists the link; with "Outros · 1", the one file the count says.
   const closed = explorer.locator('.tree-directory-toggle[aria-expanded="false"]');
   for (let turn = 0; turn < 20 && (await closed.count()); turn++) await closed.first().click();
   await expect(closed).toHaveCount(0);
@@ -577,7 +513,6 @@ test('Summary: a symbolic link is listed, but no count of files takes it, and th
     [join(root, 'AGENTS.md'), join(root, 'docs', 'atalho.md'), join(root, 'docs', 'b.md')].sort(),
   );
   const header = page.locator('.structure-summary').first();
-  // No link in the root: the Summary does not name any, and the header of the Structure says nothing.
   await expect(header).toHaveText('');
   expect((await folderSummary(page)).kinds).toBe('1 pasta · 1 arquivo');
   await classes.selectOption('other');
@@ -585,7 +520,6 @@ test('Summary: a symbolic link is listed, but no count of files takes it, and th
   await expect(header).toHaveText('1 arquivo (de 2)');
   await classes.selectOption('');
   await expect.poll(listed).toHaveLength(3);
-  // The folder with the link: one file, and the link apart, as the Summary names it.
   await page.locator('.structure-open', { hasText: /^docs$/ }).click();
   await expect(header).toHaveText('');
   await openSummary(page, 'scan');
@@ -595,7 +529,6 @@ test('Summary: a symbolic link is listed, but no count of files takes it, and th
     '0 pastas · 1 arquivo · 1 link simbólico',
   );
   await closeSummary(page);
-  // The card of the folder in the map of the root counts the same file.
   await page.locator('.structure-up').click();
   await showMap(page);
   const card = page.locator('.react-flow__node-file', {
@@ -605,11 +538,6 @@ test('Summary: a symbolic link is listed, but no count of files takes it, and th
   await close();
 });
 
-/**
- * A project with what Claude Code and AGENTS.md load: CLAUDE.md with two imports, a local memory, a rule
- * always loaded and one with `paths:`, two skills, an agent, a command, three hooks with a script (one of
- * them missing, one without permission to execute), and files of other types.
- */
 function harnessProject(name = 'orion') {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-harness-')), name);
   writeTree(root, {
@@ -675,7 +603,6 @@ test('Summary: References of a project with Claude Code and AGENTS.md, each numb
 
   const panel = page.getByRole('dialog', { name: 'Resumo · orion' });
 
-  // References of the folder .claude: what leaves it and what arrives, as the API's relations say.
   await page.locator('.explorer .tree-item', { hasText: /^\.claude$/ }).click();
   await openSummary(page, 'references');
   await expect(panel.locator('.summary-heading')).toHaveText(['Na pasta .claude']);
@@ -685,7 +612,6 @@ test('Summary: References of a project with Claude Code and AGENTS.md, each numb
     (edge: { kind: string; origin: string }) => edge.kind !== 'scope' && inside(edge.origin),
   );
   const item = (path: string) => path.slice(folder.length + 1).split('/')[0];
-  // A target with no file leaves the folder, as the map's "Ausente" card counts it.
   const real = (path: string) =>
     model.nodes.find((node: { id: string }) => node.id === path)?.kind !== 'unresolved';
   const stays = (edge: { target: string }) => inside(edge.target) && real(edge.target);
@@ -710,12 +636,10 @@ test('Summary: References of a project with Claude Code and AGENTS.md, each numb
   expect(await rowNumber(page, 'leave')).toBe(leave.length);
   expect(await rowNumber(page, 'arrive')).toBe(arrive.length);
   expect(leave.length).toBeGreaterThan(0);
-  // The list of those that leave: source, line and target, each a link.
   const toggle = summaryRow(page, 'leave').getByRole('button');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(panel.locator('[data-row^="edge-"]')).toHaveCount(leave.length);
-  // The project's block: the references written in it, and the targets not found.
   expect(await rowNumber(page, 'written')).toBe(
     model.edges.filter((edge: { kind: string }) => edge.kind !== 'scope').length,
   );
@@ -730,7 +654,6 @@ test('Home: an observation without a file (the cap of relations) stays out of th
   page,
 }) => {
   const capped = overCap(true);
-  // A missing target: a problem in the files of the other project, where the Audit would open by itself.
   const other = whole();
   const close = await openOnly(page, [capped, other]);
   await page.goto('/');
@@ -739,7 +662,6 @@ test('Home: an observation without a file (the cap of relations) stays out of th
   expect(cap.map((item: { code: string }) => item.code)).toEqual(['limit']);
   const audit = page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true });
   await expect(audit.locator('.tool-count')).toHaveText(' · 3');
-  // The rows count only what is in the files of each project: the cap is in none of them.
   const marker = (path: string) =>
     page.locator(`.home-row[data-project="${path}"] .observation-marker`);
   await expect(page.locator(`.home-row[data-project="${other}"]`)).toBeVisible();
@@ -753,7 +675,6 @@ test('Home: an observation without a file (the cap of relations) stays out of th
     'aria-label',
     /^1 problema nos arquivos deste projeto/,
   );
-  // The header says it once: a text button in the warning colour, with the numbers of the Summary.
   const header = page.locator('.home-list .structure-summary');
   await expect(header).toHaveText('limite de relações atingido');
   const link = header.getByRole('button', {
@@ -769,13 +690,10 @@ test('Home: an observation without a file (the cap of relations) stays out of th
   );
   expect(await colorOf(link)).toBe(await toneColor(page, 'warning'));
   await expect(link).toHaveCSS('text-decoration-line', 'underline');
-  // Its 24 px target leaves the header with the height of a row.
   expect((await link.boundingBox())!.height).toBe(24);
   expect((await page.locator('.home-list .structure-columns').boundingBox())!.height).toBe(
     (await page.locator(`.home-row[data-project="${other}"]`).boundingBox())!.height,
   );
-  // Without a chosen level the Audit opens on Problems; the click opens it on Warnings, at the cap's line:
-  // its group, under "Todos os projetos" and after the file of the large text, open, in view, with the focus.
   await link.click();
   await expect(page.getByLabel('Projeto da auditoria')).toHaveValue('');
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
@@ -788,8 +706,6 @@ test('Home: an observation without a file (the cap of relations) stays out of th
   const row = page.locator(`[data-audit-id="${cap[0].id}"]`);
   await expect(row).toBeInViewport();
   await expect(row.locator('.file-observation-open')).toBeFocused();
-  // Taken once: with the group closed by the user, going to another tool and back, or closing and reopening
-  // the Audit by its button, leaves the Audit as the user left it and the focus on the button.
   await heads.nth(1).click();
   await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'false');
   await page.locator('.dock-tools').getByRole('button', { name: 'Caminho', exact: true }).click();
@@ -803,7 +719,6 @@ test('Home: an observation without a file (the cap of relations) stays out of th
   await audit.click();
   await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'false');
   await expect(audit).toBeFocused();
-  // The marker of a project opens its own level, not the one the cap left: the problem it counts is listed.
   await marker(other).click();
   await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(other);
   await expect(auditTab(page, 'Problemas')).toHaveAttribute('aria-selected', 'true');
@@ -811,7 +726,6 @@ test('Home: an observation without a file (the cap of relations) stays out of th
   await marker(capped).click();
   await expect(page.getByLabel('Projeto da auditoria')).toHaveValue(capped);
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
-  // The rest of the Audit as it is: the project filter keeps the cap in each project.
   await page.getByLabel('Projeto da auditoria').selectOption(other);
   await expect(auditTab(page, 'Avisos')).toHaveText(/^Avisos\s*1$/);
   await page.evaluate(() => localStorage.setItem('aae-lang', 'en'));
@@ -849,7 +763,6 @@ test('Home: with one project, the cap is reached by the keyboard (Tab and Enter)
   await page.keyboard.press('Enter');
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   const heads = page.locator('.audit-file-group .observation-group-head');
-  // The file of the large text comes first and opens by itself; the cap's group opens for the request.
   await expect(heads).toHaveText(['docs/grande.md', 'Sem arquivo de origem']);
   await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'true');
   const row = page.locator(`[data-audit-id="${cap.id}"]`);
@@ -884,17 +797,12 @@ test('Summary: during a scan the bar says so, and nothing after a whole one; wit
   );
   await openSummary(page, 'scan');
   await expect(page.locator('.summary-meta')).toHaveText(/^Leitura de hoje, \d{2}:\d{2}$/);
-  // One project: no selector, and the title says the project.
   await expect(page.locator('.summary-popover-title')).toHaveText('Resumo · inteiro');
   await closeSummary(page);
   await page.request.post('/api/edit/disable', { headers, data: { root } });
   await close();
 });
 
-/**
- * The right side of the bottom bar, laid out: each part with its box and whether it is out of the line, the
- * boxes of the tools and of the bar, the gap, and the project's name in "Editing on".
- */
 const footerLayout = (page: Page) =>
   page.evaluate(() => {
     const box = (element: Element) => {
@@ -906,7 +814,6 @@ const footerLayout = (page: Page) =>
     const name = bar.querySelector<HTMLElement>('.status-editing-name');
     const out = (element: Element) => !!element.closest('[data-hidden]');
     return {
-      // The end of the footer's line: below 1024 px the window lays the app out at 700 px at least.
       end: footer.getBoundingClientRect().right - parseFloat(getComputedStyle(footer).paddingRight),
       room: bar.clientWidth,
       gap: parseFloat(getComputedStyle(bar).columnGap),
@@ -919,7 +826,6 @@ const footerLayout = (page: Page) =>
           text: (child as HTMLElement).innerText.replaceAll('\n', ''),
           ...box(child),
         })),
-      // Every element on the line whose text runs past its own box.
       cut: [...bar.querySelectorAll<HTMLElement>('*')]
         .filter((element) => !out(element) && element.scrollWidth > element.clientWidth + 0.5)
         .map((element) => element.className),
@@ -933,12 +839,6 @@ const footerLayout = (page: Page) =>
     };
   });
 
-/**
- * Checks the bottom bar once it is still: nothing of its right side reaches the tools or leaves the line,
- * the line and column leave before "Editing on", only the project's name is cut (with an
- * ellipsis, whole in the tooltip, and not below 5em while the cursor is on the line), and nothing left
- * that would fit. Returns what left, and whether the name is cut.
- */
 async function checkFooter(page: Page, label: string, project: string, shot = true) {
   let last = '';
   await expect
@@ -982,7 +882,6 @@ async function checkFooter(page: Page, label: string, project: string, shot = tr
         expect(fit.name.shown, label).toBeGreaterThanOrEqual(5 * fit.name.em - 1);
     } else expect(fit.name.title, label).not.toContain(project);
   }
-  // The part that would come back first does not fit in what is free (the name given down to 5em).
   const back = ['editing', 'cursor'].find((key) => out.includes(key));
   if (back) {
     const free =
@@ -1001,7 +900,6 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
   page,
 }) => {
   test.setTimeout(240000);
-  // Changing the language reloads the page with a draft.
   page.on('dialog', (dialog) => void dialog.accept());
   const name = 'customer-support-agent-knowledge-base-and-runbooks-2026';
   const root = join(mkdtempSync(join(tmpdir(), 'aae-status-long-')), name);
@@ -1027,7 +925,6 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
       .locator('#top-view-mode')
       .getByRole('button', { name: map ? /^(Mapa de|Map of) / : /^(Estrutura de|Structure of) / })
       .click();
-    // The Map and the Structure have the same tools.
     await expect(page.locator('.app-footer .convention-toggle')).toHaveCount(0);
     await expect(page.locator('.app-footer input[type="checkbox"]')).toHaveCount(0);
   };
@@ -1036,11 +933,9 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
       await page.goto('/');
       await page.evaluate((language) => localStorage.setItem('aae-lang', language), language);
       for (const size of sizes) {
-        // Opened at each size, as a person would: a narrow window keeps one side panel at a time.
         await page.setViewportSize(size);
         await page.reload();
         await pickFile(page, join(root, 'AGENTS.md'));
-        // Edit ignores a click that ends a double click begun on the search result.
         await still(page);
         await page.waitForTimeout(500);
         await page.locator('.inspector .edit-button').click();
@@ -1052,7 +947,6 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
         await page.keyboard.type('!');
         const cursor = page.locator('.status-bar [data-key="cursor"]');
         await expect(cursor).toHaveAttribute('data-key', 'cursor');
-        // In the Map and in the Structure.
         for (const map of [true, false]) {
           await mode(map);
           const { out, cut } = await checkFooter(
@@ -1063,8 +957,6 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
           seen.add([...out, cut ? 'name cut' : ''].filter(Boolean).join(', ') || 'whole');
         }
         if (size.width !== 1512) continue;
-        // Tools that leave less and less room (a longer translation, more counts), with the Map: the
-        // name shrinks, then the line and column leave, then "Editing on"; the tools stay.
         await mode(true);
         const wider = await page.addStyleTag({ content: '/* tools */' });
         const steps: string[] = [];
@@ -1089,8 +981,6 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
         await wider.evaluate((style) => style.remove());
       }
     }
-    // The sizes alone give the name whole and cut: the line and column leave only when the tools take
-    // more room, as the steps at 1512 px above check.
     expect([...seen].sort()).toEqual(['name cut', 'whole']);
   } finally {
     await page.request.post('/api/edit/disable', { headers, data: { root } });
@@ -1098,7 +988,6 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
   }
 });
 
-/** The words of the class line in each language, and its widest texts in the fixture of `classLine`. */
 const CLASS_LINE = {
   pt: {
     group: 'Filtrar arquivos por classe',
@@ -1118,10 +1007,6 @@ const CLASS_LINE = {
   },
 };
 
-/**
- * The class line at the explorer's default width with the usual numbers (a four-digit total, a two-digit
- * count): the selector and "With observations" share one line in each state; longer numbers may wrap.
- */
 async function classLine(
   page: Page,
   size: { width: number; height: number },
@@ -1160,7 +1045,6 @@ async function classLine(
       `${state}: the button whole`,
     ).toBe(true);
     expect((await tree.boundingBox())!.y, `${state}: the tree stays`).toBe(treeTop);
-    // Nothing else in the line: "All" and the button undo each part.
     await expect(line.getByRole('button')).toHaveCount(1);
   };
   await check('no filter', words.all);
@@ -1226,7 +1110,6 @@ for (const size of [
     test(`Summary at ${size.width}×${size.height}: each tab whole, inside the window, readable in both themes`, async ({
       page,
     }) => {
-      // A new profile, in English; the first-run tour is marked as seen, as the suite does elsewhere.
       await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
       const root = whole();
       const close = await openOnly(page, [root]);
@@ -1236,7 +1119,6 @@ for (const size of [
         await page.reload();
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-        // A whole scan: nothing at the right of the bar.
         await expect(partialStatus(page)).toHaveCount(0);
         for (const gone of ['Ready', 'Read-only', 'project', 'files read'])
           await expect(page.locator('.app-footer')).not.toContainText(gone);
@@ -1248,14 +1130,12 @@ for (const size of [
         await expect(panel.getByRole('tab')).toHaveText(['Scan', 'References']);
         await expect(panel.locator('.summary-meta')).toHaveText(/^Scanned today at [^·]+$/);
         await expect(panel.locator('.summary-heading')).toHaveText(['Files listed2']);
-        // A row with zero is left out, except the files not read by a limit.
         await expect(panel.locator('.summary-row .summary-name')).toHaveText([
           'Read for references',
           'Not read',
         ]);
         await expect(panel.locator('.summary-row .summary-number')).toHaveText(['2', '0']);
         const check = async (tab: string) => {
-          // Inside the window, with no horizontal scroll of the page.
           const box = (await panel.boundingBox())!;
           expect(box.x).toBeGreaterThanOrEqual(0);
           expect(box.x + box.width).toBeLessThanOrEqual(size.width);

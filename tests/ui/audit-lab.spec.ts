@@ -15,7 +15,6 @@ import { join } from 'node:path';
 import { sessionHeaders } from './helpers';
 import { runProjectsAction } from './more-menu';
 
-// Inspect entries without following symlinks; atime is intentionally excluded.
 function fingerprint(root: string): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   function visit(path: string, relative: string) {
@@ -63,7 +62,6 @@ test('fictional audit lab: real evidence, negative trace, ambiguous source and c
     await runProjectsAction(page, 'Adicionar pasta');
     await page.getByLabel('Caminho da pasta').fill(root);
     await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-    // Opening selects no file (structure first): the view lists the folder.
     await expect(page.getByRole('region', { name: 'Estrutura de aurora' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
@@ -85,7 +83,6 @@ test('fictional audit lab: real evidence, negative trace, ambiguous source and c
     await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
     await showAudit(page, 'Todas', 'ambiguous');
     await expect(auditRows(page)).not.toHaveCount(0);
-    // The line number opens the file at the line.
     await auditRows(page).first().locator('.file-observation-line').click();
     await expect(page.locator('.highlight-line')).toContainText('[[');
     await page.screenshot({ path: test.info().outputPath('aurora-ambiguity.png') });

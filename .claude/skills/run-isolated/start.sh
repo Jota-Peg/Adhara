@@ -1,9 +1,4 @@
 #!/bin/sh
-# Starts an isolated Adhara instance: free port, temporary state and HOME.
-# Usage: start.sh [--lab] [--port N]
-#   --lab      creates the synthetic audit lab in the temporary HOME
-#   --port N   uses port N (default: a free port picked by the system)
-# Prints the URL, PID and instance folder. To stop it: stop.sh FOLDER.
 set -eu
 
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
@@ -27,7 +22,6 @@ case "$PORT" in
 esac
 
 BASE=$(mktemp -d "${TMPDIR:-/tmp}/aae-isolated-XXXXXX")
-# On any failure before the server responds, stop what started and delete the folder.
 cleanup() {
   if [ -f "$BASE/server.pid" ] && kill -0 "$(cat "$BASE/server.pid")" 2>/dev/null; then kill "$(cat "$BASE/server.pid")"; fi
   rm -rf -- "$BASE"
@@ -36,8 +30,7 @@ trap cleanup EXIT
 touch "$BASE/.aae-isolated"
 mkdir -p "$BASE/home" "$BASE/state"
 
-# With HOME swapped, the server would not read the machine's protected-paths.txt lists: copy their entries, as
-# server/protected.py reads them (checked, with ~ expanded), into the temporary state. A broken list stops here.
+# Copy the protection lists before changing HOME or the isolated server will lose them.
 ENTRIES=$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import protected; print("\n".join(str(entry) for source in protected.sources({}) for entry in source.entries))' "$ROOT/server")
 if [ -n "$ENTRIES" ]; then
   printf '%s\n' "$ENTRIES" > "$BASE/state/protected-paths.txt"
@@ -48,7 +41,6 @@ if [ "$LAB" = 1 ]; then
 fi
 
 cd "$ROOT"
-# The folders of a harness come from these variables too (ENV_VARS in server/external.py): never the caller's.
 unset CLAUDE_CONFIG_DIR CODEX_HOME CLAUDE_CODE_PROJECT_DIR_NAME
 HOME="$BASE/home" setsid nohup python3 server/main.py --port "$PORT" --state-dir "$BASE/state" \
   > "$BASE/server.log" 2>&1 < /dev/null &

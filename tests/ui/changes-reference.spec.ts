@@ -6,9 +6,6 @@ import { join } from 'node:path';
 import { closeAllProjects, inBothThemes, sessionHeaders, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// Origin of the reference in "Alterações". Restarting the test server inside Playwright is not practical:
-// the real server provides the reading and the delta, and a mocked /api/workspace marks the reference as
-// loaded from disk (persisted) or as not saved, as a restarted server or a failed write would report.
 const files: Record<string, string> = {
   'AGENTS.md': '# Pacote\n[Contrato](core/contrato.md)\n[Obsoleto](obsoleto/ausente.md)\n',
   'core/contrato.md': '# Contrato\n',
@@ -22,7 +19,6 @@ function fixture() {
   return root;
 }
 
-/** Opens only `root` in the test server and edits a link, so the real delta has one relation added and one removed. */
 async function openEdited(page: Page, root: string) {
   const headers = await sessionHeaders(page);
   await closeAllProjects(page, headers);
@@ -41,7 +37,6 @@ async function openEdited(page: Page, root: string) {
   expect(refreshed.delta.relations.totals).toEqual({ added: 1, removed: 1 });
 }
 
-/** Both themes: contrast of `selectors` and a capture of the tool panel. */
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -82,18 +77,15 @@ test('reference saved on disk: a restarted server compares with the reading of t
     'Leitura salva: 01/10 18:05',
   );
   await expect(page.locator('.changes-origin')).toHaveText('de uma sessão anterior');
-  // Where it came from is the word itself: no tooltip explains it.
   await expect(page.locator('.changes-origin')).not.toHaveAttribute('title', /.*/);
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
-  // How the saved scan works is in the Help and the user guide, not in the panel.
   await expect(page.locator('.changes-content details')).toHaveCount(0);
   await expect(page.locator('.changes-content')).not.toContainText('se perde ao reiniciá-lo');
   const relations = page.locator('.changes-section[aria-label="Relações"]');
   await expect(relations.locator('h3')).toContainText('1 adicionada · 1 removida');
   await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeEnabled();
   await inBothThemes(page, ['.changes-origin', '.changes-times strong'], 'reference-persisted');
-  // The help text says the reference survives a restart.
   await runMoreAction(page, 'Ajuda');
   await expect(page.locator('.help-content')).toContainText(
     'continua valendo depois de reiniciar o servidor e é apagada ao excluir o projeto',
@@ -115,9 +107,6 @@ test('reference not saved: ignored file and failed write are visible, and adopti
   await page.route('**/api/workspace', async (route) => {
     const response = await route.fetch();
     const model = await response.json();
-    // As if the first reading had happened now: the reference equals the current reading, but is not on disk.
-    // A first reading has no differences: since a non-empty delta is never treated as the reference itself
-    // (readings have one-second resolution), the mock empties it to stay the scenario it describes.
     model.delta.files = { ...model.delta.files, added: [], removed: [], changed: [] };
     model.delta.files.totals = { added: 0, removed: 0, changed: 0 };
     model.delta.relations = { added: [], removed: [], totals: { added: 0, removed: 0 } };
@@ -150,7 +139,6 @@ test('reference not saved: ignored file and failed write are visible, and adopti
   await expect(page.locator('.changes-origin.unsaved')).toHaveText('não gravada');
   await expect(page.locator('.changes-warning[role="alert"]')).toHaveText([ignored, unsaved]);
   const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });
-  // The reference already is the current reading, but it is not saved: the button retries the write.
   await expect(adopt).toBeEnabled();
   await expect(adopt).toHaveAttribute('title', /Tentar salvar de novo/);
   await inBothThemes(
@@ -158,7 +146,6 @@ test('reference not saved: ignored file and failed write are visible, and adopti
     ['.changes-origin.unsaved', '.changes-warning', '.changes-origin'],
     'reference-unsaved',
   );
-  // The real server saves it (its state directory is writable): the warnings and the mark go away.
   await adopt.click();
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
@@ -179,7 +166,6 @@ test('a save the state directory refuses: the warning says why, and the next sav
   await page.getByRole('button', { name: 'Alterações', exact: true }).click();
   const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });
   await expect(adopt).toBeEnabled();
-  // The real server cannot write the saved scan: its folder of saved scans is read-only for a moment.
   const references = join(process.env.AAE_UI_RUN_DIR!, 'state', 'references');
   chmodSync(references, 0o500);
   try {
@@ -205,8 +191,7 @@ test('same second: a reading with differences taken in the second of the referen
   page.on('pageerror', (error) => errors.push(error.message));
   const root = fixture();
   await openEdited(page, root);
-  // Deterministic version of the race the changes flow only meets by chance: readings have one-second
-  // resolution, so the mock gives the current reading the exact instant of the saved reference.
+  // Force matching timestamps to exercise scans made within the same second.
   let empty = false;
   await page.route('**/api/workspace', async (route) => {
     const response = await route.fetch();
@@ -241,9 +226,7 @@ test('same second: a reading with differences taken in the second of the referen
     '1 adicionada · 1 removida',
   );
   await expect(page.locator('.changes-times')).toContainText('Leitura salva:');
-  // Same instant and saved, but with differences: the current reading is not the reference.
   await expect(adopt).toBeEnabled();
-  // Control: the same instant without differences is the reference itself, nothing to adopt.
   empty = true;
   await page.reload();
   await page.getByRole('button', { name: 'Alterações', exact: true }).click();

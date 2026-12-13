@@ -1,7 +1,3 @@
-"""A manifest with `"linkedRelationships": true`: its relationships and the explicit links between its
-objects are compared (`manifest-mismatch`), and the relationships of any manifest never count as
-repeated references. Disposable trees only; each rule has its negative control next to it.
-"""
 import contextlib
 import gzip
 import hashlib
@@ -23,12 +19,11 @@ import delta as readings  # noqa: E402
 from scanner import references, scan  # noqa: E402
 from workspace import Workspace  # noqa: E402
 
-ABSENT = object()  # the field is not written at all
+ABSENT = object()
 CODE = 'manifest-mismatch'
 
 
 def manifest(objects, relations, linked=True, **extra):
-    """An agent-architecture.json as the creation writes it: one field per line (indent=2)."""
     data = {'version': 1, **extra}
     if linked is not ABSENT:
         data['linkedRelationships'] = linked
@@ -69,7 +64,6 @@ class MirrorCase(unittest.TestCase):
         return root
 
     def tree(self, changes=None):
-        """BASE with files replaced (a value of None leaves the file out); a file written before stays."""
         files = {**BASE, **(changes or {})}
         return self.write({key: value for key, value in files.items() if value is not None})
 
@@ -99,10 +93,8 @@ class VerifierTests(MirrorCase):
         self.assertEqual((item['target'], item['absent']), ('a/a.md → b/b.md', 'link'))
         self.assertEqual((item['from'], item['to'], item['manifest']), (str(self.root / 'a/a.md'), str(self.root / 'b/b.md'), manifest_path))
         self.assertEqual(item['evidence'], 'a/a.md → b/b.md (reads)')
-        # The evidence is the declared relation of that line: the interface opens it from the observation.
         declared = [edge for edge in model['edges'] if edge['kind'] == 'declared' and edge['line'] == item['line']]
         self.assertEqual([(edge['source'], edge['target']) for edge in declared], [(item['from'], item['to'])])
-        # Nothing else in the reading: the observation is the only change.
         self.assertEqual([issue['code'] for issue in model['issues']], [CODE])
 
     def test_link_between_objects_without_relation_is_reported_on_the_link_line(self):
@@ -114,7 +106,6 @@ class VerifierTests(MirrorCase):
         self.assertEqual((item['from'], item['to']), (str(self.root / 'c/c.md'), str(self.root / 'a/a.md')))
         self.assertEqual(item['evidence'], '- references: [a](../a/a.md)')
         self.assertIn('../agent-architecture.json', item['message'])
-        # The link is the edge of that line, matched by its written target.
         self.assertTrue(any(edge['origin'] == item['node'] and edge['line'] == item['line'] and edge['raw'] == item['target'] for edge in model['edges']))
 
     def test_only_the_boolean_true_turns_the_check_on(self):
@@ -127,7 +118,6 @@ class VerifierTests(MirrorCase):
                 self.tree({**divergent, 'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md'], [('a/a.md', 'b/b.md', 'reads')], linked=value)})
                 model = self.model()
                 self.assertEqual(self.mismatches(model), [])
-                # No other observation either: an odd value is no `manifest` finding.
                 self.assertEqual([(i['code'], i['node'], i['line']) for i in model['issues']], [(i['code'], i['node'], i['line']) for i in reference])
 
     def test_the_verb_is_not_compared(self):
@@ -140,7 +130,6 @@ class VerifierTests(MirrorCase):
         self.tree({'c/c.md': node('c', '- references: [entrada](../AGENTS.md)', '- references: [solto](../solto.md)'),
                    'solto.md': '# solto\n[a](a/a.md)\n'})
         self.assertEqual(self.mismatches(self.model()), [])
-        # The entry links every object and is no object: nothing to compare there.
         self.assertTrue(any(edge['source'] == str(self.root / 'AGENTS.md') and edge['target'] == str(self.root / 'c/c.md') for edge in self.model()['edges']))
 
     def test_every_explicit_syntax_counts_and_a_fenced_link_does_not(self):
@@ -161,10 +150,8 @@ class VerifierTests(MirrorCase):
             with self.subTest(fence=fence):
                 self.tree({'a/a.md': node('a', fence)})
                 model = self.model()
-                # The reader keeps a resolved reference of a fenced block as a relation; the check does not count it.
                 self.assertTrue(any(edge['source'] == str(self.root / 'a/a.md') and edge['target'] == str(self.root / 'b/b.md') for edge in model['edges']))
                 self.assertEqual(self.brief(model), [('agent-architecture.json', self.line_of('agent-architecture.json', '"source": "a/a.md"'), 'a/a.md → b/b.md', 'link')])
-        # A fenced link between two objects without a relation is an example, not a link.
         self.tree({'c/c.md': node('c', '```md\n- references: [a](../a/a.md)\n```')})
         self.assertEqual(self.mismatches(self.model()), [])
 
@@ -175,7 +162,6 @@ class VerifierTests(MirrorCase):
                 model = self.model()
                 broken = [(i['line'], i['target'], i['syntax']) for i in model['issues'] if i['code'] == 'broken']
                 self.assertEqual(broken, [(self.line_of('agent-architecture.json', 'sumiu'), 'b/sumiu.md', 'manifest')])
-                # With the field, the relationship also has no link: both facts are reported.
                 self.assertEqual([item['target'] for item in self.mismatches(model)], ['a/a.md → b/sumiu.md'] if linked is True else [])
 
     def test_the_field_only_adds_manifest_mismatch(self):
@@ -187,12 +173,10 @@ class VerifierTests(MirrorCase):
             readings_[linked] = self.model()
         on, off = readings_[True], readings_[False]
         self.assertEqual(sorted(i['target'] for i in self.mismatches(on)), ['../a/a.md', '../c/c.md', 'b/b.md → c/c.md'])
-        # `false` keeps every line where it was: the reading is the same, value for value.
         self.assertEqual([i for i in on['issues'] if i['code'] != CODE], off['issues'])
         self.assertEqual(on['edges'], off['edges'])
         self.assertEqual(on['signals'], off['signals'])
         self.assertEqual(on['stats'], off['stats'])
-        # Without the field the manifest has one line less; the rest is the same.
         def facts(model):
             return ([(i['code'], i['node'], i.get('target')) for i in model['issues'] if i['code'] != CODE],
                     [(e['source'], e['target'], e['kind'], e['raw']) for e in model['edges']], [s['code'] for s in model['signals']])
@@ -208,24 +192,19 @@ class RepetitionTests(MirrorCase):
                 model = self.model()
                 self.assertEqual(model['signals'], [])
                 self.assertEqual(model['stats']['structure']['repeatedReferences'], 0)
-                # The relationships are still read: declared edges and the manifest's references to its ends.
                 self.assertEqual(sum(edge['kind'] == 'declared' for edge in model['edges']), 2)
                 self.assertEqual(sum(edge['kind'] == 'manifest' and edge['target'] == str(self.root / 'a/a.md') for edge in model['edges']), 3)
 
     def test_real_repetitions_stay_signals(self):
-        # A node citing the same file on two lines, and an object listed twice in `objects`.
         self.tree({'a/a.md': node('a', '- reads: [b](../b/b.md)', 'Again: [b](../b/b.md)'),
                    'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md', 'c/c.md'], [('a/a.md', 'b/b.md', 'reads')])})
         model = self.model()
         repeated = sorted((os.path.relpath(s['node'], self.root), s['count']) for s in model['signals'] if s['code'] == 'repeated-reference')
         self.assertEqual(repeated, [('a/a.md', 2), ('agent-architecture.json', 2)])
-        # The signal names its first counted location, never the declared relation.
         (signal,) = [s for s in model['signals'] if s['node'] == str(self.root / 'a/a.md')]
         self.assertEqual(signal['line'], self.line_of('a/a.md', '- reads:'))
 
     def test_a_cycle_keeps_the_anchor_of_the_main_reader(self):
-        # Links a <-> b and the relationships a -> b and b -> a, without the field. The cycle keeps
-        # its evidence where it always was, the first relation of the pair (the declared one, read first).
         for linked in (ABSENT, True):
             with self.subTest(linked=linked):
                 self.tree({'a/a.md': node('a', '[b](../b/b.md)'), 'b/b.md': node('b', '[a](../a/a.md)'),
@@ -261,7 +240,6 @@ class NegativeTests(MirrorCase):
         self.assertEqual(nodes[source]['status'], 'unscanned')
         self.assertEqual(nodes[str(self.root / 'agent-architecture.json')]['analysis'], 'parsed')
         self.assertEqual(self.mismatches(model), [])
-        # The same tree read whole: the relationship has no link.
         self.assertEqual(len(self.mismatches(self.model())), 1)
 
     def test_a_source_in_a_folder_the_reader_does_not_read(self):
@@ -275,8 +253,6 @@ class NegativeTests(MirrorCase):
                 self.assertEqual(self.mismatches(model), [])
 
     def test_an_ambiguous_link_silences_only_the_pairs_of_its_candidates(self):
-        # An ambiguity whose candidates are not the destination of the relationship silences nothing.
-        # Cases: a bare name in backticks with two homonyms, and a bare wikilink.
         for text in ('Veja `guia.md`.', '[[guia]]', '[nota](nota.md)'):
             with self.subTest(text=text):
                 self.tree({'a/a.md': node('a', text), 'x/README.md': '# x\n', 'y/README.md': '# y\n', 'x/guia.md': '# x\n',
@@ -284,25 +260,20 @@ class NegativeTests(MirrorCase):
                 model = self.model()
                 self.assertIn('ambiguous', [i['code'] for i in model['issues']])
                 self.assertEqual([(i['target'], i['absent']) for i in self.mismatches(model)], [('a/a.md → b/b.md', 'link')])
-        # The destination is one of the candidates: the link may be that one, nothing is affirmed.
         self.tree({'a/a.md': node('a', '[b](b.md)'), 'x/b.md': '# outro b\n'})
         model = self.model()
         (ambiguous,) = [i for i in model['issues'] if i['code'] == 'ambiguous']
         self.assertIn(str(self.root / 'b/b.md'), ambiguous['candidates'])
         self.assertEqual(self.mismatches(model), [])
-        # More candidates than the reader lists: any of them may be the destination.
         self.tree({'a/a.md': node('a', '[n](n.md)'), **{f'h{i:02}/n.md': '# n\n' for i in range(25)}})
         model = self.model()
         (ambiguous,) = [i for i in model['issues'] if i['code'] == 'ambiguous']
         self.assertEqual((len(ambiguous['candidates']), ambiguous['candidatesTotal']), (20, 25))
         self.assertEqual(self.mismatches(model), [])
-        # In a fenced block the same text is no link: the relationship has none.
         self.tree({'a/a.md': node('a', '```md\n[b](b.md)\n```')})
         self.assertEqual(len(self.mismatches(self.model())), 1)
 
     def test_a_link_or_an_end_through_a_symbolic_link_is_not_affirmed(self):
-        # A link through a folder link, a link to a file link and a relationship through a folder link
-        # are not followed by the reader, so the file behind them is not known.
         (self.root / 'linked').parent.mkdir(parents=True, exist_ok=True)
         self.write({'b/b.md': node('b')})
         (self.root / 'linked').symlink_to(self.root / 'b', target_is_directory=True)
@@ -320,17 +291,13 @@ class NegativeTests(MirrorCase):
                 model = self.model()
                 self.assertIn('symlink', [i['code'] for i in model['issues']])
                 self.assertEqual(self.mismatches(model), [])
-                # What was not compared is said, on the relationship line, with why (info, no status change).
                 (unchecked,) = [i for i in model['issues'] if i['code'] == 'manifest-unchecked']
                 self.assertEqual((unchecked['reason'], unchecked['node'], unchecked['line']),
                                  (reasons[name], str(self.root / 'agent-architecture.json'), self.line_of('agent-architecture.json', '"source": "a/a.md"')))
-        # Control: a link to a missing file is resolved (absent), so the relationship has no link.
         self.tree({'a/a.md': node('a', '[b](../sumiu/b.md)')})
         self.assertEqual([i['absent'] for i in self.mismatches(self.model())], ['link'])
 
     def test_a_link_into_a_folder_not_read_silences_only_what_may_be_there(self):
-        # A link into node_modules, dist, build, .venv or .git (existing or not)
-        # names a precise path that is no object, so the missing link a -> b is affirmed.
         for text in ('[b](../node_modules/b.md)', '[x](../node_modules/eslint/README.md)', 'Run `../node_modules/.bin/eslint`.',
                      'The build writes `../dist/cli.js`.', 'Output goes to `./build/report.md`.', '[v](../.venv/x.md)', '[g](../.git/x.md)'):
             with self.subTest(text=text):
@@ -338,13 +305,11 @@ class NegativeTests(MirrorCase):
                 model = self.model()
                 self.assertEqual([(i['target'], i['absent']) for i in self.mismatches(model)], [('a/a.md → b/b.md', 'link')])
                 self.assertEqual([i for i in model['issues'] if i['code'] == 'manifest-unchecked'], [])
-        # When the destination is under that same folder, the link may be it: not compared, and said so.
         self.tree({'a/a.md': node('a', '[o](../node_modules/outro.md)'),
                    'agent-architecture.json': manifest(['a/a.md', 'b/b.md'], [('a/a.md', 'node_modules/b.md', 'reads')])})
         model = self.model()
         self.assertEqual(self.mismatches(model), [])
         self.assertEqual([i['reason'] for i in model['issues'] if i['code'] == 'manifest-unchecked'], ['unread-folder-link'])
-        # A relationship to dist/cli.js is compared as written (a cites no such file) and silences nothing else.
         self.write({'dist/cli.js': 'x\n'})
         self.tree({'a/a.md': node('a', '- reads: [b](../b/b.md)', '- x: [c](../c/c.md)'),
                    'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md'], [('a/a.md', 'b/b.md', 'reads'), ('a/a.md', 'dist/cli.js', 'uses')])})
@@ -352,8 +317,6 @@ class NegativeTests(MirrorCase):
                          [('../c/c.md', 'relation'), ('a/a.md → dist/cli.js', 'link')])
 
     def test_ends_through_a_folder_link_silence_only_the_links_ending_so(self):
-        # Both ends through a folder link (linked/a.md -> linked/b.md). The files behind them end
-        # with a.md and b.md, so the real link c -> a without relationship is reported (c.md is no a.md).
         (self.root / 'linked').parent.mkdir(parents=True, exist_ok=True)
         self.tree({'c/c.md': node('c', '- x: [a](../a/a.md)')})
         (self.root / 'linked').symlink_to(self.root / 'a', target_is_directory=True)
@@ -364,14 +327,11 @@ class NegativeTests(MirrorCase):
         (unchecked,) = [i for i in model['issues'] if i['code'] == 'manifest-unchecked']
         self.assertEqual((unchecked['reason'], unchecked['target']), ('unresolved-ends', 'linked/a.md → linked/b.md'))
         self.assertNotIn('from', unchecked)
-        # A relationship a -> linked/x.md silences no link a -> c (c.md is no x.md).
         self.tree({'a/a.md': node('a', '- reads: [b](../b/b.md)', '- x: [c](../c/c.md)'),
                    'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md'], [('a/a.md', 'b/b.md', 'reads'), ('a/a.md', 'linked/x.md', 'reads')])})
         self.assertEqual([(i['target'], i['absent']) for i in self.mismatches(self.model())], [('../c/c.md', 'relation')])
 
     def test_a_relationship_written_through_a_folder_link_mirrors_the_real_link(self):
-        # .claude/skills -> ../skills; the relationship names the skill through the link, the
-        # real SKILL.md links the guide. No false "link without relationship"; the relationship is not compared.
         self.write({'skills/x/SKILL.md': '# x\n\n## Relations\n\n- reads: [guia](../../docs/guia.md)\n', 'docs/guia.md': '# guia\n',
                     'AGENTS.md': '# A\n[m](agent-architecture.json)\n[s](skills/x/SKILL.md)\n[g](docs/guia.md)\n',
                     'agent-architecture.json': manifest(['skills/x/SKILL.md', 'docs/guia.md'], [('.claude/skills/x/SKILL.md', 'docs/guia.md', 'reads')])},
@@ -382,7 +342,6 @@ class NegativeTests(MirrorCase):
         self.assertEqual(self.mismatches(model), [])
         (unchecked,) = [i for i in model['issues'] if i['code'] == 'manifest-unchecked']
         self.assertEqual((unchecked['reason'], unchecked['to']), ('unresolved-end', str(self.base / 'mirrored/docs/guia.md')))
-        # Many relationships through the link, one per link of a chain: no warning.
         chain = {f'n/{i}.md': f'# {i}\n\n[{(i + 1) % 100}]({(i + 1) % 100}.md)\n' for i in range(100)}
         self.write({**chain, 'agent-architecture.json': manifest(list(chain), [(f'linked/{i}.md', f'n/{(i + 1) % 100}.md', 'reads') for i in range(100)])})
         (self.root / 'linked').symlink_to(self.root / 'n', target_is_directory=True)
@@ -391,8 +350,6 @@ class NegativeTests(MirrorCase):
         self.assertEqual(sum(i['code'] == 'manifest-unchecked' for i in model['issues']), 100)
 
     def test_another_link_below_a_folder_link_makes_the_end_any_file(self):
-        # Links through a folder link (linked -> nodes and nodes/b.md -> c.md, both ways) and a relationship (nodes/sub -> ../other):
-        # the file behind the path may be another one, so nothing is affirmed, and the note says it.
         self.write({'nodes/a.md': '# a\n', 'nodes/c.md': '# c\n', 'other/b.md': '# b\n'}, self.base / 'q')
         q = self.base / 'q'
         (q / 'linked').symlink_to('nodes', target_is_directory=True)
@@ -410,14 +367,12 @@ class NegativeTests(MirrorCase):
                 model = self.model(q)
                 self.assertEqual(self.mismatches(model), [])
                 self.assertEqual([i['reason'] for i in model['issues'] if i['code'] == 'manifest-unchecked'], [reason])
-        # Control: a chain of folder links keeps the part below them; the real link a -> c is reported.
         self.write({'nodes/a.md': node('a', '[x](x.md)'), 'nodes/x.md': '# x\n',
                     'agent-architecture.json': manifest(['nodes/a.md', 'nodes/c.md', 'nodes/x.md'], [('nodes/a.md', 'linked/zz.md', 'reads')])}, q)
         model = self.model(q)
         self.assertEqual([(i['target'], i['absent']) for i in self.mismatches(model)], [('x.md', 'relation')])
 
     def test_relationships_through_a_folder_link_with_one_file_name_stay_linear(self):
-        # Both ends through .claude/skills and every file named SKILL.md.
         import time
         files = {f'skills/s{i}/SKILL.md': f'# s{i}\n' + ''.join(f'[n](../s{(i + k) % 1500}/SKILL.md)\n' for k in range(2, 5)) for i in range(1500)}
         relations = [(f'.claude/skills/s{i}/SKILL.md', f'.claude/skills/s{(i + 1) % 1500}/SKILL.md', 'reads') for i in range(1500)]
@@ -427,13 +382,11 @@ class NegativeTests(MirrorCase):
         start = time.perf_counter()
         model = self.model(self.base / 'skills-lab')
         elapsed = time.perf_counter() - start
-        self.assertEqual(len(self.mismatches(model)), 4500)  # no link s_i -> s_(i+1); every link s_i -> s_(i+2..4) undeclared
+        self.assertEqual(len(self.mismatches(model)), 4500)
         self.assertEqual(sum(i['code'] == 'manifest-unchecked' for i in model['issues']), 1500)
         self.assertLess(elapsed, 20)
 
     def test_a_file_link_end_silences_the_links_sharing_the_other_end(self):
-        # A relationship whose source is a link to a file (nothing known about it) silences the links to its
-        # target, and only those; with both ends such links, every link of the manifest, with the note.
         (self.root / 'a/alias.md').parent.mkdir(parents=True, exist_ok=True)
         (self.root / 'a/alias.md').symlink_to(self.root / 'a' / 'a.md')
         links = {'a/a.md': node('a', '- reads: [b](../b/b.md)', '- x: [c](../c/c.md)'), 'c/c.md': node('c', '- x: [b](../b/b.md)')}
@@ -449,7 +402,6 @@ class NegativeTests(MirrorCase):
         self.assertEqual([i['reason'] for i in model['issues'] if i['code'] == 'manifest-unchecked'], ['unresolved-ends'])
 
     def test_notes_say_the_truth_once(self):
-        # A relationship to an agent-architecture.json gets its note, with the reason.
         self.write({'sub/agent-architecture.json': manifest([], [])})
         for target in ('agent-architecture.json', 'sub/agent-architecture.json'):
             with self.subTest(target=target):
@@ -458,17 +410,14 @@ class NegativeTests(MirrorCase):
                 self.assertEqual(self.mismatches(model), [])
                 self.assertEqual([(i['reason'], i['target']) for i in model['issues'] if i['code'] == 'manifest-unchecked'],
                                  [('manifest-end', f'a/a.md → {target}')])
-        # A source that does not exist is already broken: no note about reading it.
         self.tree({'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md'], [('a/a.md', 'b/b.md', 'reads'), ('a/zz.md', 'b/b.md', 'reads')])})
         model = self.model()
         self.assertEqual([i['code'] for i in model['issues']], ['broken'])
-        # The same relationship written two ways gets one note.
         self.tree({'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md'], [('a/a.md', 'b/b.md', 'reads'), ('a/a.md', 'https://x.y/z', 'reads'),
                                                                                        ('./a/a.md', 'https://x.y/z', 'uses')])})
         self.assertEqual([i['reason'] for i in self.model()['issues'] if i['code'] == 'manifest-unchecked'], ['not-a-file'])
 
     def test_a_nested_manifest_is_no_node_of_another(self):
-        # The outer manifest lists the inner one as an object; its declarations are no links.
         self.write({'sub/agent-architecture.json': manifest(['nodes/x.md'], []), 'sub/nodes/x.md': '# x\n'})
         self.tree({'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md', 'sub/agent-architecture.json', 'sub/nodes/x.md'],
                                                        [('a/a.md', 'b/b.md', 'reads'), ('a/a.md', 'sub/agent-architecture.json', 'reads')])})
@@ -488,21 +437,17 @@ class NegativeTests(MirrorCase):
         start = time.perf_counter()
         model = self.model()
         elapsed = time.perf_counter() - start
-        self.assertEqual(len(self.mismatches(model)), 2000)  # each link n -> n+1 has no relationship
+        self.assertEqual(len(self.mismatches(model)), 2000)
         self.assertEqual(sum(i['code'] == 'manifest-unchecked' for i in model['issues']), 2000)
         self.assertLess(elapsed, 20)
 
     def test_a2b_a_relationship_with_an_unresolved_end_leaves_alone(self):
-        # A link a -> c between objects without relationship is reported even when
-        # another relationship has an end that is no reference (URL, template, glob, empty, anchor), or an
-        # ambiguous end whose candidates are not c.
         links = node('a', '- reads: [b](../b/b.md)', '- x: [c](../c/c.md)')
         for end in ('https://example.com/x', 'nodes/<nome>.md', 'c/*.md', '', '#x', 'C:\\x.md', 'mailto:x@y', '$HOME/x.md', 'guia.md'):
             with self.subTest(end=end):
                 self.tree({'a/a.md': links, 'x/guia.md': '# x\n', 'y/guia.md': '# y\n',
                            'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md'], [('a/a.md', 'b/b.md', 'reads'), ('a/a.md', end, 'reads')])})
                 self.assertEqual([(i['target'], i['absent']) for i in self.mismatches(self.model())], [('../c/c.md', 'relation')])
-        # An ambiguous end among whose candidates c is: the relationship may stand for a -> c, nothing is affirmed.
         self.tree({'a/a.md': links, 'x/c.md': '# outro c\n',
                    'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md'], [('a/a.md', 'b/b.md', 'reads'), ('a/a.md', 'c.md', 'reads')])})
         model = self.model()
@@ -510,7 +455,6 @@ class NegativeTests(MirrorCase):
         self.assertEqual(self.mismatches(model), [])
 
     def test_keys_of_another_tool_manifest_are_links_whatever_the_spelling(self):
-        # Keys of other tools' manifests (.mcp.json key instructions; plugin.json skills, plain and with ./).
         for name, text, declared in (
                 ('.mcp.json', '{"mcpServers": {}, "instructions": "docs/s.md"}', '.mcp.json'),
                 ('plugin.json', '{"skills": ["skills/x/SKILL.md"]}', 'plugin.json'),
@@ -524,7 +468,6 @@ class NegativeTests(MirrorCase):
                 self.assertEqual(self.mismatches(model), [])
                 (self.root / name).unlink()
                 (self.root / target).unlink()
-        # The checking manifest's own values stay no links: a relationship from it is never reported.
         self.tree({'agent-architecture.json': manifest(['a/a.md', 'b/b.md', 'c/c.md'], [('a/a.md', 'b/b.md', 'reads'), ('agent-architecture.json', 'c/c.md', 'reads')])})
         self.assertEqual(self.mismatches(self.model()), [])
 
@@ -546,7 +489,6 @@ class NegativeTests(MirrorCase):
             ('agent-architecture.json', self.line_of('agent-architecture.json', '"source": "c/c.md"'), 'c/c.md → c/c.md', 'link')])
         self.tree({'a/a.md': node('a', '[b](../b/b.md)'), 'c/c.md': node('c', '[eu](c.md)'), 'agent-architecture.json': declared})
         self.assertEqual(self.mismatches(self.model()), [])
-        # A link of a file to itself, without the self relation, is no link between two objects.
         self.tree({'c/c.md': node('c', '[eu](c.md)', 'De novo: [[c]]')})
         model = self.model()
         self.assertEqual(model['stats']['structure']['selfReferences'], 1)
@@ -577,7 +519,6 @@ class NegativeTests(MirrorCase):
         self.assertEqual(len(relations), 1000)
         self.assertEqual(self.mismatches(model), [])
         self.assertEqual([s for s in model['signals'] if s['code'] == 'repeated-reference'], [])
-        # Half of the nodes lose one link and gain another that is not declared.
         for index in range(0, 200, 2):
             text = files[f'n/{index}.md'].replace(f'- reads: [{(index + 1) % 200}]({(index + 1) % 200}.md)', f'- x: [{(index + 7) % 200}]({(index + 7) % 200}.md)')
             self.write({f'n/{index}.md': text})
@@ -606,24 +547,17 @@ class NegativeTests(MirrorCase):
 
 
 class ExtractorTests(MirrorCase):
-    """CommonMark links with a parenthesized title or an angle-bracket destination are extracted and compared."""
-
     def extracted(self, text, suffix='.md'):
         return [(raw, line) for raw, _, line, _ in references(text, suffix)]
 
     def test_a_title_in_parentheses(self):
         self.assertEqual(self.extracted('[b](b.md (título)) e [c](<c d.md> (t)) e [e](e.md "t")\n'), [('b.md', 1), ('c d.md', 1), ('e.md', 1)])
-        # A title is never nested, and a pair inside the destination is still part of it.
         self.assertEqual(self.extracted('[b](x.md (a (b))) [g](guia_(v2).md)\n'), [('guia_(v2).md', 1)])
         self.tree({'a/a.md': node('a', '- reads: [b](../b/b.md (o nó b))')})
         self.assertEqual(self.mismatches(self.model()), [])
 
     def test_a_link_text_over_two_lines_is_a_link_and_the_other_wrapped_forms_are_not_affirmed(self):
-        # A text over two lines crossing a block boundary (a table row, list items) is no link: no false
-        # link and no false broken.
         self.assertEqual(self.extracted('| [0, 10 | x |\n| 10+ | ver](notas.md) |\n- Intervalo [0, 1\n- detalhe](limites.md)\n'), [])
-        # e9: the text over two lines of one list item is a link, read on the line of its destination, and
-        # the relation is checked against it.
         wrapped = '- reads: [the long-term memory node that this agent reads before every\n  task](../b/b.md)'
         self.assertEqual(self.extracted(wrapped + '\n'), [('../b/b.md', 2)])
         self.tree({'a/a.md': node('a', wrapped)})
@@ -631,7 +565,7 @@ class ExtractorTests(MirrorCase):
         self.assertEqual(self.mismatches(model), [])
         self.assertEqual([i for i in model['issues'] if i['code'] == 'manifest-unchecked'], [])
         sibling = manifest(['a/a.md', 'a/b.md', 'c/c.md'], [('a/a.md', 'a/b.md', 'reads')])
-        cases = {  # f34: title on the next line; f33: destination on the next line; a text over three lines
+        cases = {
             'f34': ('- reads: [b](../b/b.md\n  "t")', BASE['agent-architecture.json']),
             'f33': ('- reads: [b](\n  b.md)', sibling),
             'three': ('- reads: [the long-term memory node\n  that this agent reads before every\n  task](../b/b.md)', BASE['agent-architecture.json']),
@@ -642,15 +576,12 @@ class ExtractorTests(MirrorCase):
                 self.tree({'a/a.md': node('a', text), 'a/b.md': node('b'), 'agent-architecture.json': declared})
                 model = self.model()
                 self.assertFalse(any(edge['origin'] == str(self.root / 'a/a.md') for edge in model['edges']))
-                # The source writes the destination where a link destination goes: not compared, and said so.
                 self.assertEqual(self.mismatches(model), [])
                 (unchecked,) = [i for i in model['issues'] if i['code'] == 'manifest-unchecked']
                 self.assertEqual((unchecked['reason'], unchecked['line']),
                                  ('unextracted-link', self.line_of('agent-architecture.json', '"source": "a/a.md"')))
-        # The same text inside a fenced block is an example: the missing link is affirmed.
         self.tree({'a/a.md': node('a', '```md\n' + wrapped + '\n```')})
         self.assertEqual([i['absent'] for i in self.mismatches(self.model())], ['link'])
-        # A link over two lines to another object is that link: the relation has no link, the link no relation.
         self.tree({'a/a.md': node('a', '- reads: [c and\n  more](../c/c.md)')})
         self.assertEqual(sorted(i['absent'] for i in self.mismatches(self.model())), ['link', 'relation'])
 
@@ -677,7 +608,6 @@ class ContractTests(MirrorCase):
         self.tree({'a/a.md': node('a')})
         code, report = self.invoke('audit', '--root', self.root, '--fail-on', CODE)
         self.assertEqual((code, report['status'], report['gate']['matched']), (1, 'fail', {CODE: 1}))
-        # Like any other warning: no status change without the gate, and `any` takes it.
         code, report = self.invoke('audit', '--root', self.root)
         self.assertEqual((code, report['status']), (0, 'pass'))
         code, report = self.invoke('audit', '--root', self.root, '--fail-on', 'any')
@@ -697,7 +627,6 @@ class ContractTests(MirrorCase):
         (finding,) = [item for item in report['findings'] if item['code'] == CODE]
         self.assertEqual((finding['from'], finding['to']), ('a/a.md', '../fora.md'))
         self.assertNotIn(str(self.base), json.dumps(finding))
-        # With two roots, a file of the other root is named relative to it, with its index.
         self.write({'AGENTS.md': '# V\n', 'i.md': '# i\n'}, self.base / 'vizinho')
         self.tree({'agent-architecture.json': manifest(['a/a.md', 'b/b.md'], [('a/a.md', 'b/b.md', 'reads'), ('a/a.md', '../vizinho/i.md', 'reads')])})
         _, report = self.invoke('audit', '--root', self.root, '--root', self.base / 'vizinho')
@@ -715,7 +644,6 @@ class ContractTests(MirrorCase):
         for field in ('absent', 'from', 'to', 'manifest'):
             self.assertIn(field, schema['auditContract']['codes'][CODE])
         self.assertEqual(audit.CODES[CODE][0], 'warning')
-        # Contract text is never cut to fit a cap: the sentence stays whole.
         self.assertTrue(schema['auditContract']['codes']['suite-snapshot-unavailable'].endswith(
             'maxAlwaysLoadedBytes uses the size from the inventory, when known.'))
         self.assertIn(CODE, ' '.join(schema['changes']['audit v2: checkable manifest']))
@@ -728,7 +656,6 @@ class ContractTests(MirrorCase):
         self.assertEqual(set(keys), {'link', 'relation'})
         for key in keys.values():
             workspace.expect(str(self.root), key, True, 'intencional')
-        # Lines inserted above both: the relationship and the link keep their keys, so the marks hold.
         text = (self.root / 'agent-architecture.json').read_text(encoding='utf-8')
         self.write({'agent-architecture.json': text.replace('{\n', '{\n  "about": "x",\n', 1),
                     'c/c.md': '# c\n\nLinha nova.\n\n## Relations\n\n- references: [a](../a/a.md)\n'})
@@ -743,7 +670,7 @@ class ContractTests(MirrorCase):
         saved = self.base / 'state' / 'references' / (hashlib.sha256(str(self.root).encode()).hexdigest() + '.json.gz')
         document = json.loads(gzip.decompress(saved.read_bytes()))
         self.assertEqual(document['reference']['reader'], readings.READER)
-        document['reference']['reader'] = '0' * 16  # the fingerprint of other reading rules
+        document['reference']['reader'] = '0' * 16
         saved.write_bytes(gzip.compress(json.dumps(document).encode()))
         delta = Workspace(self.base / 'state').snapshot()['delta']
         self.assertEqual([item['code'] for item in delta['warnings']], ['reference-reader-changed'])

@@ -1,7 +1,3 @@
-"""Immutable document snapshot of one root: the bytes a suite is checked against.
-
-Bounded and read-only: protected paths are refused, and no document is executed.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -22,39 +18,33 @@ MAX_TOTAL_BYTES = 2 * 1024 * 1024
 
 
 def policy_excluded_path(relative):
-    """Explicit snapshot policy, distinct from a failed or truncated read."""
     path = PurePosixPath(relative)
     return (any(part.startswith('.env') or part in {'.git', '.codex', '.ssh', '.aws', '.config'} for part in path.parts)
             or path.name.lower() in {'auth.json', 'credentials.json', 'secrets.json', 'tokens.json'})
 
 
 def document_lines(text):
-    """Line model of suite ranges and of their contentHash."""
     return text.splitlines(keepends=True)
 
 
 def excerpt_bytes(lines, start, end):
-    """UTF-8 bytes of lines start..end (1-based, inclusive, terminators kept)."""
     return ''.join(lines[start - 1:end]).encode('utf-8')
 
 
 def excerpt_sha256(lines, start, end):
-    """The project's single excerpt hash: a requirement's contentHash."""
     return hashlib.sha256(excerpt_bytes(lines, start, end)).hexdigest()
 
 
 def _read_document(root, relative):
-    """Open each path component without following symlinks, then bounded read."""
     parts = PurePosixPath(relative).parts
     if not parts or any(part in {'', '.', '..'} for part in parts) or relative.startswith('/'):
         raise InvalidInput('Path outside the snapshot.')
-    # From `/`, without the root's first part (its anchor): callers pass an absolute root, and nothing is read from the cwd.
     with pinned_directory(Path('/', *Path(root).parts[1:], *parts[:-1])) as directory:
         fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
         try:
             stream = os.fdopen(fd, 'rb')
         except BaseException:
-            os.close(fd)  # fdopen refuses a directory without closing the descriptor it was given
+            os.close(fd)
             raise
         with stream:
             info = os.fstat(stream.fileno())
@@ -75,7 +65,7 @@ def build_snapshot(model, payload):
     directories = {node['id'] for node in model['nodes'] if node['kind'] == 'directory' and node['status'] == 'resolved'}
     if str(root) not in roots | directories or not root.is_absolute() or root.resolve() != root:
         raise InvalidInput('Directory missing or changed. Rescan the workspace.')
-    protected = protected_paths()  # One reading of the configuration for the directory and all the files.
+    protected = protected_paths()
     if contains(protected, root):
         raise InvalidInput(f'{PROTECTED_MESSAGE} It cannot enter a snapshot; open a copy.')
     entry = Path(entry_value)
@@ -146,8 +136,7 @@ def _roots(values):
     roots = []
     for value in values:
         given = Path(value).expanduser().absolute()
-        # `..` is collapsed as text, and the given path must resolve to that same directory:
-        # a link before a `..` that leads to another folder makes the two differ.
+        # A symlink before '..' can make the resolved path differ from the lexical one.
         path = Path(os.path.normpath(given))
         if given.resolve(strict=True) != path or not path.is_dir():
             raise InvalidInput('Roots must be real directories, without symbolic links.')
@@ -156,8 +145,6 @@ def _roots(values):
 
 
 def prepare(roots, suite, model=None):
-    """Scan all roots, or take the `model` a scan of them already made (the audit's, with its declared scope, so
-    that a folder the scope leaves out is never read for the snapshot); the document snapshot is of the first root."""
     roots = _roots(roots)
     if not isinstance(suite, dict):
         raise InvalidInput('The suite must be an object.')

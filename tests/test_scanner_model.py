@@ -1,4 +1,3 @@
-"""Resolution cascade, declared scope, reachability and mass with disposable agents."""
 import json
 import os
 import sys
@@ -58,7 +57,6 @@ class ScannerModelTests(unittest.TestCase):
                                                          'unresolved': 0, 'unresolvedNames': 0, 'unscanned': 0, 'excluded': 0})
 
     def test_anchored_references_never_descend(self):
-        # A `./` Markdown link stays strict; a `./` path mention tries only the opened root.
         entry = self.write('AGENTS.md', '[Skill](skills/x/SKILL.md)\n')
         skill = self.write('skills/x/SKILL.md', '[Dot](./AGENTS.md)\n[Up](../AGENTS.md)\n[Abs](/nowhere/AGENTS.md)\n`~/aae-never/AGENTS.md`\n[Parent](sub/../../AGENTS.md)\n`./AGENTS.md`\n')
         model = scan([str(self.root)])
@@ -83,7 +81,6 @@ class ScannerModelTests(unittest.TestCase):
         self.assertEqual([(i['node'], i['line'], i['target'], i['candidates']) for i in ambiguous], [(source, 2, 'criterios.md', [first, second])])
         self.assertIn('2 candidates', ambiguous[0]['message'])
         self.assertFalse(any(e['raw'] == 'criterios.md' for e in model['edges']))
-        # No candidate at all reports the reference as missing and broken.
         self.assertEqual({i['target'] for i in self.codes(model, 'broken')}, {'a/criterios.md', 'b/c.md'})
 
     def test_candidate_list_is_bounded_and_sorted(self):
@@ -125,7 +122,6 @@ class ScannerModelTests(unittest.TestCase):
         ambiguous = self.codes(model, 'ambiguous')
         self.assertEqual([(i['line'], i['target'], len(i['candidates'])) for i in ambiguous], [(3, 'same', 2)])
         self.assertEqual(ambiguous[0]['message'], 'Ambiguous wiki reference: same')
-        # Directory-qualified wiki addresses stay exact: no suffix fallback.
         self.assertEqual([i['target'] for i in self.codes(model, 'broken')], ['dir/remote'])
 
     def test_scope_validation_accepts_and_rejects(self):
@@ -133,7 +129,6 @@ class ScannerModelTests(unittest.TestCase):
                  'entries': ['.claude/agents/*.md'], 'implicitLoads': ['**/SKILL.md']}
         self.assertEqual(validate_scope(valid), valid)
         self.assertEqual(validate_scope({'version': 1}), {'version': 1, 'runtimeWorkspace': [], 'localFiles': [], 'entries': [], 'implicitLoads': []})
-        # Version 2 is version 1 with `exclude` (tests/test_scope_exclude.py).
         self.assertEqual(validate_scope({'version': 2}), {'version': 2, 'runtimeWorkspace': [], 'localFiles': [], 'entries': [], 'implicitLoads': [], 'exclude': []})
         invalid = [None, [], {}, {'version': 3}, {'version': True}, {'version': '1'}, {'version': 1, 'extra': []},
                    {'version': 1, 'entries': 'a.md'}, {'version': 1, 'entries': [1]}, {'version': 1, 'entries': ['']},
@@ -179,7 +174,6 @@ class ScannerModelTests(unittest.TestCase):
             {'kind': 'localFiles', 'pattern': 'config/*.local.json', 'references': 1, 'files': 0}], 'exclude': []})
         self.assertFalse(self.codes(model, 'scope-unused-pattern'))
         self.assertEqual((model['stats']['resolution']['unresolved'], model['stats']['resolution']['unresolvedNames']), (5, 1))
-        # Without the declaration the same references are reported again: nothing disappears silently.
         undeclared = scan([str(self.root)])
         self.assertEqual((len(self.codes(undeclared, 'broken')), len(self.codes(undeclared, 'unresolved-name'))), (4, 1))
 
@@ -193,14 +187,11 @@ class ScannerModelTests(unittest.TestCase):
                 self.assertEqual(next(n for n in model['nodes'] if n['id'] == edge['target'])['status'], 'declared')
         self.assertEqual([i['target'] for i in self.codes(model, 'broken')], ['drafts_b/x.md'])
         self.assertEqual(model['scope']['patterns'][0]['references'], 3)
-        # dir/** keeps excluding the directory itself.
         explicit = scan([str(self.root)], {'version': 1, 'runtimeWorkspace': ['drafts/**']})
         self.assertEqual({i['target'] for i in self.codes(explicit, 'broken')}, {'drafts/', 'drafts_b/x.md'})
-        # A link without / nor extension that is not absorbed is a name, not a broken path.
         self.assertEqual([i['target'] for i in self.codes(explicit, 'unresolved-name')], ['drafts'])
 
     def test_shared_placeholder_stays_missing_when_any_reference_is_not_absorbed(self):
-        # run/<name> declares out.md by its written form; <other> writes run/out.md, which is not absorbed.
         scope = {'version': 1, 'runtimeWorkspace': ['out.md']}
         for absorbed_name, other_name in (('AGENTS.md', 'other.md'), ('notes.md', 'AGENTS.md')):
             with self.subTest(absorbed_first=absorbed_name == 'AGENTS.md'), tempfile.TemporaryDirectory() as folder:
@@ -245,7 +236,6 @@ class ScannerModelTests(unittest.TestCase):
         self.assertEqual(invalid['scope'], {'source': None, 'patterns': [], 'exclude': []})
         self.assertEqual([i['node'] for i in self.codes(invalid, 'manifest')], [manifest])
         self.assertEqual(len(self.codes(invalid, 'broken')), 2)
-        # A nested manifest is not the root's declaration.
         Path(manifest).unlink()
         self.write('sub/agent-architecture.json', json.dumps({'scope': {'version': 1, 'runtimeWorkspace': ['a/']}}))
         self.assertIsNone(scan([str(self.root)])['scope']['source'])
@@ -266,8 +256,6 @@ class ScannerModelTests(unittest.TestCase):
                 issues = self.codes(model, 'manifest')
                 self.assertEqual([(i['node'], i['message']) for i in issues],
                                  [(manifest, 'Invalid manifest: Relationship with an invalid type: it must be text.')])
-                # Existing policy for an invalid relationship: the ones before it are kept,
-                # processing stops there (the later valid a.md -> b.md is not declared).
                 declared = [(e['source'], e['target'], e['raw']) for e in model['edges'] if e['kind'] == 'declared']
                 self.assertEqual(declared, [(entry, a, 'references'), (entry, b, 'reads')])
                 self.assertTrue(all(isinstance(e['raw'], str) for e in model['edges']))
@@ -318,7 +306,6 @@ class ScannerModelTests(unittest.TestCase):
             'starts': [{'node': entry, 'source': 'convention', 'harness': 'agents-md', 'rule': 'instructions', 'load': 'start'}],
             'documents': 5, 'reachable': 3, 'unreachable': 2,
             'orphans': 1, 'islands': 1, 'exempt': 1, 'hops': {'max': 2, 'median': 1}})
-        # Without the directory reference there is no referenced ancestor.
         self.write('AGENTS.md', '[Index](docs/index.md)\n')
         issue = next(i for i in self.codes(scan([str(self.root)]), 'unreachable') if i['node'] == orphan)
         self.assertNotIn('referencedAncestor', issue)
@@ -333,8 +320,6 @@ class ScannerModelTests(unittest.TestCase):
         self.assertFalse(self.codes(model, 'unreachable'))
         self.assertTrue(self.codes(model, 'no-entry'))
         self.assertEqual(model['stats']['conventions'], {'enabled': False})
-        # With the harness tables, `.claude/` makes it a Claude Code project: the sub-agent starts the reading by
-        # convention (on a trigger), there is an entry, and the skill outside `.claude/skills/` is a candidate.
         model = scan([str(self.root)])
         self.assertEqual(model['stats']['reachability']['starts'], [{'node': agent, 'source': 'convention', 'harness': 'claude-code', 'rule': 'agents', 'load': 'description'}])
         self.assertFalse(self.codes(model, 'no-entry'))
@@ -371,7 +356,6 @@ class ScannerModelTests(unittest.TestCase):
                          {'one.md': (1, None), 'open.md': (2, None), 'two.md': (2, None), 'empty.md': (0, True), 'spaces.md': (2, True)})
 
     def test_the_instruction_files_of_every_table_are_entries_and_starting_points(self):
-        # Codex loads the AGENTS.override.md of a folder in a session started there, and Antigravity its GEMINI.md.
         for name in ('AGENTS.md', 'CLAUDE.local.md', 'packages/api/AGENTS.override.md', 'packages/web/GEMINI.md'):
             self.write(name, '# Instructions\n')
         self.write('notes/x.md', '# Notes\n')
@@ -382,10 +366,8 @@ class ScannerModelTests(unittest.TestCase):
                          {'AGENTS.md', 'CLAUDE.local.md', 'packages/api/AGENTS.override.md', 'packages/web/GEMINI.md'})
         self.assertEqual([relative(i['node']) for i in self.codes(model, 'unreachable')], ['notes/x.md'])
         starts = {relative(start['node']): start for start in model['stats']['reachability']['starts']}
-        # A file loaded only from its own folder names no rule of this session: its start has no label.
         self.assertEqual(starts['packages/api/AGENTS.override.md'], {'node': str(self.root / 'packages/api/AGENTS.override.md'), 'source': 'convention'})
         self.assertEqual(nodes[str(self.root / 'packages/web/GEMINI.md')]['hops'], 0)
-        # Without the tables only AGENTS.md and CLAUDE.md start the reading; the class stays.
         plain = scan([str(self.root)], conventions=False)
         self.assertEqual([relative(start['node']) for start in plain['stats']['reachability']['starts']], ['AGENTS.md'])
         self.assertEqual({n['kind'] for n in plain['nodes'] if n['id'].endswith('GEMINI.md')}, {'entry'})

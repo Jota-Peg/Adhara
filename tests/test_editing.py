@@ -1,10 +1,3 @@
-"""Write core of document editing (server/editing.py): every filesystem is a disposable temporary.
-
-Each refusal checks the stable code and that the whole temporary tree is identical
-afterwards: bytes, inode, mode, owner, group and mtime of every file, mode and listing of
-every folder (a folder's own mtime moves when a temporary is created and removed), and
-no `.aae-edit-*` leftover anywhere.
-"""
 import contextlib
 import errno
 import hashlib
@@ -46,7 +39,7 @@ def fingerprint(base):
             path = folder / name
             try:
                 info = path.lstat()
-            except PermissionError:  # A folder without search permission, on purpose.
+            except PermissionError:
                 result[str(path)] = ('unreachable',)
                 continue
             if stat.S_ISDIR(info.st_mode):
@@ -54,11 +47,11 @@ def fingerprint(base):
             elif stat.S_ISREG(info.st_mode):
                 try:
                     digest = sha(path.read_bytes())
-                except PermissionError:  # A file without read permission, on purpose.
+                except PermissionError:
                     digest = 'unreadable'
                 result[str(path)] = ('file', info.st_mode, info.st_uid, info.st_gid, info.st_ino, info.st_nlink,
                                      info.st_size, info.st_mtime_ns, digest)
-            else:  # Links and FIFOs are never opened here.
+            else:
                 result[str(path)] = ('other', info.st_mode, os.readlink(path) if stat.S_ISLNK(info.st_mode) else None)
     return result
 
@@ -72,7 +65,7 @@ def failing(error=errno.EIO):
     return OSError(error, os.strerror(error))
 
 
-CURRENT = object()  # The hash of the bytes on disk right before the call.
+CURRENT = object()
 
 
 class Fixture:
@@ -91,7 +84,6 @@ class Fixture:
         self.doc.write_bytes(b'# Guide\n\nText.\n')
         (self.root / 'AGENTS.md').write_text('# Agents\n[Guide](docs/guide.md)\n[Absent](absent.md)\n'
                                              '[Outside](../outside.md)\n[Dependency](node_modules/pkg/x.md)\n')
-        # Hermetic: no protected entry from the environment, HOME and both state directories temporary.
         self.home = self.base / 'home'
         self.home.mkdir()
         environment = {key: value for key, value in os.environ.items() if key != ENVIRONMENT}
@@ -122,7 +114,6 @@ class Fixture:
                     self.states if states is None else states)
 
     def assertRefused(self, code, call, *contexts):
-        """`call` refuses with `code` and the whole tree stays as it was; `contexts` wrap only the call."""
         before = fingerprint(self.base)
         with self.assertRaises(Refusal) as caught:
             with contextlib.ExitStack() as stack:
@@ -142,7 +133,6 @@ class Fixture:
         self.assertRefused(code, lambda: self.save('# Changed\n', path, base='0' * 64, model=model, **options))
 
     def after_step_19(self, action):
-        """Run `action` once while the temporary is synced: the end of step 19, right before the checks of 20 and 21."""
         real_fsync, real_fstat = os.fsync, os.fstat
         done = []
         def fsync(fd):
@@ -161,7 +151,6 @@ class Fixture:
         return caught.exception
 
     def within_seconds(self, call, seconds=10):
-        """Run `call` in a thread: a FIFO opened without O_NONBLOCK would hang the test, not the suite."""
         outcome = {}
         def run():
             try:
@@ -289,7 +278,6 @@ class ContainmentTests(Fixture, unittest.TestCase):
                 self.assertRefused('not-in-workspace', lambda: save(model, str(self.root), path, '0' * 64, 'x\n', self.states))
 
     def test_node_that_is_not_normalized_is_refused_before_the_model(self):
-        # The scanner never produces one; the shape check holds even if a model did.
         model = self.model()
         node = next(node for node in model['nodes'] if node['id'] == str(self.doc))
         crooked = f'{self.root}/docs/../docs/guide.md'
@@ -319,7 +307,6 @@ class ContainmentTests(Fixture, unittest.TestCase):
         for path in [self.root / 'docs', *markers]:
             with self.subTest(path=path):
                 self.assertReadAndSaveRefused('not-in-workspace', path, model=model)
-        # A node is editable only while `resolved`: a declared placeholder never is.
         declared = {**model, 'nodes': [{**node, 'status': 'declared'} if node['id'] == str(self.doc) else node for node in model['nodes']]}
         self.assertReadAndSaveRefused('not-in-workspace', model=declared)
 
@@ -340,7 +327,6 @@ class ContainmentTests(Fixture, unittest.TestCase):
         model = self.model(self.root, nested)
         node = next(node for node in model['nodes'] if node['id'] == str(nested / 'x.md'))
         self.assertEqual(sorted(node['roots']), sorted([str(self.root), str(nested)]))
-        # The outer root does not read build/: its editing never reaches the nested file.
         self.assertReadAndSaveRefused('not-in-workspace', nested / 'x.md', model=model)
         self.assertEqual(self.read(nested / 'x.md', root=nested, model=model)['text'], '# Nested\n')
 
@@ -363,7 +349,7 @@ class ContainmentTests(Fixture, unittest.TestCase):
         (self.root / 'docs').rename(self.root / 'docs-real')
         (self.root / 'docs').symlink_to(decoy, target_is_directory=True)
         self.assertReadAndSaveRefused('not-regular', model=model)
-        self.assertRefused('not-regular', lambda: self.save('# Changed\n', model=model))  # with the decoy's own hash
+        self.assertRefused('not-regular', lambda: self.save('# Changed\n', model=model))
         self.assertEqual((decoy / 'guide.md').read_text(), '# Decoy\n')
 
     def test_root_swapped_for_a_link_after_the_reading(self):
@@ -409,16 +395,16 @@ class ContainmentTests(Fixture, unittest.TestCase):
     def test_missing_permission_is_named_as_such(self):
         if os.geteuid() == 0:
             self.skipTest('como root, as permissões não impedem a leitura')
-        os.chmod(self.doc, 0o200)  # The owner may write but not read.
+        os.chmod(self.doc, 0o200)
         self.addCleanup(os.chmod, self.doc, 0o644)
         error = self.assertRefused('not-regular', lambda: self.read())
         self.assertIn('permission', str(error))
         self.assertNotIn('link', str(error))
         os.chmod(self.doc, 0o644)
         model = self.model()
-        for folder in [self.doc.parent, self.root]:  # The file's own folder, then one above it.
+        for folder in [self.doc.parent, self.root]:
             with self.subTest(folder=folder.name):
-                os.chmod(folder, 0o600)  # No search permission.
+                os.chmod(folder, 0o600)
                 self.addCleanup(os.chmod, folder, 0o755)
                 error = self.assertRefused('not-regular', lambda: self.save('# Changed\n', base='0' * 64, model=model))
                 self.assertIn('permission', str(error))
@@ -446,7 +432,6 @@ class ProtectionTests(Fixture, unittest.TestCase):
         with self.protect(self.root / 'docs'):
             self.assertReadAndSaveRefused('protected')
             self.assertRefused('protected', lambda: self.save('# Changed\n'))
-            # The rest of the root stays editable, and editing can be granted on the root.
             self.save('# Agents\n', self.root / 'AGENTS.md')
             self.assertIsNone(check_root(self.model(), str(self.root), self.states))
 
@@ -466,14 +451,12 @@ class ProtectionTests(Fixture, unittest.TestCase):
             self.assertRefused('protected', lambda: self.save('# Changed\n'))
 
     def test_another_name_of_the_file_is_protected_by_identity(self):
-        # A second name of the same inode outside the project: no path comparison can see it.
         other = self.base / 'protected-name.md'
         os.link(self.doc, other)
         with self.protect(other):
             self.assertRefused('protected', lambda: self.save('# Changed\n'))
 
     def test_folder_alias_by_identity_simulated(self):
-        """What a bind mount does: an entry at another path with the identity of a pinned folder."""
         mirror = self.base / 'mirror'
         mirror.mkdir()
         real_stat = os.stat
@@ -484,7 +467,6 @@ class ProtectionTests(Fixture, unittest.TestCase):
         with self.protect(mirror):
             self.assertRefused('protected', lambda: self.read(), patch('editing.os.stat', side_effect=aliased))
             self.assertRefused('protected', lambda: self.save('# Changed\n'), patch('editing.os.stat', side_effect=aliased))
-            # The same for the root itself, at the grant.
             def root_alias(path, *args, **kwargs):
                 if os.fspath(path) == str(mirror) and not args and not kwargs:
                     return real_stat(self.root)
@@ -495,7 +477,6 @@ class ProtectionTests(Fixture, unittest.TestCase):
             self.assertIsNone(check_root(model, str(self.root), self.states))
 
     def test_every_pinned_folder_is_compared_not_only_the_last(self):
-        """A bind mount of the protected folder itself, with the file in a subfolder of it (simulated)."""
         (self.root / 'docs' / 'sub').mkdir()
         deep = self.root / 'docs' / 'sub' / 'note.md'
         deep.write_text('# Deep\n')
@@ -508,12 +489,10 @@ class ProtectionTests(Fixture, unittest.TestCase):
             return real_stat(path, *args, **kwargs)
         with self.protect(mirror):
             self.assertRefused('protected', lambda: self.save('# Changed\n', deep), patch('editing.os.stat', side_effect=aliased))
-        # The same for a state directory: its identity is compared too.
         self.assertRefused('app-state', lambda: self.save('# Changed\n', deep, states=[mirror]),
                            patch('editing.os.stat', side_effect=aliased))
 
     def test_comparison_by_path_holds_without_a_stable_identity(self):
-        """A filesystem whose inode numbers are not stable: the path rules refuse on their own."""
         folder = self.root / 'docs'
         unrelated = os.stat(self.base / 'outside.md')
         real_stat = os.stat
@@ -527,7 +506,6 @@ class ProtectionTests(Fixture, unittest.TestCase):
                            patch('editing.os.stat', side_effect=unstable))
 
     def test_protected_entry_that_cannot_be_consulted_fails_closed(self):
-        # The configuration is read first (step 9); the entry then vanishes or denies access (step 11).
         vanished = self.base / 'vanished'
         error = self.assertRefused('protected', lambda: self.save('# Changed\n'),
                                    patch('editing.protected_paths', return_value=frozenset({vanished})))
@@ -547,7 +525,6 @@ class ProtectionTests(Fixture, unittest.TestCase):
                            patch('editing.os.lstat', side_effect=denied(real_lstat)))
 
     def test_a_dangling_link_entry_leaves_other_projects_editable(self):
-        """The destination of a dangling link entry has no identity: only that form is skipped, by path it still counts."""
         disk = self.base / 'unmounted-disk'
         dangling = self.base / 'dangling'
         dangling.symlink_to(disk)
@@ -555,18 +532,15 @@ class ProtectionTests(Fixture, unittest.TestCase):
             self.assertEqual(self.read()['text'], '# Guide\n\nText.\n')
             self.assertFalse(self.save('# Changed\n')['unchanged'])
             self.assertIsNone(check_root(self.model(), str(self.root), self.states))
-            # Once the destination exists it is compared by identity again: here, another name of the document.
             os.link(self.doc, disk)
             self.assertRefused('protected', lambda: self.save('# Again\n'))
             self.assertRefused('protected', lambda: self.read())
             os.unlink(disk)
-            # By path, the missing destination always counted: a root opened at that path is refused.
             disk.mkdir()
             (disk / 'notes.md').write_text('# Disk\n')
             self.assertRefused('protected', lambda: check_root(self.model(disk), str(disk), self.states))
 
     def test_only_a_missing_destination_of_a_dangling_link_is_skipped(self):
-        """The destination of a dangling link that cannot be consulted for another reason still refuses everything."""
         disk = self.base / 'unmounted-disk'
         dangling = self.base / 'dangling'
         dangling.symlink_to(disk)
@@ -582,12 +556,10 @@ class ProtectionTests(Fixture, unittest.TestCase):
                                        patch('editing.os.stat', side_effect=denied(real_stat)),
                                        patch('editing.os.lstat', side_effect=denied(real_lstat)))
             self.assertIn('consult', str(error))
-        # A missing entry that is the destination of no link in the list (it vanished after being read) refuses too.
         self.assertRefused('protected', lambda: self.save('# Changed\n'),
                            patch('editing.protected_paths', return_value=frozenset({disk})))
 
     def test_an_entry_that_fails_closed_is_named_as_it_was_written(self):
-        """`links/via/../alvo`, with `via` a link, exists as written; its normalized form does not."""
         (self.base / 'deep' / 'a').mkdir(parents=True)
         (self.base / 'deep' / 'alvo').mkdir()
         (self.base / 'links').mkdir()
@@ -597,18 +569,16 @@ class ProtectionTests(Fixture, unittest.TestCase):
             error = str(self.assertRefused('protected', lambda: self.save('# Changed\n')))
         self.assertIn(f'protected entry {written}, from {ENVIRONMENT}', error)
         self.assertIn(f'the form {self.base}/links/alvo', error)
-        # The same line in the list of the state directory names that file.
         (self.state / STATE_FILE).write_text(f'{written}\n')
         error = str(self.assertRefused('protected', lambda: self.read()))
         self.assertIn(f'protected entry {written}, from {self.state / STATE_FILE}', error)
-        # A link to a folder that cannot be consulted: the link is named, not its destination.
         if os.geteuid() != 0:
             (self.state / STATE_FILE).unlink()
             closed = self.base / 'closed'
             (closed / 'inside').mkdir(parents=True)
             link = self.base / 'links' / 'to-closed'
             link.symlink_to(closed / 'inside', target_is_directory=True)
-            os.chmod(closed, 0o600)  # No search permission.
+            os.chmod(closed, 0o600)
             self.addCleanup(os.chmod, closed, 0o755)
             with self.protect(link):
                 error = str(self.assertRefused('protected', lambda: self.save('# Changed\n')))
@@ -638,7 +608,6 @@ class ProtectionTests(Fixture, unittest.TestCase):
         "print(' '.join(codes))\n")
 
     def bind_mounted(self, source, guarded, mode):
-        """Codes of read, save and grant on a bind mount of `source` at a new root, in `unshare -rm`."""
         if not shutil.which('unshare') or not shutil.which('mount'):
             self.skipTest('unshare ou mount ausente')
         probe = subprocess.run(['unshare', '-rm', 'true'], capture_output=True, timeout=30)
@@ -667,12 +636,6 @@ class ProtectionTests(Fixture, unittest.TestCase):
         self.assertEqual(fingerprint(self.base), before)
 
     def test_known_limit_bind_mount_of_a_protected_subfolder_is_not_detected(self):
-        """Known limit, not a protection: a subfolder of a protected entry, bind-mounted as a root.
-
-        Its identity matches no protected entry and its `..` does not lead there; detecting
-        it would take the mount table. If this test starts failing, the limit is gone:
-        update the module docstring and this test.
-        """
         guarded = self.base / 'guarded'
         (guarded / 'sub').mkdir(parents=True)
         note = guarded / 'sub' / 'note.md'
@@ -694,10 +657,8 @@ class ProtectionTests(Fixture, unittest.TestCase):
         for root, path in [(self.root, configured / 'notes.md'), (outer, default / 'notes.md')]:
             with self.subTest(path=path):
                 self.assertReadAndSaveRefused('app-state', path, root=root, roots=[root], states=states)
-        # A root inside a state directory cannot be granted; one that holds it can, file by file.
         self.assertRefused('app-state', lambda: check_root(self.model(configured), str(configured), states))
         self.assertIsNone(check_root(self.model(), str(self.root), states))
-        # A state directory given through a link is recognized too.
         link = self.base / 'state-link'
         link.symlink_to(configured, target_is_directory=True)
         self.assertReadAndSaveRefused('app-state', configured / 'notes.md', states=[link])
@@ -712,7 +673,6 @@ class ProtectionTests(Fixture, unittest.TestCase):
             with self.subTest(name):
                 self.assertReadAndSaveRefused('app-state', folder / name)
         self.assertReadAndSaveRefused('not-editable-type', folder / 'notes.txt')
-        # Whatever the editable types become, the name rule comes first.
         with patch.object(editing, 'EDITABLE', frozenset({'.md', '.markdown', '.txt'})):
             self.assertEqual(self.read(folder / 'notes.txt')['text'], '# Notes\n')
             self.assertReadAndSaveRefused('app-state', folder / STATE_FILE)
@@ -740,7 +700,6 @@ class ContentTests(Fixture, unittest.TestCase):
         self.assertRefused('too-large', lambda: self.save(text))
         self.doc.write_bytes(BOM + b'# T\n')
         self.assertRefused('too-large', lambda: self.save('x' * (MAX_BYTES - 2)))
-        # The text is judged before the disk is touched: a deleted file still answers too-large.
         model = self.model()
         self.doc.unlink()
         self.assertRefused('too-large', lambda: self.save('x' * (MAX_BYTES + 1), base='0' * 64, model=model))
@@ -769,17 +728,14 @@ class ContentTests(Fixture, unittest.TestCase):
                 self.assertRefused('invalid-text', lambda: self.save('# Changed\n', base=wrong))
 
     def test_a_text_that_starts_with_a_bom_is_refused(self):
-        """The text travels without BOM, and the file keeps the BOM it has on disk."""
         for raw in [b'# Guide\n', BOM + b'# Guide\n', BOM + b'# T\r\nx\r\n']:
             with self.subTest(raw=raw):
                 self.doc.write_bytes(raw)
                 error = self.assertRefused('invalid-text', lambda: self.save('﻿# Guide\n'))
                 self.assertIn('BOM', str(error))
-        # U+FEFF elsewhere is text like any other.
         self.doc.write_bytes(b'# Guide\n')
         self.save('# a\n﻿b\n')
         self.assertEqual(self.doc.read_bytes(), '# a\n﻿b\n'.encode())
-        # A file whose text itself starts with U+FEFF (two BOMs on disk) keeps its round trip.
         self.doc.write_bytes(BOM + BOM + b'x\n')
         read = self.read()
         self.assertEqual((read['text'], read['bom']), ('﻿x\n', True))
@@ -811,7 +767,6 @@ class JsonTests(Fixture, unittest.TestCase):
         self.assertEqual(json.loads(path.read_text()), {'a': [1, 2500.0, True, None, 'é']})
 
     def test_a_file_that_was_not_strict_json_is_saved_without_a_check(self):
-        """Never worse: comments or a trailing comma on disk are another dialect, which the app does not judge."""
         path = self.root / '.mcp.json'
         for before in ['{\n  // a note\n  "a": 1\n}\n', '{"a": 1,}\n', '', '{"a": NaN}\n']:
             with self.subTest(before=before):
@@ -880,7 +835,6 @@ class ConflictTests(Fixture, unittest.TestCase):
         self.assertEqual(self.doc.read_bytes(), b'# Other\n\nText.\n')
 
     def test_file_touched_between_the_checks_with_the_same_bytes(self):
-        # Same bytes and size: only mtime and ctime tell that another program wrote it.
         def touch():
             info = self.doc.stat()
             os.utime(self.doc, ns=(info.st_atime_ns, info.st_mtime_ns + 10**9))
@@ -888,7 +842,6 @@ class ConflictTests(Fixture, unittest.TestCase):
         self.assertEqual(self.doc.read_bytes(), b'# Guide\n\nText.\n')
 
     def test_write_through_a_shared_mapping_between_the_checks(self):
-        """A write through mmap on an already dirty page moves neither mtime nor ctime: the bytes tell."""
         import mmap
         self.doc.write_bytes(b'A' * 4096)
         fd = os.open(self.doc, os.O_RDWR)
@@ -897,7 +850,7 @@ class ConflictTests(Fixture, unittest.TestCase):
         self.addCleanup(mapping.close)
         mapping[0:1] = b'B'
         mapping.flush()
-        mapping[1:2] = b'B'  # The page is dirty from here on.
+        mapping[1:2] = b'B'
         def write():
             mapping[2:3] = b'Z'
         self.save_refused_after_step_19('conflict', write)
@@ -913,7 +866,6 @@ class ConflictTests(Fixture, unittest.TestCase):
                 (self.base / 'late-name.md').unlink(missing_ok=True)
 
     def test_ancestor_swapped_for_a_link_before_the_folder_check(self):
-        # The folder keeps its identity through the link; only resolve() sees the path changed.
         real = self.base / 'project-real'
         def swap():
             self.root.rename(real)
@@ -922,14 +874,13 @@ class ConflictTests(Fixture, unittest.TestCase):
         self.assertEqual((real / 'docs' / 'guide.md').read_text(), '# Guide\n\nText.\n')
 
     def test_folder_swapped_after_the_last_check_goes_to_the_pinned_folder(self):
-        """Known limit (window between step 21 and the rename): the rename still goes into the pinned folder."""
         import pathlib
         folder = self.root / 'docs'
         pinned = self.base / 'pinned-docs'
         real_resolve = pathlib.Path.resolve
         def resolve(path, *args, **kwargs):
             result = real_resolve(path, *args, **kwargs)
-            if str(path) == str(folder) and not pinned.exists():  # Step 21, the last call before the rename.
+            if str(path) == str(folder) and not pinned.exists():
                 folder.rename(pinned)
                 folder.mkdir()
                 (folder / 'guide.md').write_text('# Decoy\n')
@@ -957,7 +908,6 @@ class ConflictTests(Fixture, unittest.TestCase):
                         folder.symlink_to(moved, target_is_directory=True)
                 error = self.save_refused_after_step_19('folder-changed', move, '# Moved away\n')
                 self.assertEqual(error.status, 409)
-                # Nothing written where the folder went, and no temporary left there.
                 self.assertEqual(sorted(os.listdir(moved)), ['guide.md'])
                 self.assertEqual((moved / 'guide.md').read_text(), '# Guide\n\nText.\n')
                 self.assertEqual(leftovers(self.base), [])
@@ -1049,7 +999,7 @@ class FailureTests(Fixture, unittest.TestCase):
         real_replace = os.replace
         def replace_then_fail(*args, **kwargs):
             real_replace(*args, **kwargs)
-            raise failing(errno.ENOENT)  # A lost reply on a network filesystem.
+            raise failing(errno.ENOENT)
         with patch('editing.os.replace', side_effect=replace_then_fail):
             result = self.save('# Changed\n')
         self.assertEqual((result['unchanged'], result['durable']), (False, False))
@@ -1060,7 +1010,6 @@ class FailureTests(Fixture, unittest.TestCase):
         real_unlink = os.unlink
         squatter = []
         def replace_lost(source, target, *, src_dir_fd, dst_dir_fd):
-            # The temporary vanished and another file took its name: neither name holds what was written.
             real_unlink(source, dir_fd=src_dir_fd)
             descriptor = os.open(source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=src_dir_fd)
             os.close(descriptor)
@@ -1075,7 +1024,6 @@ class FailureTests(Fixture, unittest.TestCase):
         self.assertEqual(self.doc.read_bytes(), b'# Guide\n\nText.\n')
 
     def test_the_temporary_is_held_open_through_the_rename(self):
-        """A held inode cannot be freed, so its number cannot go to a file created later (ext4 can reuse it at once)."""
         def open_identities():
             found = set()
             for entry in os.listdir('/proc/self/fd'):
@@ -1100,14 +1048,13 @@ class FailureTests(Fixture, unittest.TestCase):
         self.assertEqual(leftovers(self.base), [])
 
     def test_temporary_removed_by_another_program_before_the_rename_is_unconfirmed(self):
-        """No injected error: a cleaner removes `.aae-edit-*` right before the rename."""
         import pathlib
         folder = self.doc.parent
         real_resolve = pathlib.Path.resolve
         removed = []
         def cleaner(path, *args, **kwargs):
             result = real_resolve(path, *args, **kwargs)
-            if str(path) == str(folder):  # Step 21, the last call before the rename.
+            if str(path) == str(folder):
                 for name in os.listdir(folder):
                     if name.startswith('.aae-edit-'):
                         os.unlink(folder / name)
@@ -1122,7 +1069,6 @@ class FailureTests(Fixture, unittest.TestCase):
         self.assertNotIn('Nothing was saved', str(caught.exception))
         self.assertEqual(self.doc.read_bytes(), b'# Guide\n\nText.\n')
         self.assertEqual(leftovers(self.base), [])
-        # Every other code keeps the guarantee: only `unconfirmed` says the outcome is unknown.
         self.assertEqual({code for code, message in editing.MESSAGES.items() if 'Read the file again before' in message}, {'unconfirmed'})
 
     def test_a_temporary_that_could_not_be_removed_is_named(self):
@@ -1134,7 +1080,7 @@ class FailureTests(Fixture, unittest.TestCase):
         real_resolve = pathlib.Path.resolve
         def resolve(path, *args, **kwargs):
             result = real_resolve(path, *args, **kwargs)
-            if str(path) == str(folder):  # Another program takes the write permission away right before the rename.
+            if str(path) == str(folder):
                 os.chmod(folder, 0o555)
             return result
         with patch.object(pathlib.Path, 'resolve', resolve), self.assertRaises(Refusal) as caught:
@@ -1149,10 +1095,7 @@ class FailureTests(Fixture, unittest.TestCase):
 
 
 class AfterTheRenameTests(Fixture, unittest.TestCase):
-    """Step 22a: a success describes the bytes on disk; anything else at the name after the rename is `unconfirmed`."""
-
     def around_the_rename(self, before=None, after=None, error=None):
-        """Patch the rename: `before(src, fd)` and `after(dst, fd)` run around the real one, then `error` is raised."""
         real_replace = os.replace
         def replace(src, dst, *, src_dir_fd=None, dst_dir_fd=None):
             if before:
@@ -1181,14 +1124,12 @@ class AfterTheRenameTests(Fixture, unittest.TestCase):
         os.close(handle)
 
     def test_a_temporary_swapped_for_another_file_before_the_rename(self):
-        """Another program renames its own file over the temporary."""
         def swap(src, fd):
             self.put('decoy.part', fd, b'EVIL\n', os.O_WRONLY | os.O_CREAT | os.O_EXCL)
             os.rename('decoy.part', src, src_dir_fd=fd, dst_dir_fd=fd)
         self.assertUnconfirmed(self.around_the_rename(before=swap), b'EVIL\n')
 
     def test_a_temporary_rewritten_in_place_before_the_rename(self):
-        """Same inode, other bytes: the identity alone would not see it."""
         self.assertUnconfirmed(self.around_the_rename(before=lambda src, fd: self.put(src, fd, b'EVIL\n')), b'EVIL\n')
 
     def test_the_name_swapped_right_after_the_rename(self):
@@ -1209,7 +1150,6 @@ class AfterTheRenameTests(Fixture, unittest.TestCase):
         self.doc.write_bytes(b'# Guide\n')
 
     def test_a_temporary_given_a_second_name_before_the_rename(self):
-        """A hard link of the temporary, outside the project, would keep changing the document."""
         elsewhere = self.base / 'second-name.md'
         self.assertUnconfirmed(self.around_the_rename(before=lambda src, fd: os.link(src, elsewhere, src_dir_fd=fd)),
                                b'# Mine\n')
@@ -1217,7 +1157,6 @@ class AfterTheRenameTests(Fixture, unittest.TestCase):
         self.assertTrue(os.path.samefile(self.doc, elsewhere))
 
     def test_the_same_bytes_in_another_file_are_unconfirmed_without_saying_more(self):
-        """The bytes are the ones sent, the file is not the one written; only that much is said."""
         def same(src, fd):
             self.put('decoy.part', fd, b'# Mine\n', os.O_WRONLY | os.O_CREAT | os.O_EXCL)
             os.rename('decoy.part', src, src_dir_fd=fd, dst_dir_fd=fd)
@@ -1227,7 +1166,6 @@ class AfterTheRenameTests(Fixture, unittest.TestCase):
         self.assertNotIn('is not what', editing.LANDING_UNCONFIRMED)
 
     def test_a_rename_that_reported_an_error_with_other_bytes_at_the_name(self):
-        """The branch where the rename happened and reported an error checks the bytes too."""
         self.assertUnconfirmed(self.around_the_rename(after=lambda dst, fd: self.put(dst, fd, b'EVIL\n'), error=failing()),
                                b'EVIL\n')
 
@@ -1265,7 +1203,6 @@ class MetadataTests(Fixture, unittest.TestCase):
         self.assertEqual((after, stat.S_IMODE(self.doc.stat().st_mode)), (before, mode))
 
     def test_acl_inherited_from_the_folder_is_not_added(self):
-        # The original has no ACL; a temporary in a folder with a default ACL would get one.
         self.acl_or_skip('-d', '-m', 'u:nobody:rw', str(self.doc.parent))
         self.assertNotIn('system.posix_acl_access', os.listxattr(self.doc))
         mode = stat.S_IMODE(self.doc.stat().st_mode)
@@ -1305,7 +1242,7 @@ class MetadataTests(Fixture, unittest.TestCase):
         self.assertRefused('write-failed', lambda: self.save('# Changed\n'), patch('editing.os.fchmod'))
         real_listxattr, real_getxattr = os.listxattr, os.getxattr
         calls = []
-        def ghostly(fd):  # The third listing (the check of the temporary) shows an attribute the original lacks.
+        def ghostly(fd):
             calls.append(fd)
             try:
                 names = real_listxattr(fd)
@@ -1347,7 +1284,6 @@ with patch('editing.os.fsync', side_effect=fsync):
 
 class LockTests(Fixture, unittest.TestCase):
     def test_two_app_processes_never_both_save_the_same_base(self):
-        """The core tries the folder lock once: while another instance holds it, refused at once; then the base is stale."""
         before = self.doc.read_bytes()
         base = sha(before)
         child = subprocess.Popen([sys.executable, '-I', '-c', CHILD, str(REPO / 'server'), str(self.root), str(self.doc), base,
@@ -1371,7 +1307,7 @@ class LockTests(Fixture, unittest.TestCase):
         import fcntl
         held = os.open(self.doc.parent, os.O_RDONLY | os.O_DIRECTORY)
         self.addCleanup(os.close, held)
-        fcntl.flock(held, fcntl.LOCK_EX)  # Any program: not necessarily the app.
+        fcntl.flock(held, fcntl.LOCK_EX)
         started = time.monotonic()
         error = self.assertRefused('write-failed', lambda: self.save('# Changed\n'))
         self.assertLess(time.monotonic() - started, 1.0)
@@ -1382,7 +1318,6 @@ class LockTests(Fixture, unittest.TestCase):
         self.assertFalse(self.save('# Changed\n')['unchanged'])
 
     def test_temporary_is_created_in_the_pinned_folder(self):
-        """The folder becomes a link to a decoy while the save waits for the lock: nothing may appear in the decoy."""
         import fcntl
         decoy = self.base / 'decoy'
         decoy.mkdir()
@@ -1408,19 +1343,16 @@ class LockTests(Fixture, unittest.TestCase):
                                              patch('editing.fcntl.flock', side_effect=failing(error)))
                 self.assertIn('file system', str(refusal))
                 self.assertIn('flock', str(refusal))
-        # Any other error keeps its cause, and is refused too.
         refusal = self.assertRefused('write-failed', lambda: self.save('# Changed\n'),
                                      patch('editing.fcntl.flock', side_effect=failing(errno.EIO)))
         self.assertIn('reserve the folder', str(refusal))
 
     def test_read_refuses_where_the_folder_cannot_be_locked(self):
-        """The editor learns it when it opens, not when saving after typing."""
         for error in [errno.ENOLCK, errno.EOPNOTSUPP, errno.EBADF, errno.EINVAL]:
             with self.subTest(error=errno.errorcode[error]):
                 refusal = self.assertRefused('write-failed', lambda: self.read(),
                                              patch('editing.fcntl.flock', side_effect=failing(error)))
                 self.assertEqual(str(refusal), editing.NO_LOCK)
-        # Any other error is left for the save, which names its cause.
         with patch('editing.fcntl.flock', side_effect=failing(errno.EIO)):
             self.assertEqual(self.read()['text'], '# Guide\n\nText.\n')
 
@@ -1440,7 +1372,7 @@ class LockTests(Fixture, unittest.TestCase):
         with patch('editing.fcntl.flock', side_effect=watch):
             self.read()
         self.assertEqual(seen, [fcntl.LOCK_SH | fcntl.LOCK_NB, fcntl.LOCK_UN])
-        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)  # Nothing left held.
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 class CheckRootTests(Fixture, unittest.TestCase):
@@ -1460,7 +1392,6 @@ class CheckRootTests(Fixture, unittest.TestCase):
             self.assertRefused('protected', lambda: check_root(self.model(), str(self.root), self.states))
 
     def test_system_root_home_folder_and_the_folders_above_it_are_too_wide(self):
-        """HOME is the fixture's temporary one; `/` is never read: the model only names it."""
         error = self.assertRefused('edit-not-granted', lambda: check_root({'roots': [{'path': '/'}], 'nodes': []}, '/', self.states))
         self.assertEqual(str(error), editing.WIDE)
         (self.home / 'CLAUDE.md').write_text('# Home\n')
@@ -1469,14 +1400,12 @@ class CheckRootTests(Fixture, unittest.TestCase):
                 model = self.model(root)
                 error = self.assertRefused('edit-not-granted', lambda: check_root(model, str(root), self.states))
                 self.assertIn('Open the project folder', str(error))
-        # A project inside the home folder can be granted.
         inside = self.home / 'project'
         inside.mkdir()
         (inside / 'AGENTS.md').write_text('# Inside\n')
         self.assertIsNone(check_root(self.model(inside), str(inside), self.states))
 
     def test_the_account_home_counts_as_well_as_home(self):
-        """An isolated instance redirects HOME; the account's own folder (simulated here) is still too wide."""
         account = self.base / 'account'
         (account / 'project').mkdir(parents=True)
         (account / 'project' / 'AGENTS.md').write_text('# Project\n')
@@ -1488,7 +1417,6 @@ class CheckRootTests(Fixture, unittest.TestCase):
         self.assertIsNone(check_root(model, str(account), self.states))
 
     def test_an_alias_of_the_home_folder_is_too_wide_by_identity(self):
-        """What a bind mount of the home folder does: another path with its identity (simulated)."""
         mirror = self.base / 'mirror'
         mirror.mkdir()
         model = self.model(mirror)
@@ -1503,10 +1431,6 @@ class CheckRootTests(Fixture, unittest.TestCase):
 
 
 class ListBaseTests(Fixture, unittest.TestCase):
-    """The files the harnesses read outside the projects (`model.external`): editable under the base of their list,
-    only the listed ones, with the rules of the opened roots. HOME holds a project, the user's folders and the
-    project's memory; the system folders and the ceiling of the walk up stay inside the fixture."""
-
     def setUp(self):
         super().setUp()
         for name, value in (('CEILING', str(self.base)),
@@ -1550,7 +1474,6 @@ class ListBaseTests(Fixture, unittest.TestCase):
                 self.save(before + 'More.\n', path, root=base, model=model)
                 self.assertEqual(path.read_text(), before + 'More.\n')
                 self.assertEqual(leftovers(self.base), [])
-        # The settings of the user: valid JSON is saved, and a text that breaks it is refused.
         self.save('{\n  "a": 2\n}\n', self.settings, root=self.claude, model=model)
         self.assertEqual(self.settings.read_text(), '{\n  "a": 2\n}\n')
         error = self.assertRefused('invalid-json', lambda: self.save('{\n  "a": 2\n  "b": 3\n}\n', self.settings, root=self.claude, model=model))
@@ -1558,16 +1481,15 @@ class ListBaseTests(Fixture, unittest.TestCase):
 
     def test_only_the_listed_files_of_a_base_and_only_under_their_own_base(self):
         model = self.lists()
-        created = self.write(self.claude / 'rules' / 'new.md', '# New\n')  # After the reading: not listed.
+        created = self.write(self.claude / 'rules' / 'new.md', '# New\n')
         transcript = self.write(self.memory.parent / 'session.jsonl', '{}\n')
         for path, base in [(self.unlisted, self.claude), (self.claude / '.credentials.json', self.claude), (created, self.claude),
                            (transcript, self.claude), (self.claude / 'absent.md', self.claude),
-                           (self.index, self.claude),  # Below `~/.claude`, but listed by the memory.
-                           (self.project / 'AGENTS.md', self.above),  # Below `~/w`, but a file of the project.
+                           (self.index, self.claude),
+                           (self.project / 'AGENTS.md', self.above),
                            (self.user, self.project), (self.user, self.memory), (self.above / 'CLAUDE.md', self.project)]:
             with self.subTest(path=path, base=base):
                 self.assertReadAndSaveRefused('not-in-workspace', path, model=model, root=base)
-        # A folder that is neither an opened root nor a base.
         for root in [self.home / '.cursor', self.claude / 'rules', self.memory.parent, self.home]:
             with self.subTest(root=root):
                 self.assertReadAndSaveRefused('not-in-workspace', self.user, model=model, root=root)
@@ -1610,8 +1532,6 @@ class ListBaseTests(Fixture, unittest.TestCase):
                            patch('editing.os.fstat', side_effect=fstat))
 
     def test_a_wide_base_is_never_granted(self):
-        """The reader never makes one (the folders above are read only strictly below HOME); a model that had one
-        is refused all the same."""
         self.write(self.home / 'CLAUDE.md', '# Home\n')
         model = self.lists()
         self.assertNotIn(str(self.home), {item['path'] for item in model['external']})
@@ -1644,14 +1564,12 @@ class ListBaseTests(Fixture, unittest.TestCase):
         target = str(self.above / 'CLAUDE.md')
         self.assertEqual(editing.granting_root(listed, {str(self.above): record}, target), str(self.above))
         self.assertEqual(editing.honored(listed, {str(self.above): record}, self.states), {str(self.above): {'at': 'x'}})
-        # The same folder opened as a project: the grant given to its listed files does not reach its documents.
         opened = self.lists(self.above)
         self.assertNotIn(str(self.above), {item['path'] for item in opened['external']})
         with self.assertRaises(Refusal) as caught:
             editing.granting_root(opened, {str(self.above): record}, target)
         self.assertEqual((caught.exception.code, str(caught.exception)), ('edit-not-granted', editing.NOW_OPENED))
         self.assertEqual(editing.honored(opened, {str(self.above): record}, self.states), {})
-        # And the reverse: a grant given to the project does not reach the folder read as a list.
         project = {'at': 'y', **editing.grant(opened, str(self.above), self.states)}
         self.assertNotIn('listed', project)
         with self.assertRaises(Refusal) as caught:
@@ -1672,7 +1590,6 @@ class ListBaseTests(Fixture, unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(Refusal) as caught:
                 editing.granting_root(model, grants, path)
             self.assertEqual(caught.exception.code, 'not-in-workspace')
-        # The containment is lexical: under the granted base, a name its list never gave is refused by the core.
         hidden = self.write(self.claude / 'projects' / 'x.md', '# Hidden\n')
         self.assertEqual(editing.granting_root(model, grants, str(hidden)), str(self.claude))
         self.assertReadAndSaveRefused('not-in-workspace', hidden, model=model, root=self.claude)

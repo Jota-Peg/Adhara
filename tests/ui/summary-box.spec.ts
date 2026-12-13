@@ -6,11 +6,6 @@ import { join } from 'node:path';
 import { auditTab } from './audit-list';
 import { enterProject, openOnly, summaryRow, writeTree } from './helpers';
 
-// The Summary is a box under its button of the top bar (summary.spec.ts checks its tabs and lists). Esc, a
-// press outside, its button again or the focus going to another control close it; a press inside or a drag
-// that selects text keeps it open; what a link of it opens closes it first.
-
-/** A project read whole: two files, one missing target. */
 function whole() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-summary-a-')), 'inteiro');
   writeTree(root, {
@@ -47,23 +42,19 @@ test('Summary: the button of the top bar opens the box under it, with the tabs a
   await expect(button).toHaveAttribute('aria-expanded', 'true');
   await expect(box.getByRole('tab', { name: 'Leitura', exact: true })).toBeFocused();
   await expect(box.getByRole('tab')).toHaveText(['Leitura', 'Referências']);
-  // Under the button, aligned to its right edge, inside the window.
   const [frame, anchor] = [(await box.boundingBox())!, (await button.boundingBox())!];
   expect(frame.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
   expect(Math.abs(frame.x + frame.width - (anchor.x + anchor.width))).toBeLessThanOrEqual(1);
   const footer = (await page.locator('.app-footer').boundingBox())!;
   expect(frame.y + frame.height).toBeLessThanOrEqual(footer.y);
-  // The lists of the tabs.
   await expect(summaryRow(page, 'read').locator('.summary-number')).toHaveText('2');
   await box.getByRole('tab', { name: 'Referências', exact: true }).click();
   await expect(summaryRow(page, 'written').locator('.summary-number')).toHaveText('2');
   await expect(summaryRow(page, 'unresolved').locator('.summary-number')).toHaveText('1');
-  // Esc closes it, with the focus back on the button.
   await page.keyboard.press('Escape');
   await expect(box).toHaveCount(0);
   await expect(button).toBeFocused();
   await expect(button).toHaveAttribute('aria-expanded', 'false');
-  // A click outside closes it, as it does the menus; a second click on the button too.
   await button.click();
   await expect(box).toBeVisible();
   const structure = (await page.locator('.structure-view').first().boundingBox())!;
@@ -73,7 +64,6 @@ test('Summary: the button of the top bar opens the box under it, with the tabs a
   await expect(box).toBeVisible();
   await button.click();
   await expect(box).toHaveCount(0);
-  // A link closes it and opens what it names: the targets not found, in the Audit.
   await button.click();
   await box.getByRole('tab', { name: 'Referências', exact: true }).click();
   await summaryRow(page, 'unresolved').getByRole('button').click();
@@ -107,10 +97,8 @@ test('Summary: a press inside the box, on a heading, a number, the title, the ed
   await press(...(await centre(number)), 'a number');
   await press(...(await centre(box.locator('.summary-popover-title'))), 'the title');
   const frame = (await box.boundingBox())!;
-  // The edge, and where the scroll bar is drawn, at the right of the box.
   await press(frame.x + frame.width - 1, frame.y + frame.height / 2, 'the edge');
   await press(frame.x + frame.width - 5, frame.y + frame.height / 2, 'the scroll bar');
-  // A drag over the number selects it, and the box stays to copy it.
   const target = (await number.boundingBox())!;
   await page.mouse.move(target.x + target.width + 2, target.y + target.height / 2);
   await page.mouse.down();
@@ -121,7 +109,6 @@ test('Summary: a press inside the box, on a heading, a number, the title, the ed
   await page.keyboard.press('Control+C');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('2');
   await expect(box).toBeVisible();
-  // Esc closes it, with the focus on the button, also after a press on text, which leaves no focus.
   await page.keyboard.press('Escape');
   await expect(box).toHaveCount(0);
   await expect(button).toBeFocused();
@@ -141,7 +128,6 @@ test('Summary: a link of a file closes the box and selects the file', async ({ p
   await page.locator('.structure-open', { hasText: /^x$/ }).first().click();
   const button = page.locator('.app-header').getByRole('button', { name: 'Resumo', exact: true });
   const box = page.getByRole('dialog', { name: 'Resumo · ligado' });
-  // The file of a list: the box closes, the file is selected.
   await button.click();
   await box.getByRole('tab', { name: 'Referências', exact: true }).click();
   await summaryRow(page, 'leave').getByRole('button').click();
@@ -161,14 +147,12 @@ test('Summary: the focus going to another control closes the box, and back to th
   await button.click();
   await box.getByRole('tab', { name: 'Referências', exact: true }).click();
   const link = summaryRow(page, 'unresolved').getByRole('button');
-  // Back to the button, which belongs to it, it stays open: the tab, then the button.
   await link.focus();
   await page.keyboard.press('Shift+Tab');
   await expect(box.getByRole('tab', { name: 'Referências', exact: true })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(button).toBeFocused();
   await expect(box).toBeVisible();
-  // Tab past its last control: the focus goes to the next control of the top bar, and it closes.
   await box.getByRole('button').last().focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Reler projetos', exact: true })).toBeFocused();
@@ -228,7 +212,6 @@ test('Summary: "Show more" brings the next page of a list, in the format of the 
   await close();
 });
 
-/** Every text of the box that its column cuts: it ends in an ellipsis, and its tooltip holds it whole. */
 const cutTexts = (page: Page) =>
   page.locator('.summary-popover').evaluate((box) =>
     [...box.querySelectorAll<HTMLElement>('.summary-name, .summary-detail, .summary-path')]
@@ -295,7 +278,6 @@ test('Summary: what the box cuts (the extensions read, the places a folder is re
       seen.push(cut.text);
     }
   }
-  // The texts that were cut without a tooltip must be among them.
   expect(seen.some((text) => text.startsWith('.md .markdown'))).toBe(true);
   expect(seen.some((text) => text.includes('vizinho-com-um-nome-bem-comprido'))).toBe(true);
   await close();

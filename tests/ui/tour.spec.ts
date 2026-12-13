@@ -1,7 +1,3 @@
-// The first-run tour (src/Tour.tsx): a card next to one control of the bars at a time, over the window
-// dimmed but for a cutout around the control, on the first view of a project, once; More › Quick tour
-// shows it again. Every test starts without the key the rest of the suite stores (playwright.config.ts),
-// as a new profile in English.
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -42,10 +38,6 @@ const TEXTS = {
 } as const;
 type Step = keyof (typeof TEXTS)['en'];
 
-/**
- * The steps the tour should show now, in order: the status step only while the window has the Summary's
- * button (`data-tour="status"`), and without the steps in `absent`.
- */
 async function expected(page: Page, lang: 'en' | 'pt' = 'en', absent: Step[] = []) {
   const status = await page.locator('[data-tour="status"]').first().isVisible();
   return (['view-mode', 'tools', 'status', 'more'] as const)
@@ -67,10 +59,8 @@ function project(name = 'tour') {
 const card = (page: Page) => page.locator('.tour-card');
 const primary = (page: Page) => card(page).locator('button.primary');
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('aae-tour'));
-/** Long enough for the 250 ms of the start, and then some. */
 const settle = (page: Page) => page.waitForTimeout(700);
 
-/** Opens `root` alone and enters its view from Home. */
 async function enter(page: Page, root: string) {
   const close = await openOnly(page, [root]);
   await page.goto('/');
@@ -78,7 +68,6 @@ async function enter(page: Page, root: string) {
   return close;
 }
 
-/** The card, its control and the cutout, as the page lays them out. */
 async function layout(page: Page) {
   return await page.evaluate(() => {
     const box = (element: Element | null) => {
@@ -109,7 +98,6 @@ type Box = { left: number; top: number; right: number; bottom: number };
 const crosses = (a: Box, b: Box) =>
   !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
 
-/** The card is inside the window and covers neither its control nor the cutout. */
 async function expectPlaced(page: Page, context: string) {
   const at = await layout(page);
   const where = `${context}, ${at.step}: ${JSON.stringify(at)}`;
@@ -132,7 +120,7 @@ async function expectStep(page: Page, id: string, text: string, step: number, to
     new RegExp(`^${step} (of|de) ${total}$`),
   );
 }
-/** The card on the step `index` of `steps`. */
+
 const onStep = (page: Page, steps: (readonly [string, string])[], index: number) =>
   expectStep(page, ...steps[index], index + 1, steps.length);
 
@@ -141,7 +129,6 @@ async function quickTour(page: Page) {
   await expect(card(page)).toBeVisible();
 }
 
-/** Where the focus is: never the body after the tour, and in the view when nothing was focused. */
 const focusPlace = (page: Page) =>
   page.evaluate(() => {
     const active = document.activeElement;
@@ -151,7 +138,6 @@ const focusPlace = (page: Page) =>
       : (active.getAttribute('aria-label') ?? active.tagName);
   });
 
-/** The parts of the window the tour made inert, and those it did not (but its own). */
 const inertParts = (page: Page) =>
   page.evaluate(() => {
     const parts = [...document.querySelectorAll('.app-shell > *')].filter(
@@ -163,10 +149,6 @@ const inertParts = (page: Page) =>
     };
   });
 
-/**
- * On Home with no key stored, a Rescan held by the test and the project entered while it runs: the view is
- * on the screen and the scan postpones the start. Returns what lets the scan end.
- */
 async function enterDuringScan(page: Page) {
   await page.evaluate(() => localStorage.removeItem('aae-tour'));
   await page.reload();
@@ -198,7 +180,6 @@ test('placeCard: below a control at the top, above one at the foot, right edges 
   });
   expect(placeCard(at(40, 5), size, view)).toEqual({ left: 40, top: 43, side: 'below' });
   expect(placeCard(at(40, 565), size, view)).toEqual({ left: 40, top: 467, side: 'above' });
-  // The side with more room, also when the card does not fit in it.
   expect(placeCard(at(40, 280), size, view).side).toBe('below');
   expect(placeCard(at(40, 300), size, view).side).toBe('above');
   expect(placeCard(at(40, 100), size, { width: 1000, height: 150 })).toEqual({
@@ -206,9 +187,7 @@ test('placeCard: below a control at the top, above one at the foot, right edges 
     top: 2,
     side: 'above',
   });
-  // Right half: right edges aligned.
   expect(placeCard(at(900, 5, 80), size, view)).toEqual({ left: 716, top: 43, side: 'below' });
-  // The sides of the window.
   expect(placeCard(at(2, 5), size, view).left).toBe(8);
   expect(placeCard(at(995, 5, 4), size, view).left).toBe(1000 - 264 - 8);
 });
@@ -223,7 +202,6 @@ test('first use, with a server of its own: nothing on an empty Home; after Add f
   const home = join(base, 'home');
   mkdirSync(state);
   mkdirSync(home);
-  // The protected paths of the run (playwright.config.ts copies the machine's lists there).
   const lists = join(process.env.AAE_UI_RUN_DIR ?? '', 'state', 'protected-paths.txt');
   if (existsSync(lists)) copyFileSync(lists, join(state, 'protected-paths.txt'));
   const root = project('first');
@@ -256,7 +234,6 @@ test('the steps: in the order of the window, the cutout on each control, Previou
   page.on('pageerror', (error) => errors.push(error.message));
   const close = await enter(page, project());
   await expect(card(page)).toBeVisible();
-  // Not written while the tour is on: only an end the user chooses counts as seen.
   expect(await stored(page)).toBeNull();
   const steps = await expected(page);
   await expect(card(page)).toHaveAttribute('role', 'dialog');
@@ -265,14 +242,12 @@ test('the steps: in the order of the window, the cutout on each control, Previou
   await expect(card(page)).toHaveAccessibleDescription(
     `${TEXTS.en['view-mode']} 1 of ${steps.length}`,
   );
-  // Four dimmed rectangles and the clear cutout, all hidden from reading aloud.
   await expect(page.locator('.tour-shade')).toHaveCount(5);
   await expect(page.locator('.tour-shade:not([aria-hidden="true"])')).toHaveCount(0);
   for (const index of steps.keys()) {
     await onStep(page, steps, index);
     await expect(primary(page)).toBeFocused();
     const at = await expectPlaced(page, '1536×960');
-    // The cutout: the control grown 3 px, 1 px inside the window.
     const cutout = {
       left: Math.max(1, at.anchor.left - 3),
       top: Math.max(1, at.anchor.top - 3),
@@ -286,7 +261,6 @@ test('the steps: in the order of the window, the cutout on each control, Previou
     await expect(card(page).getByRole('button', { name: 'Skip' })).toHaveCount(last ? 0 : 1);
     await expect(primary(page)).toHaveText(last ? 'Done' : 'Next');
     await expect(card(page).locator(ALERT_ICONS)).toHaveCount(0);
-    // Two sizes of type (12 and 11 px) and two weights (400 and 600).
     const type = await card(page).evaluate((element) =>
       [...element.querySelectorAll('p, b, span, button')].map((node) => {
         const style = getComputedStyle(node);
@@ -326,14 +300,12 @@ test('every name in bold on a card is a control of the window today: the tools, 
     }
     await expect(card(page)).toHaveCount(0);
     expect(named.length, lang).toBeGreaterThan(8);
-    // Where each name is: a button of the bars, a tab of the Summary or an item of More.
     await page.locator('.app-header').getByRole('button', { name: summary }).first().click();
     const tabs = await page.locator('[role="tab"][data-tab]').allTextContents();
     await page.keyboard.press('Escape');
     await page.locator('.app-header').getByRole('button', { name: more, exact: true }).click();
     const items = await page.getByRole('menuitem').allTextContents();
     await page.keyboard.press('Escape');
-    // A button with only an icon is named by its label.
     const buttons = await page
       .locator('button:visible')
       .evaluateAll((list) =>
@@ -342,7 +314,6 @@ test('every name in bold on a card is a control of the window today: the tools, 
     const controls = [...buttons, ...tabs, ...items].map((text) => text.replace(/\s+/g, ' '));
     for (const name of named)
       expect(
-        // The name, alone or followed by a count: "Auditoria", "Auditoria · 2".
         controls.some(
           (text) => text.startsWith(name) && !/^[\p{L}]/u.test(text.slice(name.length)),
         ),
@@ -417,7 +388,6 @@ test('Done, Skip and Esc count as seen: the tour does not come back, the focus g
     await expect(card(page), name).toBeVisible();
     await ending();
     await expect(card(page), name).toHaveCount(0);
-    // Nothing had the focus before the automatic start: it goes to the view, never to the body.
     if (!name.startsWith('reload')) expect(await focusPlace(page), name).toBe('view');
     await page.reload();
     await enterProject(page);
@@ -425,8 +395,6 @@ test('Done, Skip and Esc count as seen: the tour does not come back, the focus g
     await expect(card(page), name).toHaveCount(0);
     expect(await stored(page), name).toBe('seen');
   }
-  // A reload on step 2 is not an end the user chose: no key, and the tour starts again on the next load,
-  // from step 1.
   await page.evaluate(() => localStorage.removeItem('aae-tour'));
   await page.reload();
   await enterProject(page);
@@ -461,7 +429,6 @@ test('Quick tour starts again on step 1 and gives the focus back to More; a dial
   await expect(primary(page)).toBeFocused();
   await primary(page).click();
   await expect(primary(page)).toBeFocused();
-  // Back to step 1, where Previous is gone: the focus goes to Next.
   await card(page).getByRole('button', { name: 'Previous' }).click();
   await onStep(page, steps, 0);
   await expect(primary(page)).toBeFocused();
@@ -473,7 +440,6 @@ test('Quick tour starts again on step 1 and gives the focus back to More; a dial
   await expect(menuButton(page, 'More')).toBeFocused();
   expect(await stored(page)).toBe('seen');
 
-  // Again, to the last step: Ctrl+O opens its dialog over the card and the backdrop.
   await quickTour(page);
   await expect(card(page)).toHaveCount(1);
   for (let step = 1; step < steps.length; step++) await primary(page).click();
@@ -487,7 +453,6 @@ test('Quick tour starts again on step 1 and gives the focus back to More; a dial
   await page.keyboard.press('Control+o');
   await expect(page.locator('.modal-shade')).toBeVisible();
   expect(await centre()).toBe('modal-shade');
-  // Tab and Esc belong to the dialog: Esc closes it, and the tour stays.
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => !!document.activeElement?.closest('.modal'))).toBe(true);
   await page.keyboard.press('Escape');
@@ -541,7 +506,6 @@ test('in Portuguese and in both themes: the names of the card, its text readable
         text: getComputedStyle(tour.querySelector('p')!).color,
         card: opaque(tour),
         count: getComputedStyle(tour.querySelector('.tour-count')!).color,
-        // The middle of the control, and a point of the top bar away from it.
         control: top((control.left + control.right) / 2, (control.top + control.bottom) / 2),
         bar: top(bar.right - 4, (bar.top + bar.bottom) / 2),
         cutout: getComputedStyle(document.querySelector('.tour-cutout')!).backgroundColor,
@@ -576,18 +540,15 @@ test('the window takes no clicks while the tour is on, the control in the cutout
   await expect(page.locator('.inspector')).toHaveCount(0);
   await onStep(page, steps, 0);
   await expect(primary(page)).toBeFocused();
-  // A click on the card's text keeps the focus in the card.
   await card(page).locator('p').click();
   expect(await card(page).evaluate((element) => element.contains(document.activeElement))).toBe(
     true,
   );
-  // Tab and Shift+Tab go round the card's buttons.
   await primary(page).focus();
   await page.keyboard.press('Tab');
   await expect(card(page).getByRole('button').first()).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(primary(page)).toBeFocused();
-  // From outside the card, Tab comes back into it, and Esc ends the tour.
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('Tab');
   await expect(card(page).getByRole('button').first()).toBeFocused();
@@ -595,7 +556,6 @@ test('the window takes no clicks while the tour is on, the control in the cutout
   await page.keyboard.press('Escape');
   await expect(card(page)).toHaveCount(0);
   await expect(page.locator('.tour-shade')).toHaveCount(0);
-  // The window answers again.
   await map.click();
   await expect(map).toHaveAttribute('aria-pressed', 'true');
   await close();
@@ -609,7 +569,6 @@ test('the card follows its control when the window shrinks, and fades in except 
   expect(await card(page).evaluate((element) => getComputedStyle(element).animationDuration)).toBe(
     '0.12s',
   );
-  // A taller window alone: the backdrop reaches the new bottom edge.
   await page.setViewportSize({ width: 1536, height: 1040 });
   await expect
     .poll(() =>
@@ -685,9 +644,6 @@ test('the automatic start waits for a scan, a dialog, a menu, the focus in a fie
     200,
   );
   await page.goto('/');
-  // Each one is opened and closed by events of the page, not of the person (`isTrusted` false): a key or
-  // a press in the view would give the start up (the next test). They stand in for what was already open
-  // when the view came.
   const more = menuButton(page, 'More');
   const notes = page.locator('.structure-row.is-file .structure-open', { hasText: 'notes.md' });
   const cases: [string, () => Promise<void>, () => Promise<void>][] = [
@@ -730,7 +686,6 @@ test('the automatic start waits for a scan, a dialog, a menu, the focus in a fie
         await notes.dispatchEvent('click');
         await page.locator('.inspector .edit-button').dispatchEvent('click');
         await expect(page.locator('.file-editor .editor-text')).toBeVisible();
-        // Only the editor: the focus out of its text.
         await page.locator('.file-editor .editor-text').blur();
       },
       () => page.getByRole('button', { name: 'Close editor' }).dispatchEvent('click'),
@@ -763,7 +718,6 @@ test('a key or a press in the view before the automatic start gives it up until 
   const close = await openOnly(page, [root]);
   await page.goto('/');
   const scanEnds = await enterDuringScan(page);
-  // Past the half second that is still the gesture that opened the view.
   await settle(page);
   await page.locator('.structure-row.is-file .structure-open', { hasText: 'notes.md' }).click();
   await page.locator('.inspector .edit-button').click();
@@ -776,7 +730,6 @@ test('a key or a press in the view before the automatic start gives it up until 
   const before = await text.inputValue();
   const typed = [' Answer in the language of the customer,', ' and never promise a refund.'];
   await page.keyboard.type(typed[0], { delay: 40 });
-  // The scan ends while the person types: the tour would come 250 ms later, in the middle of it.
   await scanEnds();
   await page.keyboard.type(typed[1], { delay: 40 });
   await settle(page);
@@ -784,12 +737,10 @@ test('a key or a press in the view before the automatic start gives it up until 
   await expect(text).toBeFocused();
   expect((await text.inputValue()).slice(before.length)).toBe(typed.join(''));
   expect(await stored(page)).toBeNull();
-  // Quick tour still shows it; a later first view, in a new page, starts it by itself.
   const later = await page.context().newPage();
   await later.goto('/');
   await enterProject(later);
   await expect(card(later)).toBeVisible();
-  // Still no key while it is on: Skip writes it.
   expect(await stored(later)).toBeNull();
   await card(later).getByRole('button', { name: 'Skip' }).click();
   expect(await stored(later)).toBe('seen');
@@ -804,7 +755,6 @@ test('while the tour is on the shortcuts of the window do nothing: Ctrl+B, Ctrl+
 }) => {
   await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
   const close = await enter(page, project());
-  // What each shortcut would change: the explorer, its search, the place (Alt+← goes back to Home).
   const window = () =>
     page.evaluate(() => ({
       explorer: document.querySelector('.explorer-toggle')?.getAttribute('aria-pressed'),
@@ -820,17 +770,14 @@ test('while the tour is on the shortcuts of the window do nothing: Ctrl+B, Ctrl+
   expect(before).toMatchObject({ home: false, search: false, step: 'tools' });
   for (const key of ['Control+b', 'Control+k', 'Alt+ArrowLeft', 'Alt+ArrowRight']) {
     await page.keyboard.press(key);
-    // Past the explorer's slide and the frame in which Ctrl+K would focus the search.
     await page.waitForTimeout(400);
     expect(await window(), key).toEqual(before);
     await expect(primary(page), key).toBeFocused();
     expect(await focusPlace(page), key).not.toBe('body');
   }
-  // Esc is still the tour's, and gives the focus back.
   await page.keyboard.press('Escape');
   await expect(card(page)).toHaveCount(0);
   expect(await focusPlace(page)).not.toBe('body');
-  // With the tour over, the same keys act on the window.
   await page.keyboard.press('Control+b');
   await expect
     .poll(async () => (await window()).explorer)
@@ -851,7 +798,6 @@ test('while the tour is on the rest of the window is inert: Ctrl+K leaves the fo
   const parts = await inertParts(page);
   expect(parts.inert).toBeGreaterThan(2);
   expect(parts.free).toBe(0);
-  // Ctrl+K: the explorer's search cannot take the focus, and what is typed goes nowhere.
   await page.keyboard.press('Control+k');
   await expect(primary(page)).toBeFocused();
   await page.keyboard.type('abc');
@@ -861,8 +807,6 @@ test('while the tour is on the rest of the window is inert: Ctrl+K leaves the fo
   await expect(menuButton(page, 'More')).toBeFocused();
   expect((await inertParts(page)).inert).toBe(0);
 
-  // A menu opened during the tour (by the page: the person cannot reach it) is under the backdrop and
-  // takes no click.
   await quickTour(page);
   await menuButton(page, 'Projects').dispatchEvent('click');
   const menu = page.getByRole('menu', { name: 'Projects' });
@@ -891,7 +835,6 @@ test('a step that left with its control comes back with it: More off the screen 
   const steps = await expected(page);
   for (let step = 1; step < steps.length; step++) await primary(page).click();
   await onStep(page, steps, steps.length - 1);
-  // Below the least window of the app (700×360), More is past the right edge.
   await page.setViewportSize({ width: 600, height: 360 });
   await expect(card(page)).not.toHaveAttribute('data-step', 'more');
   await expect(primary(page)).toBeFocused();
@@ -911,7 +854,6 @@ test('a step whose control is not on the screen is skipped: two projects, the co
   await runMenuAction(page, 'Projects', 'Add folder');
   await page.getByLabel('Folder path').fill(gama);
   await page.getByRole('button', { name: 'Open this folder' }).click();
-  // Two projects, one view: its pair in the top bar. A path written in Trace, not traced yet.
   await expect(page.locator('.view-mode')).toHaveCount(1);
   await page.locator('.dock-tools').getByRole('button', { name: 'Trace', exact: true }).click();
   await page.getByLabel('Source file A').fill(join(gama, 'AGENTS.md'));
@@ -927,9 +869,6 @@ test('a step whose control is not on the screen is skipped: two projects, the co
     }),
   ).toBe(true);
   await expectPlaced(page, 'two projects');
-  // The control leaves while its step is on (the path traced takes the centre, without the pair): the
-  // next step, counted among what is left. The rest of the window is inert, so the click goes to the
-  // button directly.
   await page
     .locator('.tool-panel')
     .getByRole('button', { name: 'Trace', exact: true })
@@ -943,7 +882,6 @@ test('a step whose control is not on the screen is skipped: two projects, the co
   await onStep(page, left, 0);
   await primary(page).click();
   await onStep(page, left, 1);
-  // Home: the view leaves the screen and the tour ends.
   await page.getByRole('button', { name: 'Home', exact: true }).dispatchEvent('click');
   await expect(page.locator('.home-list')).toBeVisible();
   await expect(card(page)).toHaveCount(0);
@@ -956,7 +894,6 @@ test('the status step is skipped while the window has no Summary button, and tak
 }) => {
   await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
   const close = await enter(page, project());
-  // Without the Summary's button (the test takes the mark off it).
   await page.evaluate(() =>
     document
       .querySelectorAll('[data-tour="status"]')
@@ -970,7 +907,6 @@ test('the status step is skipped while the window has no Summary button, and tak
     await primary(page).click();
   }
   await expect(card(page)).toHaveCount(0);
-  // A stand-in for the Summary's button, at the right of the bottom bar.
   await page.evaluate(() => {
     const button = document.createElement('button');
     button.dataset.tour = 'status';
@@ -1027,7 +963,6 @@ async function newPage(
   return await context.newPage();
 }
 
-/** A server of this test only, with an empty state: `--port 0`, the URL printed at start. */
 async function startServer(state: string, home: string) {
   const child = spawn('python3', ['server/main.py', '--port', '0', '--state-dir', state], {
     cwd: process.cwd(),

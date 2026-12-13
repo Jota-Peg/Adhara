@@ -12,12 +12,6 @@ import type { MapFilter } from './mapFilters';
 import type { Model, Trace } from './types';
 import type { Theme } from './theme';
 
-/**
- * The centre: one view at a time. A traced path, a highlighted filter and a filter opened as a view take the
- * place of the view of the selection while they are open, the last one opened in front; closing it gives
- * back what was there before. Without them, the centre shows the view of the project that holds the
- * selection, or the map of a selection outside every open project.
- */
 export default function MapWorkspace({
   model,
   views,
@@ -37,16 +31,13 @@ export default function MapWorkspace({
 }: {
   model: Model;
   views: ScopeView[];
-  /** The view kept in the centre while the selection is a file outside every project (`Visit.held`). */
   held?: string;
   selected: string;
   theme: Theme;
   trace: Trace | null;
-  /** Navigation, as in the tree; `inherit` is the mode of the place clicked, for a view it opens. */
   onSelect: (id: string, inherit?: ViewMode) => void;
   onEdge: (id: string) => void;
   onMode: (path: string, mode: ViewMode) => void;
-  /** The map of a view on the context of its selected file, instead of its folder. */
   onFileContext: (path: string) => void;
   onClearTrace: () => void;
   activeFilter?: MapFilter;
@@ -58,8 +49,6 @@ export default function MapWorkspace({
   const paths = useMemo(() => scopePaths(model), [model]);
   const [modeHost, setModeHost] = useState<HTMLElement | null>(null);
   useEffect(() => setModeHost(document.getElementById('top-view-mode')), []);
-  // The results open now, in the order they were opened: the last one is in front. A new trace comes to
-  // the front again. Kept in a ref and updated while drawing, so the result opened shows in the same paint.
   const opened = useRef<{ order: string[]; trace: Trace | null }>({ order: [], trace: null });
   const present = [
     ...(trace ? ['trace'] : []),
@@ -141,8 +130,6 @@ export default function MapWorkspace({
         onFileContext={() => onFileContext(view.path)}
       />
     );
-  // A selection outside every open project (a target in a folder that is not open) has no view of its own:
-  // its map takes the centre, named by the breadcrumb.
   else if (selected)
     pane = (
       <section className="overview-pane">

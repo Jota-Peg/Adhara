@@ -1,8 +1,3 @@
-"""Project marks: the `expected` list of agent-architecture.json, in the audit, in compare-audit and in the app.
-
-On disposable trees only. Each case has its negative control: the same tree without the mark, or a mark that
-must not take the finding next to it.
-"""
 import contextlib
 import io
 import json
@@ -32,7 +27,6 @@ OUT = {'code': 'broken', 'in': 'AGENTS.md', 'to': 'out/report.md', 'reason': REA
 
 
 def manifest(*marks, **keys):
-    """An agent-architecture.json text, one mark per line (so each mark has a line of its own)."""
     if 'expected' in keys:
         return json.dumps(keys)
     body = ',\n'.join('    ' + json.dumps(mark) for mark in marks)
@@ -41,8 +35,6 @@ def manifest(*marks, **keys):
 
 
 def isolate_home(case, base):
-    """A HOME, a ceiling of the folders above and the managed folders inside `base`, for a test that opens the
-    app's Workspace: it reads no harness folder of the machine, whatever environment the test runs in."""
     base = Path(base).resolve()
     (base / 'home').mkdir(exist_ok=True)
     environment = {key: value for key, value in os.environ.items() if key not in external.ENV_VARS and key != protected.ENVIRONMENT}
@@ -106,8 +98,6 @@ class AuditTests(Marks):
         self.assertIsNone(plain['expectedHash'])
         self.assertFalse([item for item in plain['findings'] if 'expected' in item])
 
-        # The broken references of AGENTS.md and the unreachable notes: the broken one inside notes/loose.md
-        # is another class and stays active.
         self.mark({'code': 'broken', 'in': 'AGENTS.md', 'reason': REASON},
                   {'code': 'unreachable', 'in': 'notes/*.md', 'reason': 'Read on demand.'})
         marked = self.audit('--fail-on', 'broken', code=1)
@@ -117,7 +107,6 @@ class AuditTests(Marks):
             ('broken', 'AGENTS.md', 'docs/b.md', {'reason': REASON, 'mark': 0}),
             ('broken', 'AGENTS.md', 'out/report.md', {'reason': REASON, 'mark': 0}),
             ('unreachable', 'notes/loose.md', None, {'reason': 'Read on demand.', 'mark': 1})])
-        # Still listed, with their ids; out of the counts, the status and the gate.
         self.assertEqual({item['id'] for item in marked['findings']}, {item['id'] for item in plain['findings']})
         self.assertEqual(marked['summary']['byCode'], {'broken': 1})
         self.assertEqual(marked['summary']['bySeverity'], {'error': 0, 'incomplete': 0, 'warning': 1, 'info': 0})
@@ -126,7 +115,6 @@ class AuditTests(Marks):
         self.assertEqual(self.found(marked, 'broken', 'gone.md')[0].get('expected'), None)
         self.assertRegex(marked['expectedHash'], r'^[0-9a-f]{64}$')
 
-        # With every broken reference marked the gate passes; the unmarked tree still fails it.
         self.mark({'code': 'broken', 'in': '**', 'reason': REASON})
         whole = self.audit('--fail-on', 'broken', code=0)
         self.assertEqual((whole['status'], whole['gate']['matched']), ('pass', {'broken': 0}))
@@ -134,8 +122,6 @@ class AuditTests(Marks):
         self.assertEqual(self.found(whole, 'unreachable')[0].get('expected'), None)
 
     def test_a_mark_takes_the_outside_root_reading_of_the_same_reference(self):
-        # A link to a file found only at the repository above the root: outside-root in the checkout, broken in
-        # a copy of the root alone. The mark of the broken class holds in both.
         repository = self.make('repo', {'shared/up.md': '# Up\n'})
         (repository / '.git').mkdir()
         files = {**FILES, 'AGENTS.md': FILES['AGENTS.md'] + '[Up](shared/up.md)\n'}
@@ -148,7 +134,6 @@ class AuditTests(Marks):
                 report = self.audit(roots=[root])
                 self.assertEqual(self.found(report, code, 'shared/up.md')[0]['expected'], {'reason': REASON, 'mark': 0})
                 self.assertEqual(self.found(report, 'expected-unused'), [])
-                # The ambiguous class does not take it.
                 self.mark({**up, 'code': 'ambiguous'}, root=root)
                 self.assertNotIn('expected', self.found(self.audit(roots=[root]), code, 'shared/up.md')[0])
 
@@ -159,7 +144,6 @@ class AuditTests(Marks):
         for target in ('docs/b.md', 'out/report.md'):
             self.assertNotIn('expected', self.found(report, 'broken', target)[0])
         self.assertEqual(report['summary']['byCode']['broken'], 3)
-        # `to` is the target as written: the path it would resolve to is not the target.
         self.mark({'code': 'broken', 'in': 'AGENTS.md', 'to': './docs/a.md', 'reason': REASON})
         report = self.audit()
         self.assertNotIn('expected', self.found(report, 'broken', 'docs/a.md')[0])
@@ -182,10 +166,8 @@ class AuditTests(Marks):
         self.assertNotIn('conclusive', unused[0])
         self.assertNotIn('Not conclusive', unused[0]['message'])
         self.assertEqual(report['summary']['byCode']['expected-unused'], 1)
-        # The used mark yields none.
         self.assertEqual(len(unused), 1)
 
-        # A file above the size limit is listed but not read: the reading is partial.
         (self.root / 'docs/big.md').write_text('# Big\n' + 'x' * 2000 + '\n', encoding='utf-8')
         with mock.patch.object(scanner, 'MAX_BYTES', 1000):
             partial = self.audit()
@@ -193,7 +175,6 @@ class AuditTests(Marks):
         unused = self.found(partial, 'expected-unused')
         self.assertEqual([(item['pattern'], item['conclusive']) for item in unused], [('broken docs/*.md', False)])
         self.assertIn('Not conclusive', unused[0]['message'])
-        # Control: the same limit on a tree without a file above it is complete.
         (self.root / 'docs/big.md').unlink()
         with mock.patch.object(scanner, 'MAX_BYTES', 1000):
             complete = self.audit()
@@ -213,13 +194,11 @@ class AuditTests(Marks):
                 self.assertEqual(report['expectedHash'], None)
                 self.assertEqual({key: value for key, value in report['summary']['byCode'].items() if key != 'manifest'},
                                  plain['summary']['byCode'])
-        # `to` with unreachable, which has no target: refused, and the unreachable stays active.
         self.mark({'code': 'unreachable', 'in': 'notes/loose.md', 'to': 'x.md', 'reason': REASON})
         report = self.audit()
         self.assertEqual(self.manifest_warnings(report), [
             'Invalid expected mark 0, ignored: to does not apply to unreachable, which has no target.'])
         self.assertNotIn('expected', self.found(report, 'unreachable')[0])
-        # Control: the same mark without `to` takes it.
         self.mark({'code': 'unreachable', 'in': 'notes/loose.md', 'reason': REASON})
         report = self.audit()
         self.assertEqual(self.manifest_warnings(report), [])
@@ -252,8 +231,6 @@ class AuditTests(Marks):
              ['Invalid expected mark 0, ignored: to must be a text of 1 to 4096 characters.']),
             ({'expected': ['broken AGENTS.md', OUT]},
              ['Invalid expected mark 0, ignored: a mark must be a JSON object.']),
-            # The target and the files follow the rule of the reason, without its line breaks: they reach the row of an
-            # expected-unused on screen.
             ({'expected': [{**OUT, 'to': 'out/report.md\x1b[31m'}]},
              ['Invalid expected mark 0, ignored: to cannot have control characters or text direction marks.']),
             ({'expected': [{**OUT, 'to': 'out/\u202ereport.md'}]},
@@ -271,24 +248,20 @@ class AuditTests(Marks):
                 report = self.audit('--fail-on', 'broken', code=1)
                 self.assertEqual(self.manifest_warnings(report), warnings)
                 self.assertEqual(report['status'], 'fail')
-                # The rest of the audit is there: the broken references, and the valid marks of the list.
                 self.assertEqual(len(self.found(report, 'broken')), 4)
                 valid = isinstance(keys['expected'], list) and len(keys['expected']) <= 200 and OUT in keys['expected']
                 self.assertEqual('expected' in self.found(report, 'broken', 'out/report.md')[0], valid)
-        # Control: at the limit of 200 marks the list holds, and a reason of 500 characters with line breaks too.
         (self.root / 'agent-architecture.json').write_text(json.dumps({'expected': [{**OUT, 'reason': 'a\r\n' + 'x' * 497}] * 200}), encoding='utf-8')
         report = self.audit()
         self.assertEqual(self.manifest_warnings(report), [])
         self.assertEqual(self.found(report, 'broken', 'out/report.md')[0]['expected'], {'reason': 'a\n' + 'x' * 497, 'mark': 0})
         self.assertEqual(len(self.found(report, 'expected-unused')), 199)
-        # A manifest that is not JSON keeps its own warning and takes nothing.
         (self.root / 'agent-architecture.json').write_text('{"expected": [', encoding='utf-8')
         report = self.audit()
         self.assertEqual(len(self.found(report, 'manifest')), 1)
         self.assertFalse([item for item in report['findings'] if 'expected' in item])
 
     def test_6_no_reference_comes_from_the_expected_subtree(self):
-        # A `./x.md` inside a reason, and keys the reader extracts (path, target) inside the marks, valid or not.
         inside = [
             {**OUT, 'reason': 'See ./docs/other-missing.md and [x](gone2.md) and @docs/imported.md.'},
             {'code': 'broken', 'in': 'AGENTS.md', 'path': 'docs/ghost.md', 'target': 'docs/ghost2.md', 'reason': 'x'},
@@ -299,19 +272,15 @@ class AuditTests(Marks):
         report = self.audit()
         targets = {item.get('target') for item in report['findings']}
         self.assertEqual(targets & ghosts, set())
-        # A key after the marks keeps being read, on its own line: the only reference of the manifest.
         references = [(item['code'], item['target'], item['line']) for item in report['findings']
                       if item.get('path') == 'agent-architecture.json' and item['code'] not in {'manifest', 'expected-unused'}]
         self.assertEqual(references, [('broken', 'docs/after.md', 7)])
         self.assertEqual(self.found(report, 'broken', 'out/report.md')[0]['expected']['mark'], 0)
 
-        # Control: the same items under another key are references, read as any JSON is.
         (self.root / 'agent-architecture.json').write_text(json.dumps({'notes': inside}, indent=2), encoding='utf-8')
         control = {item.get('target') for item in self.audit()['findings'] if item.get('path') == 'agent-architecture.json'}
         self.assertEqual(control & ghosts, ghosts)
 
-        # The subtree is skipped in an agent-architecture.json that is not at a root too, and a repeated
-        # `expected` key is skipped whole.
         self.mark()
         nested = '{"expected": [{"path": "docs/nested-ghost.md"}],\n "expected": [{"target": "docs/nested-ghost2.md"}]}\n'
         (self.root / 'notes/agent-architecture.json').write_text(nested, encoding='utf-8')
@@ -319,7 +288,6 @@ class AuditTests(Marks):
         self.assertEqual({item.get('target') for item in report['findings']} & {'docs/nested-ghost.md', 'docs/nested-ghost2.md'}, set())
         (self.root / 'notes/agent-architecture.json').write_text(nested.replace('"expected"', '"notes"'), encoding='utf-8')
         control = {item.get('target') for item in self.audit()['findings'] if item.get('path') == 'notes/agent-architecture.json'}
-        # Every value of a repeated key is read as text, the one a JSON reader drops included.
         self.assertEqual(control & {'docs/nested-ghost.md', 'docs/nested-ghost2.md'}, {'docs/nested-ghost.md', 'docs/nested-ghost2.md'})
 
     def test_7_no_expected_gives_the_report_without_marks(self):
@@ -327,17 +295,14 @@ class AuditTests(Marks):
         size = (self.root / 'agent-architecture.json').stat().st_size
         marked = self.audit('--fail-on', 'broken', code=1)
         bare = self.audit('--fail-on', 'broken', '--no-expected', code=1)
-        # Negative control: with the marks the report is another.
         self.assertEqual(marked['summary']['expected']['total'], 1)
         self.assertTrue(self.manifest_warnings(marked))
         self.assertEqual(len(self.found(marked, 'expected-unused')), 1)
-        # The same manifest with an empty list of the same size: a project without marks.
         empty = '{"expected": []}'
         (self.root / 'agent-architecture.json').write_text(empty + ' ' * (size - len(empty)), encoding='utf-8')
         self.assertEqual(bare, self.audit('--fail-on', 'broken', code=1))
         self.assertIsNone(bare['expectedHash'])
         self.assertFalse([item for item in bare['findings'] if 'expected' in item or item['code'] in {'manifest', 'expected-unused'}])
-        # Even with --no-expected, the subtree is not read as references.
         self.mark({**OUT, 'reason': 'See ./docs/ghost.md.'})
         self.assertFalse(self.found(self.audit('--no-expected'), 'broken', 'docs/ghost.md'))
 
@@ -349,18 +314,14 @@ class AuditTests(Marks):
         self.mark({'code': 'broken', 'in': 'AGENTS.md', 'reason': 'Inner mark.'}, root=inner)
         both = self.audit(roots=[outer, inner])
         gone = {(item['root'], item['path']): item.get('expected') for item in self.found(both, 'broken', 'gone.md')}
-        # The inner finding is reported under the inner root, with the inner mark; the outer AGENTS.md, with the
-        # same relative path, is not taken by it.
         self.assertEqual(gone, {(0, 'AGENTS.md'): None, (1, 'AGENTS.md'): {'reason': 'Inner mark.', 'mark': 0}})
         unused = self.found(both, 'expected-unused')
         self.assertEqual([(item['root'], item['path'], item['pattern']) for item in unused],
                          [(0, 'agent-architecture.json', 'broken inner/AGENTS.md')])
-        # Control: with the outer root alone, inner/ is a folder of it, and the outer mark takes the finding.
         alone = self.audit(roots=[outer])
         gone = {item['path']: item.get('expected') for item in self.found(alone, 'broken', 'gone.md')}
         self.assertEqual(gone, {'AGENTS.md': None, 'inner/AGENTS.md': {'reason': 'Outer mark.', 'mark': 0}})
         self.assertEqual(self.found(alone, 'expected-unused'), [])
-        # The hash names the roots by index: the inner marks change it.
         self.assertNotEqual(both['expectedHash'], alone['expectedHash'])
 
     def test_scope_option_never_replaces_the_marks(self):
@@ -385,13 +346,10 @@ class AuditTests(Marks):
         self.assertNotEqual(self.audit()['expectedHash'], first)
         self.mark(OUT, {**second, 'reason': 'Other reason.'})
         self.assertNotEqual(self.audit()['expectedHash'], first)
-        # An invalid mark is not in it.
         self.mark(OUT, second, {'code': 'limit', 'in': '**', 'reason': REASON})
         self.assertEqual(self.audit()['expectedHash'], first)
 
     def test_a_mark_with_text_that_is_not_valid_unicode_is_refused_alone(self):
-        # A lone surrogate, written as a JSON escape, cannot be encoded: in the reason or the target it stopped the
-        # audit with an internal error. The mark is refused alone; the audit and the mark after it go on.
         utf8 = 'a text with a character that is not valid UTF-8 (a JSON escape such as \\udcff) is not accepted.'
         cases = {
             'reason': ({**OUT, 'reason': 'sur\udcffrogate'}, f'reason: {utf8}'),
@@ -411,8 +369,6 @@ class AuditTests(Marks):
                 self.assertRegex(report['expectedHash'], r'^[0-9a-f]{64}$')
 
     def test_the_marks_are_kept_out_of_the_reading_in_linear_time(self):
-        # A key repeated thousands of times next to many strings. Keeping the values of `expected` out of the reading
-        # must cost about what reading another key costs, in a manifest at a root and in one of a folder.
         def seconds(key, place):
             text = '{' + ','.join([f'"{key}":0'] * 6000) + ',"a":[' + ','.join(['""'] * 25000) + ']}'
             (self.root / place).write_text(text, encoding='utf-8')
@@ -430,7 +386,6 @@ class AuditTests(Marks):
                 self.assertLess(hidden / plain, 3, f'{plain:.2f}s with another key, {hidden:.2f}s with {project_marks.KEY}')
 
     def test_identical_unused_marks_on_one_line_have_ids_of_their_own(self):
-        # A manifest written on one line: three identical marks, and two whose `code in [to]` reads the same.
         same = {'code': 'broken', 'in': 'zz.md', 'reason': REASON}
         marks = [same, same, same, {'code': 'broken', 'in': 'a b', 'reason': REASON}, {'code': 'broken', 'in': 'a', 'to': 'b', 'reason': REASON}]
         (self.root / 'agent-architecture.json').write_text(json.dumps({'expected': marks}), encoding='utf-8')
@@ -451,11 +406,9 @@ class AuditTests(Marks):
         self.assertEqual(unused[1]['shadowedBy'], 0)
         self.assertEqual(unused[1]['message'], 'Expected mark without effect (broken AGENTS.md out/report.md): every observation it matches '
                                                'is taken first by an earlier mark, such as mark 0. Review or remove the mark.')
-        # Control: a mark that matches nothing says so.
         self.assertNotIn('shadowedBy', unused[2])
         self.assertEqual(unused[2]['message'], 'Expected mark without effect (broken docs/*.md): no observation of this project matched it. '
                                                'Review or remove the mark.')
-        # Shadowing is a fact of what was read: a partial reading leaves it conclusive.
         (self.root / 'docs/big.md').write_text('# Big\n' + 'x' * 2000 + '\n', encoding='utf-8')
         with mock.patch.object(scanner, 'MAX_BYTES', 1000):
             partial = {item['mark']: item for item in self.found(self.audit(), 'expected-unused')}
@@ -463,12 +416,10 @@ class AuditTests(Marks):
         self.assertIs(partial[2]['conclusive'], False)
 
     def test_past_its_budget_the_shadow_check_says_it_was_not_checked(self):
-        # Mark 0 takes the broken findings of two files; mark 1 matches neither, mark 2 is shadowed by mark 0.
         self.mark({'code': 'broken', 'in': '**', 'reason': 'Covers.'}, {'code': 'broken', 'in': 'zz/*.md', 'reason': 'Nothing there.'},
                   {'code': 'broken', 'in': 'notes/*.md', 'reason': 'Shadowed.'})
         unused = {item['mark']: item for item in self.found(self.audit(), 'expected-unused')}
         self.assertEqual((unused[2]['shadowedBy'], 'shadowedBy' in unused[1]), (0, False))
-        # Mark 1 spends the two comparisons: mark 2 is not checked, and says so, without shadowedBy.
         with mock.patch.object(project_marks, 'SHADOW_BUDGET', 2):
             unused = {item['mark']: item for item in self.found(self.audit(), 'expected-unused')}
         self.assertIn('no observation of this project matched it', unused[1]['message'])
@@ -478,7 +429,6 @@ class AuditTests(Marks):
                                                'Review or remove the mark.')
 
     def test_unused_marks_against_many_taken_files_cost_at_most_the_budget(self):
-        # Hostile marks that match nothing, each compared with every file an earlier mark took.
         deep = '/'.join(['a' * 200] * 8)
         for index in range(300):
             folder = self.root / deep / f'f{index}'
@@ -494,7 +444,6 @@ class AuditTests(Marks):
         with mock.patch.object(project_marks, 'SHADOW_BUDGET', 2_000):
             plain = min(seconds('--no-expected') for _ in range(2))
             marked = min(seconds() for _ in range(2))
-        # 150 marks against 300 files would be 45,000 comparisons; the budget stops at 2,000.
         self.assertLess(marked / plain, 4, f'{plain:.2f}s without marks, {marked:.2f}s with them')
 
 
@@ -513,13 +462,10 @@ class CompareTests(Marks):
         context = [item for item in result['findings'] if item['code'] == 'audit-context-differs']
         self.assertEqual([item['differs'] for item in context], [['expectedHash']])
         self.assertIn('Different project marks', context[0]['message'])
-        # Marks are not applied: nothing is new or resolved, and the marked finding persists.
         self.assertEqual((result['new'], result['resolved']), ([], []))
         self.assertEqual(self.compare(before, after, '--fail-on', 'audit-context-differs')[0], 1)
-        # Control: the same marks on both sides differ in nothing.
         code, same = self.compare(after, after)
         self.assertEqual((code, [item['code'] for item in same['findings']]), (0, []))
-        # A report without `expectedHash` counts as one without marks.
         old = json.loads(before.read_text(encoding='utf-8'))
         del old['expectedHash']
         self.assertEqual([item['code'] for item in self.compare(self.save('old.json', old), before)[1]['findings']], [])
@@ -530,7 +476,6 @@ class CompareTests(Marks):
         before = self.save('before.json', self.audit())
         with (self.root / 'AGENTS.md').open('a', encoding='utf-8') as handle:
             handle.write('[New](docs/new.md)\n')
-        # The audit of the revision alone passes: the mark takes the new reference.
         after = self.save('after.json', self.audit('--fail-on', 'broken', code=0))
         code, result = self.compare(before, after, '--fail-on', 'broken')
         self.assertEqual(code, 1)
@@ -538,7 +483,6 @@ class CompareTests(Marks):
         self.assertEqual([(item['code'], item['target'], item['expected']) for item in result['new']],
                          [('broken', 'docs/new.md', {'reason': REASON, 'mark': 0})])
         self.assertFalse([item for item in result['findings'] if item['code'] == 'audit-context-differs'])
-        # Control: an empty delta passes the same gate.
         self.assertEqual(self.compare(before, before, '--fail-on', 'broken')[0], 0)
 
     def test_8_lines_format(self):
@@ -558,19 +502,15 @@ class CompareTests(Marks):
             'agent-architecture.json:4 expected-unused ambiguous docs/*.md',
             'notes/loose.md:3 broken lost\\u202e.md',
         ])
-        # Same exit codes as the JSON.
         for gate in ('broken', 'any', 'audit-context-differs', 'unreachable'):
             with self.subTest(gate=gate):
                 self.assertEqual(self.compare(before, after, '--fail-on', gate, lines=True)[0],
                                  self.compare(before, after, '--fail-on', gate)[0])
         self.assertEqual(self.compare(before, after, '--fail-on', 'broken', lines=True)[0], 1)
-        # An empty delta prints nothing.
         self.assertEqual(self.compare(before, before, lines=True), (0, ''))
-        # An error is one line, with the exit code of an error.
         code, text = self.compare(before, self.folder / 'missing.json', lines=True)
         self.assertEqual(code, 2)
         self.assertRegex(text, r'^invalid-input: [^\n]+\n$')
-        # Bounded: 50 lines, then the count of the rest.
         with (self.root / 'AGENTS.md').open('a', encoding='utf-8') as handle:
             handle.write(''.join(f'[Gone {index}](gone/{index}.md)\n' for index in range(60)))
         code, text = self.compare(before, self.save('many.json', self.audit()), lines=True)
@@ -590,7 +530,6 @@ class CompareTests(Marks):
         self.assertTrue({'\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029'} <= set(breaks))
         text = cli._plain('x'.join(breaks))
         self.assertEqual(text.splitlines(), [text])
-        # End to end: a reason with LINE SEPARATOR and a file name with PARAGRAPH SEPARATOR forge no line.
         before = self.save('before.json', self.audit())
         self.mark({'code': 'broken', 'in': 'AGENTS.md', 'reason': 'one\u2028docs/forged.md:9 broken injected'})
         with (self.root / 'AGENTS.md').open('a', encoding='utf-8') as handle:
@@ -620,9 +559,7 @@ class CompareTests(Marks):
         after = self.save('after.json', self.audit())
         code, result = self.compare(before, after)
         self.assertEqual([(item['code'], item['severity']) for item in result['new']], [('basename-resolved', 'info')])
-        # Nothing the change made worse: no line, exit 0.
         self.assertEqual(self.compare(before, after, lines=True), (0, ''))
-        # Control: a new warning next to it is listed, alone.
         with (self.root / 'notes/loose.md').open('a', encoding='utf-8') as handle:
             handle.write('[Gone](gone-too.md)\n')
         self.assertEqual(self.compare(before, self.save('worse.json', self.audit()), lines=True), (0, 'notes/loose.md:4 broken gone-too.md\n'))
@@ -635,11 +572,9 @@ class CompareTests(Marks):
         after = self.save('after.json', self.audit())
         code, result = self.compare(before, after, '--fail-on', 'unreachable')
         self.assertEqual((code, result['gate']['matched']), (1, {'unreachable': 1}))
-        # The gate fails, and the line says why; the info finding it does not count stays out.
         self.assertEqual(self.compare(before, after, '--fail-on', 'unreachable', lines=True), (1, 'docs/orphan.md unreachable\n'))
         self.assertEqual(self.compare(before, after, '--fail-on', 'basename-resolved,unreachable', lines=True),
                          (1, 'docs/orphan.md unreachable\nnotes/loose.md:3 basename-resolved guide.md\n'))
-        # Control: without the gate, neither is listed.
         self.assertEqual(self.compare(before, after, lines=True), (0, ''))
 
     def test_lines_print_an_argument_error_on_one_line(self):
@@ -648,7 +583,6 @@ class CompareTests(Marks):
                 code, text = self.run_cli('compare-audit', '--before', self.folder / 'x.json', *options)
                 self.assertEqual(code, 2)
                 self.assertRegex(text, r'^invalid-input: [^\n]*--after[^\n]*\n$')
-        # Control: the same error without the format is the JSON of an error.
         code, text = self.run_cli('compare-audit', '--before', self.folder / 'x.json')
         self.assertEqual((code, json.loads(text)['kind']), (2, 'error'))
 
@@ -671,15 +605,12 @@ class AppTests(Marks):
         workspace = Workspace(self.folder / 'state')
         workspace.open(str(self.root))
         snapshot = workspace.snapshot()
-        # The reading outside the project stays inside the temporary folder.
         self.assertTrue(all(Path(item['path']).is_relative_to(self.folder.resolve()) for item in snapshot['external']))
         marked = [(issue['code'], issue.get('target'), issue['expected']) for issue in snapshot['issues'] if 'expected' in issue]
         self.assertEqual(marked, [('broken', 'out/report.md', {'reason': REASON, 'mark': 0})])
-        # The personal marks stay apart and empty: a project mark is not one of them.
         self.assertEqual(snapshot['expected'], {})
         self.assertEqual([(mark['root'], mark['mark'], mark['in'], mark['matched']) for mark in snapshot['marks']],
                          [(str(self.root), 0, 'AGENTS.md', 1), (str(self.root), 1, 'docs/*.md', 0)])
-        # The active observations of the screen are those the audit counts, code by code.
         report = self.audit()
         active = {}
         for issue in snapshot['issues']:
@@ -689,7 +620,6 @@ class AppTests(Marks):
         self.assertEqual(sum(1 for issue in snapshot['issues'] if 'expected' in issue), report['summary']['expected']['total'])
         unused = [issue for issue in snapshot['issues'] if issue['code'] == 'expected-unused']
         self.assertEqual([(issue['pattern'], issue['line']) for issue in unused], [('broken docs/*.md', 4)])
-        # Control: without the marks, the same finding is active.
         self.mark()
         workspace.refresh()
         snapshot = workspace.snapshot()

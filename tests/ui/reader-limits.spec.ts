@@ -3,10 +3,6 @@ import { enterProject, expectSummaryRow, openSummary, partialStatus, summaryRow 
 import { auditRow, auditRows, auditTab, showAudit } from './audit-list';
 import { runMenuAction, runMoreAction } from './more-menu';
 
-// A reading cut by the inventory limit, served by a mocked API: folders not read are never shown as
-// empty, the footer says "X de Y arquivos", a strip below the header says how many items were left out,
-// and the new codes have names and tones. Then relations cut by the cap: a footer link says so instead.
-// Other causes of a partial reading, read from real folders, are in partial-reading.spec.ts.
 test('reader limits: cut folders, partial reading warning and the new observation codes', async ({
   page,
 }) => {
@@ -107,18 +103,14 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   });
   await page.goto('/');
 
-  // Bottom bar: "Leitura parcial", in the warning colour, and no number; the Summary lists the cut with its base.
   const footer = page.locator('.status-bar');
   await expect(partialStatus(page)).toHaveText('Leitura parcial');
   await expect(partialStatus(page)).toHaveClass(/tone-warning/);
   await expect(footer).not.toContainText(/\d/);
-  // No strip across the window: the bar and the Summary say it.
   const strip = page.locator('.error-banner');
   await expect(strip).toHaveCount(0);
   await expectSummaryRow(page, 'scan', 'inventory', '3');
 
-  // Structure of the root: a folder not read and one read in part, never "0 itens". From Home, the list of
-  // projects, by the row of the project.
   await enterProject(page, 'limites');
   const structure = page
     .getByRole('region', { name: 'Estrutura de aae-reader-limits-fixture' })
@@ -129,15 +121,12 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   await expect(folder('parcial')).toHaveText('lida em parte · 1 item fora');
   await expect(structure.getByText('0 itens')).toHaveCount(0);
 
-  // The row of the Summary opens the limits of the audit; the new codes have their tone.
   await openSummary(page, 'scan');
   await summaryRow(page, 'inventory').getByRole('button').click();
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('limit');
-  // This model has no limit observation (only the cut inventory): the type is kept, with an empty list.
   await expect(auditRows(page)).toHaveCount(0);
   await expect(page.locator('.audit-empty')).toHaveText('Nenhuma observação deste tipo.');
-  // Every observation: the tone of each new code is in its line's class, the word in the tab.
   await showAudit(page, 'Todas');
   await expect(auditRows(page)).toHaveCount(3);
   const tone = (text: string) => auditRow(page, text).locator('.audit-line');
@@ -150,7 +139,6 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   await expect(
     page.getByRole('button', { name: /Ver detalhe: Destino acima do projeto aberto/ }),
   ).toHaveCount(1);
-  // Relations cut by the cap, with a complete inventory: the same warning, which says what was cut.
   Object.assign(model.stats, {
     inventory: { ...model.stats.inventory, complete: true, omitted: 0, omittedFiles: 0 },
     relations: { complete: false, omitted: 7, max: 100000 },
@@ -161,17 +149,12 @@ test('reader limits: cut folders, partial reading warning and the new observatio
   await expect(strip).toHaveCount(0);
   await expect(partialStatus(page)).toHaveClass(/tone-warning/);
   await expect(partialStatus(page)).toHaveAttribute('title', 'Leitura parcial (teto de relações)');
-  // The Summary: no item left out any more, and the relations the cap left out, with their base.
   await openSummary(page, 'scan');
   await expect(summaryRow(page, 'inventory')).toHaveCount(0);
   await expectSummaryRow(page, 'references', 'relations-cut', '7');
   expect(errors).toEqual([]);
 });
 
-// The cause of a folder read in part is what happened in that folder (`leftOutBy`), never a fact of the
-// whole reading: the limit cut `b` only, and `a` is out only for a name that is not UTF-8 (the minimal
-// case). `c` has both causes and keeps the guidance of the limit; `d` holds a folder of
-// illegible name, so its count is a minimum. Control: `b`, cut by the limit, keeps the words it had.
 test('reader limits: each folder says its own cause, and a minimum says "pelo menos"', async ({
   page,
 }) => {
@@ -266,7 +249,6 @@ test('reader limits: each folder says its own cause, and a minimum says "pelo me
     return route.fulfill({ status: 404, json: { error: `Operação inesperada ${path}` } });
   });
   await page.goto('/');
-  // From Home, the list of projects, by the row of the project.
   await enterProject(page, 'causas');
   const structure = page
     .getByRole('region', { name: 'Estrutura de aae-reader-causes-fixture' })
@@ -277,26 +259,21 @@ test('reader limits: each folder says its own cause, and a minimum says "pelo me
       .filter({ has: page.locator('.structure-open', { hasText: new RegExp(`^${name}$`) }) })
       .locator('.structure-listing');
 
-  // `a`: only the illegible name, though the reading hit the limit elsewhere.
   await expect(folder('a')).toHaveText('lida em parte · 1 item fora');
   await expect(folder('a')).toHaveAttribute('title', /não é UTF-8 válido/);
   await expect(folder('a')).not.toHaveAttribute('title', /limite de itens/);
-  // Control `b`: the limit only, the words of the limit.
   await expect(folder('b')).toHaveText('lida em parte · 24 itens fora');
   await expect(folder('b')).toHaveAttribute(
     'title',
     '1 item. O limite de itens parou no meio desta pasta: parte dos itens não foi listada nem lida. Pode faltar observação aqui, e referências para dentro dela são conferidas só por existência.',
   );
   await expect(folder('b')).not.toHaveAttribute('title', /UTF-8/);
-  // `c`: both causes, and what the limit means stays; no advice follows it.
   await expect(folder('c')).toHaveAttribute('title', /limite de itens.*UTF-8/);
   await expect(folder('c')).toHaveAttribute('title', /conferidas só por existência\.$/);
   await expect(folder('c')).not.toHaveAttribute('title', /Abra-a/);
-  // `d`: a minimum.
   await expect(folder('d')).toHaveText('lida em parte · pelo menos 1 item fora');
   await expect(folder('d')).toHaveAttribute('title', /O número é um mínimo/);
 
-  // The inspector of each folder: a file opens it, then the folder shows its overview there.
   const overview = async (name: string, text: string) => {
     await page.locator('.explorer .tree-item', { hasText: new RegExp(`^${name}$`) }).click();
     await expect(page.locator('.directory-overview h2')).toHaveText(name);
@@ -320,8 +297,6 @@ test('reader limits: each folder says its own cause, and a minimum says "pelo me
   expect(errors).toEqual([]);
 });
 
-// The Help said the item limit was "per project": it is one budget, divided among the open projects
-// (docs/reading-model.md, "Inventory and existence index").
 test('help: the item limit is divided among the open projects, in both languages', async ({
   page,
 }) => {

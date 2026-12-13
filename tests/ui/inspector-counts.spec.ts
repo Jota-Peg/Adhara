@@ -16,8 +16,6 @@ import {
 } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// What the inspector counts (distinct files, relations, self-references apart), the audit
-// total next to the CLI's, and wikilinks resolved by the name a file declares in its frontmatter.
 const files: Record<string, string> = {
   'AGENTS.md':
     '# Pacote\n[P](shared/politica.md)\n[Guia](guide.md)\nVer [[folha-c-slug]] e [[dup-slug]].\nOutra vez: [P](shared/politica.md)\n[Execução](run/saida.md)\n',
@@ -38,13 +36,11 @@ const files: Record<string, string> = {
 function fixture() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-inspector-counts-')), 'pacote');
   writeTree(root, files);
-  // Listed, never followed, and never counted as a file (as `find -type f`).
   symlinkSync('guide.md', join(root, 'atalho.md'));
   return root;
 }
 
 async function search(page: Page, text: string, name: string) {
-  // Ctrl+K: the search of the explorer, also on Home, where the explorer comes in only when asked for.
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill(text);
   await page.locator('.search-results button', { hasText: name }).first().click();
@@ -70,7 +66,6 @@ test('inspector counts distinct files and relations, keeps self-references apart
   const listing = readdirSync(root, { recursive: true }).map(String).sort();
   const model = await (await openOnlyWithWorkspace(page, root))();
   await page.goto('/');
-  // The Summary counts real files like stats.files and `aae audit` metrics.files: the symlink is not one.
   expect(model.nodes.some((node: any) => node.kind === 'symlink')).toBe(true);
   expect([model.stats.files, model.stats.unresolvedTargets]).toEqual([
     Object.keys(files).length,
@@ -90,11 +85,9 @@ test('inspector counts distinct files and relations, keeps self-references apart
   await expect(outgoingHeading.locator('h3')).toHaveText('Para onde aponta');
   await expect(outgoingHeading.locator('.count')).toHaveText('1 destino · 1 relação');
   await expect(outgoingHeading.locator('.self-count')).toHaveText('+ 1 autorreferência');
-  // AGENTS.md cites it twice and guide.md once: 2 files, 3 relations; its own link is apart.
   await expect(incomingHeading.locator('h3')).toHaveText('Quem aponta para ele');
   await expect(incomingHeading.locator('.count')).toHaveText('2 arquivos · 3 relações');
   await expect(incomingHeading.locator('.self-count')).toHaveText('+ 1 autorreferência');
-  // One line per citing file: AGENTS.md's two citations share a line, each line number with its evidence.
   const incoming = page.locator('.relation-list').nth(1).locator('.relation-row');
   await expect(incoming).toHaveCount(3);
   await expect(incoming.filter({ hasText: 'AGENTS.md' }).locator('.relation-evidence')).toHaveCount(
@@ -104,11 +97,8 @@ test('inspector counts distinct files and relations, keeps self-references apart
   await expect(incoming.last().locator('.relation-target')).toContainText('politica.md');
   await expect(page.locator('.relation-list').nth(1).locator('.self-mark')).toHaveCount(1);
   await expect(page.locator('.relation-scope-note')).toHaveCount(0);
-  // The map badge says what the inspector and the Structure say: the files that reference it and its
-  // targets, distinct, without the self-reference.
   const badge = page.locator('.file-tile.focused .tile-foot > span').last();
   await expect(badge).toHaveText(/↙ 2\s*↗ 1/);
-  // The words of the numbers are the name for a screen reader; no tooltip repeats them.
   await expect(badge).toHaveAttribute(
     'aria-label',
     'citado por 2 arquivos · aponta para 1 arquivo',
@@ -134,7 +124,6 @@ test('inspector counts distinct files and relations, keeps self-references apart
     await runMoreAction(page, `Ativar tema ${next}`);
   }
 
-  // A script is inventoried but never read for references; citations inside it are not relations.
   await page.getByLabel('Limpar busca').click();
   await search(page, 'scripts/check', 'scripts/check.py');
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
@@ -166,8 +155,6 @@ test('the Audit counts the observations of the scan and does not mention the CLI
   await page.goto('/');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   await expect(auditTab(page, 'Todas')).toHaveText(`Todas ${model.issues.length}`);
-  // The two notes the CLI adds are on their relations here; the difference of totals is in the user
-  // guide, not on the screen, on every level.
   const audit = page.locator('.audit-content');
   await expect(audit).not.toContainText('aae audit');
   await expect(audit).not.toContainText('CLI');
@@ -186,7 +173,6 @@ test('wikilink resolved by the declared frontmatter name: label, note without gu
   const edge = model.edges.find((item: any) => item.raw === 'folha-c-slug');
   expect([edge.target, edge.resolvedBy]).toEqual([join(root, 'folha_c.md'), 'frontmatter-name']);
   await page.goto('/');
-  // Home lists the projects, without the explorer: the tree is in the project.
   await enterProject(page);
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
@@ -204,7 +190,6 @@ test('wikilink resolved by the declared frontmatter name: label, note without gu
   await expect(evidenceNote).not.toContainText('Confira se é o destino pretendido');
   await page.locator('.evidence-item').getByRole('button', { name: 'folha_c.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('folha_c.md');
-  // The declared name is a fact of the file's "…".
   const declared = page.locator('#inspector-file-menu .menu-info', { hasText: 'Nome declarado' });
   expect(await fileFacts(page)).toContain('Nome declarado: folha-c-slug');
   for (const [theme, next] of [
@@ -217,12 +202,10 @@ test('wikilink resolved by the declared frontmatter name: label, note without gu
     await page.keyboard.press('Escape');
     await runMoreAction(page, `Ativar tema ${next}`);
   }
-  // A declared name equal to the file name adds nothing.
   await search(page, 'docs/unico', 'docs/unico.md');
   expect((await fileFacts(page)).filter((fact) => fact.startsWith('Nome declarado'))).toEqual([]);
   await page.getByLabel('Limpar busca').click();
 
-  // Two files declaring the same name: ambiguous, every candidate listed, none chosen.
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   await showAudit(page, 'Todas', 'ambiguous');
   const ambiguity = await openAuditDetail(auditRow(page, 'dup-slug'));

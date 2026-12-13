@@ -1,10 +1,3 @@
-"""Reader under limits and syntax that is not a reference.
-
-Disposable trees only, with low limits by monkeypatch. Each rule has its negative
-control next to it: the similar case that must not change. The base of every tree
-holds a `.git`, so the probe above the opened root stops right there unless a
-test builds its own ancestors.
-"""
 import contextlib
 import io
 import json
@@ -72,14 +65,11 @@ def below(path, root):
 
 
 class InventoryByLevels(ReaderCase):
-    """Breadth-first inventory; a complete one keeps the earlier set and order of nodes."""
-
     def test_a_deep_folder_no_longer_takes_the_budget_of_its_siblings(self):
         model = self.scan({'AGENTS.md': '# E\n', 'a/b/c/d/e/f.md': '# fundo\n', 'z/topo.md': '# topo\n'}, limit=6)
         ids = {node['id'] for node in model['nodes']}
         self.assertIn(self.path('z/topo.md'), ids)
         self.assertNotIn(self.path('a/b/c/d/e/f.md'), ids)
-        # Depth-first, a/ would have taken every element before z/ was listed.
 
     def test_control_a_complete_inventory_keeps_the_depth_first_order(self):
         model = self.scan({'AGENTS.md': '# E\n', 'b.md': '# b\n', 'a/x.md': '# x\n', 'a/y/z.md': '# z\n', 'c/w.md': '# w\n', 'a-b/v.md': '# v\n'})
@@ -93,8 +83,6 @@ class InventoryByLevels(ReaderCase):
 
 
 class LookupAndCascade(ReaderCase):
-    """Past the budget, names only; the cascade consults the inventory and that index."""
-
     FILES = {'CLAUDE.md': 'Rode `scripts/run.sh` antes.\n',
              'docs/guia.md': 'Use `scripts/run.sh`.\n', 'docs/nome.md': 'Depois `run.sh`.\n', 'docs/outro.md': '# x\n',
              'scripts/run.sh': 'echo ok\n'}
@@ -126,10 +114,9 @@ class LookupAndCascade(ReaderCase):
         self.assertEqual([below(c, self.root) for c in ambiguous['candidates']], ['a/comum.md', 'zz/fundo/comum.md'])
         self.assertEqual(ambiguous['candidatesTotal'], 2)
         self.assertIn('1 beyond the inventory', ambiguous['message'])
-        self.assertEqual(ambiguous['message'].params['hidden'], 1)  # the fact the interface reads
+        self.assertEqual(ambiguous['message'].params['hidden'], 1)
         self.assertIn('1 além do inventário', portuguese(ambiguous['message']))
         complete = self.scan()
-        # Control: with every candidate inventoried the sentence says so, and has no `hidden`.
         whole = next(i for i in complete['issues'] if i['code'] == 'ambiguous')['message']
         self.assertEqual(whole, 'Ambiguous reference: comum.md (2 candidates in the inventory; none was chosen).')
         self.assertNotIn('hidden', whole.params)
@@ -147,8 +134,6 @@ class LookupAndCascade(ReaderCase):
 
 
 class Unverified(ReaderCase):
-    """Absence that cannot be affirmed is `unverified`, never `broken`."""
-
     def test_lookup_limit_makes_cascade_references_unverified(self):
         model = self.scan({'AGENTS.md': '`docs/falta.md`\n[[nota]]\n[Rel](./fora.md)\n', 'b/x.md': '# x\n', 'c/y.md': '# y\n', 'd/z.md': '# z\n'},
                           limit=3, lookup=2)
@@ -159,7 +144,6 @@ class Unverified(ReaderCase):
         entry = self.path('AGENTS.md')
         self.assertEqual(unverified['docs/falta.md']['legacyId'], scanner.identity('broken', 'Target not found: docs/falta.md', entry, 1))
         self.assertEqual(self.status(model, self.path('docs/falta.md')), 'unverified')
-        # Control: an anchored reference does not depend on the index and stays broken.
         self.assertEqual(self.issues(model, 'broken'), [('AGENTS.md', 3, './fora.md')])
         self.assertIn('at least', next(i['message'] for i in model['issues'] if i['code'] == 'limit' and 'Inventory limit' in i['message']))
 
@@ -170,32 +154,27 @@ class Unverified(ReaderCase):
                  'z/c.md': '---\nname: dupla\n---\n' + big, 'z/sem.md': '# sem frontmatter\n' + big}
         model = self.scan(files, text=80)
         self.assertEqual(next(n for n in model['nodes'] if n['id'] == self.path('z/a.md'))['analysis'], 'skipped')
-        # One declarer: resolved by its frontmatter name; several: ambiguous; none: broken, now affirmed.
         edge = self.edge(model, 'AGENTS.md', 'unica')
         self.assertEqual((edge['target'], edge['resolvedBy']), (self.path('z/a.md'), 'frontmatter-name'))
         ambiguous = next(i for i in model['issues'] if i['code'] == 'ambiguous')
         self.assertEqual((ambiguous['target'], ambiguous['candidates']), ('dupla', [self.path('z/b.md'), self.path('z/c.md')]))
         self.assertEqual(self.issues(model, 'broken'), [('AGENTS.md', 3, 'nenhuma'), ('AGENTS.md', 4, 'pasta/nenhuma')])
         self.assertFalse([i for i in model['issues'] if i['code'] == 'unverified'])
-        # Past the inventory limit, the declarer is found by its header too: an unscanned destination.
         cut = self.scan(limit=3, text=80)
         edge = self.edge(cut, 'AGENTS.md', 'unica')
         self.assertEqual((edge['target'], edge['resolvedBy'], self.status(cut, edge['target'])), (self.path('z/a.md'), 'frontmatter-name', 'unscanned'))
 
     def test_control_an_unreadable_header_keeps_the_bare_wikilink_unverified(self):
         make(self.root, {'AGENTS.md': '[[nota]]\n[[pasta/nota]]\n'})
-        os.mkfifo(self.root / 'especial.md')  # listed, never read: not a regular file
+        os.mkfifo(self.root / 'especial.md')
         model = self.scan()
         self.assertEqual([(i['target'], i['reason']) for i in model['issues'] if i['code'] == 'unverified'], [('nota', 'frontmatter')])
         self.assertEqual(self.issues(model, 'broken'), [('AGENTS.md', 2, 'pasta/nota')])
         (self.root / 'especial.md').unlink()
-        # Control: nothing left unread, the same wikilink is affirmed broken.
         self.assertEqual(self.issues(self.scan(), 'broken'), [('AGENTS.md', 1, 'nota'), ('AGENTS.md', 2, 'pasta/nota')])
 
 
 class Listings(ReaderCase):
-    """A folder not read is not shown as an empty folder."""
-
     FILES = {'CLAUDE.md': '# raiz\n', **{f'a/{i}.md': 'x\n' for i in range(5)}, 'vazia/': '', 'z/x.md': 'x\n', 'z/y.md': 'y\n'}
 
     def test_partial_unread_and_empty_folders_differ(self):
@@ -210,7 +189,6 @@ class Listings(ReaderCase):
         message = next(i['message'] for i in model['issues'] if i['code'] == 'limit')
         self.assertIn('folders read in part: 1; folders not read: 1; items left out of the inventory: 3.', message)
         self.assertIn('checked only for existence', message)
-        # The numbers are also facts the interface reads, and the Portuguese of the sentence is what it was.
         self.assertEqual({name: message.params[name] for name in ('partial', 'unread', 'omitted', 'minimum')}, {'partial': 1, 'unread': 1, 'omitted': 3, 'minimum': False})
         self.assertIn('1 pasta(s) lida(s) em parte e 1 não lida(s), com 3 elemento(s) fora do inventário', portuguese(message))
         self.assertIn('conferidas só por existência', portuguese(message))
@@ -236,15 +214,12 @@ class Listings(ReaderCase):
 
 
 class TextBudget(ReaderCase):
-    """Priority by kind and Markdown first; one budget finding per root, checkable against a list."""
-
     def test_budget_findings_are_one_per_root_and_match_the_unanalyzed_list(self):
         files = {'AGENTS.md': '# E\n', 'a.json': '{}\n', 'docs/z.md': '# z\n', 'logs/1.txt': 'x' * 50 + '\n', 'logs/2.txt': 'y' * 50 + '\n',
                  'big.md': 'g' * 300 + '\n'}
         with mock.patch.object(scanner, 'MAX_BYTES', 200):
             model = self.scan(files, text=8)
         nodes = {below(n['id'], self.root): n for n in model['nodes']}
-        # Markdown before other text: docs/z.md (deeper) takes the budget a.json (shallower) would have taken.
         self.assertEqual({path for path, n in nodes.items() if n.get('analysis') == 'parsed'}, {'AGENTS.md', 'docs/z.md'})
         limits = [i for i in model['issues'] if i['code'] == 'limit']
         self.assertEqual(sorted(below(i['node'], self.root) for i in limits), ['.', 'big.md'])
@@ -268,9 +243,6 @@ class TextBudget(ReaderCase):
 
 
 class RelationCap(ReaderCase):
-    """Relations cut by MAX_EDGES: one left out takes the observation on its reference with it, the observations
-    that no relation carries have their own cap, and `unreachable` is not conclusive."""
-
     FILES = {'AGENTS.md': '[a](a.md)\n[falta](falta.md)\n`comum.md`\n', 'a.md': '[b](b.md)\n[falta2](falta2.md)\n', 'b.md': '# b\n',
              'x/comum.md': '# x\n', 'y/comum.md': '# y\n'}
 
@@ -282,12 +254,9 @@ class RelationCap(ReaderCase):
         self.assertEqual(cut['stats']['relations'], {'complete': False, 'omitted': 3, 'max': 1})
         references = lambda model: sorted((i['code'], i['target']) for i in model['issues'] if i['code'] not in {'limit', 'unreachable'})
         self.assertEqual(references(whole), [('ambiguous', 'comum.md'), ('broken', 'falta.md'), ('broken', 'falta2.md')])
-        # The two links to missing files are past the cap: no placeholder and no observation, and the cut is counted.
-        # The ambiguity, which has no relation, is within the cap of its own.
         self.assertEqual(references(cut), [('ambiguous', 'comum.md')])
         self.assertEqual([n['id'] for n in cut['nodes'] if n['kind'] == 'unresolved'], [])
         self.assertEqual(cut['stats']['observations'], {'complete': True, 'omitted': 0, 'max': 1})
-        # b.md is reached only through a relation the cap left out: reported, but not as a fact.
         unreachable = {below(i['node'], self.root): i for i in cut['issues'] if i['code'] == 'unreachable'}
         self.assertFalse(unreachable['b.md']['conclusive'])
         self.assertIn('Not conclusive', unreachable['b.md']['message'])
@@ -298,8 +267,6 @@ class RelationCap(ReaderCase):
 
 
 class AmbiguousSeverity(ReaderCase):
-    """A bare-name ambiguity is info in an absolute audit; a new one fails compare-audit --fail-on any."""
-
     def invoke(self, *arguments):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
@@ -313,7 +280,7 @@ class AmbiguousSeverity(ReaderCase):
         code, after = self.invoke('audit', '--root', self.root, '--fail-on', 'any')
         severities = {f['target']: f['severity'] for f in after['findings'] if f['code'] == 'ambiguous'}
         self.assertEqual(severities, {'guia.md': 'info', 'ref/manual.md': 'warning'})
-        self.assertEqual((code, after['gate']['matched']), (1, {'ambiguous': 1}))  # only the one written with a folder
+        self.assertEqual((code, after['gate']['matched']), (1, {'ambiguous': 1}))
         files = [self.base / 'antes.json', self.base / 'depois.json']
         for path, report in zip(files, (before, self.invoke('audit', '--root', self.root)[1])):
             path.write_text(json.dumps(report), encoding='utf-8')
@@ -324,8 +291,6 @@ class AmbiguousSeverity(ReaderCase):
 
 
 class NotReferences(ReaderCase):
-    """Syntax that is not a reference leaves no edge, placeholder or finding; each counted by reason."""
-
     def ignored(self, model):
         return {reason: count for reason, count in model['stats']['ignored'].items() if count}
 
@@ -334,7 +299,7 @@ class NotReferences(ReaderCase):
                                          '`registros/2026-01-01-x.md`\n`docs/XX.md`\n'), 'docs/XX.md': '# existe\n'})
         self.assertEqual(self.ignored(model), {'variable': 1, 'template': 4})
         self.assertEqual(self.issues(model, 'broken'), [('AGENTS.md', 4, 'registros/2026-01-01-x.md')])
-        self.assertEqual(self.edge(model, 'AGENTS.md', 'docs/XX.md')['resolvedBy'], 'file')  # exists: kept
+        self.assertEqual(self.edge(model, 'AGENTS.md', 'docs/XX.md')['resolvedBy'], 'file')
         self.assertFalse(any('$DADOS' in n['id'] or 'YYYY' in n['id'] for n in model['nodes']))
 
     def test_leading_elision_resolves_by_suffix_and_a_middle_one_is_ignored(self):
@@ -349,10 +314,8 @@ class NotReferences(ReaderCase):
                 '| [[guia\\|o guia]] | x |\n[[ nota ]] [[a=b]]\n')
         model = self.scan({'AGENTS.md': text, 'memoria/2026-11-10.md': '# dia\n', 'memoria/202611111230.md': '# id\n',
                            'decisoes.md': '# d\n', 'guia.md': '# g\n', 'nota.md': '# n\n', 'a=b.md': '# código que existe\n'})
-        # Code-like text that does not resolve: ignored. Code-like text that resolves: a relation.
         self.assertEqual(self.ignored(model), {'code': 3})
         self.assertEqual(self.edge(model, 'AGENTS.md', 'a=b')['target'], self.path('a=b.md'))
-        # Dates, numeric ids, block references, escaped table aliases and padded names are notes.
         targets = {e['raw']: below(e['target'], self.root) for e in model['edges'] if e['kind'] == 'wiki' and e['resolvedBy']}
         self.assertEqual(targets, {'2026-11-10': 'memoria/2026-11-10.md', '202611111230': 'memoria/202611111230.md', 'decisoes#^d1': 'decisoes.md',
                                    'guia': 'guia.md', 'nota': 'nota.md', 'a=b': 'a=b.md'})
@@ -363,7 +326,6 @@ class NotReferences(ReaderCase):
                            'dados/lista.json': '[{"source": "fonte-a", "path": "modelos/carta.md"}]\n',
                            'plugin.json': '{"skills": "skills/ausente.md"}\n'})
         self.assertEqual(self.ignored(model), {'manifest-key': 3})
-        # Control: a manifest keeps its keys; an inline ./path in any JSON is still a reference.
         self.assertEqual(sorted(self.issues(model, 'broken')), [('plugin.json', 1, 'skills/ausente.md'), ('tsconfig.json', 1, './falta.md')])
 
     def test_fenced_blocks_keep_shell_paths_and_drop_what_does_not_resolve_elsewhere(self):
@@ -381,8 +343,6 @@ class NotReferences(ReaderCase):
                            'docs/x.md': '# x\n', 'docs/y.py': 'pass\n'})
         self.assertEqual(self.edge(model, 'AGENTS.md', 'docs/x.md:41')['target'], self.path('docs/x.md'))
         self.assertEqual(self.edge(model, 'AGENTS.md', 'docs/y.py:2,6-9')['target'], self.path('docs/y.py'))
-        # Control: the file absent is still reported, with the reference as written; a bare name
-        # follows the rule of the written form (unresolved-name), as without the line address.
         self.assertEqual(self.issues(model, 'broken'), [('AGENTS.md', 1, 'docs/arquivo.md:41'), ('AGENTS.md', 1, './z.md:41-42')])
         self.assertEqual(self.issues(model, 'unresolved-name'), [('AGENTS.md', 1, 'arquivo.md:41')])
 
@@ -391,10 +351,8 @@ class NotReferences(ReaderCase):
                                         'Nota ./docs/guia.md[1] e <td>./docs/celula.md</td>\n(ver ./docs/a.md), ./docs/b.md, (pasta ./docs/sub), ./docs/sub/,\n',
                            'docs/a.md': '# a\n', 'docs/b.md': '# b\n', 'docs/sub/c.md': '# c\n'})
         self.assertEqual(self.ignored(model), {'cut': 3})
-        # A match that ends with an extension is a file, whatever follows it.
         self.assertEqual(self.issues(model, 'broken'), [('AGENTS.md', 2, './saida/x.md'), ('AGENTS.md', 3, './docs/guia.md'), ('AGENTS.md', 3, './docs/celula.md')])
-        # Control: parentheses and commas never cut a path.
-        self.assertEqual({e['raw'] for e in model['edges'] if e['line'] == 4}, {'./docs/a.md', './docs/b.md', './docs/sub'})  # sub/ is the same relation
+        self.assertEqual({e['raw'] for e in model['edges'] if e['line'] == 4}, {'./docs/a.md', './docs/b.md', './docs/sub'})
 
     def test_txt_is_data_except_explicit_links(self):
         model = self.scan({'AGENTS.md': '# E\n', 'logs/hashes.txt': 'f1ac5a0a  ./saida-1.txt\n`a.md` [[nota]] ~/x/y.md\n[link](falta.md)\n@importado.md\n'})
@@ -403,24 +361,16 @@ class NotReferences(ReaderCase):
 
 
 class RootDot(ReaderCase):
-    """A `./` mention in backticks or prose also tries the opened root (root-dot)."""
-
     def test_dot_mentions_fall_back_to_the_root_and_links_stay_strict(self):
         model = self.scan({'CLAUDE.md': '# raiz\n', 'y.md': '# y\n', 'vendor/R.md': '# r\n',
                            'notas/x/README.md': 'Base: `./vendor/R.md` e ./vendor/R.md.\n[y](./y.md)\n`./nao-existe.md`\n[sobe](../falta.md)\n'})
         self.assertEqual(self.edge(model, 'notas/x/README.md', './vendor/R.md')['resolvedBy'], 'root-dot')
-        self.assertEqual(model['stats']['resolution']['root-dot'], 1)  # backticks and prose on one line: one relation
+        self.assertEqual(model['stats']['resolution']['root-dot'], 1)
         self.assertEqual(self.issues(model, 'broken'), [('notas/x/README.md', 2, './y.md'), ('notas/x/README.md', 3, './nao-existe.md'),
                                                         ('notas/x/README.md', 4, '../falta.md')])
 
 
 class OutsideRoot(unittest.TestCase):
-    """A destination missing in the opened root but present elsewhere in its repository is `outside-root`.
-
-    The probe runs only when an ancestor of the opened root, within three levels, has .git; it
-    tests the ancestors up to that one, by existence only, never through a link or out of it.
-    """
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='aae-outside-')
         self.addCleanup(self.temp.cleanup)
@@ -437,7 +387,6 @@ class OutsideRoot(unittest.TestCase):
         source = str(package / 'skill.md')
         self.assertEqual(found['memoria/x.md']['legacyId'], scanner.identity('broken', 'Target not found: memoria/x.md', source, 1))
         self.assertEqual(found['acima.md']['legacyId'], scanner.identity('unresolved-name', scanner.LEGACY_MESSAGES['unresolved-name'].format(raw='acima.md'), source, 2))
-        # The message says where: in the same repository, the ancestor by name, how far up and the path relative to the root.
         self.assertIn('in the same repository (that of projeto, with .git)', found['memoria/x.md']['message'])
         self.assertIn('in the ancestor projeto (.., 1 level above the open folder), at ../memoria/x.md', found['memoria/x.md']['message'])
         said = portuguese(found['memoria/x.md']['message'])
@@ -451,7 +400,6 @@ class OutsideRoot(unittest.TestCase):
             self.assertEqual(shown, target)
             self.assertFalse([root for root in roots if shown == root or shown.startswith(root + '/')], shown)
         self.assertEqual(next(n for n in model['nodes'] if n['id'] == str(project / 'memoria/x.md'))['status'], 'external')
-        # Control: absent above too, still broken.
         self.assertEqual([i['target'] for i in model['issues'] if i['code'] == 'broken'], ['memoria/falta.md'])
         self.assertEqual(model['stats']['probe'], {'maxLevels': 3, 'ancestors': [
             {'root': str(package), 'levels': 1, 'stop': 'git', 'repository': '..', 'probes': 3}]})
@@ -461,7 +409,6 @@ class OutsideRoot(unittest.TestCase):
         self.assertNotIn(str(self.base), json.dumps(report['findings']))
 
     def test_without_a_repository_above_there_is_no_probe(self):
-        # A repository kept in a personal folder: the folder above holds the user's own files.
         home = make(self.base / 'home', {'.claude/settings.json': '{}\n', 'docs/guia.md': '# g\n', 'notas.md': '# r\n',
                                          'proj/.git/': '', 'proj/CLAUDE.md': '`.claude/settings.json` `docs/guia.md` `notas.md`\n'})
         model = scanner.scan([str(home / 'proj')])
@@ -483,8 +430,6 @@ class OutsideRoot(unittest.TestCase):
         self.assertEqual([(i['code'], i['target']) for i in model['issues'] if i.get('target')], [('broken', 'x/longe.md')])
 
     def test_a_dot_mention_that_climbs_never_reaches_the_probe(self):
-        # Regression: `./` followed by enough `../` to leave the root would have made the
-        # probe an existence oracle for any absolute path.
         up = '../' * 30
         deep = self.base / 'proj' / 'r' / '/'.join(f'd{i}' for i in range(30))
         make(self.base / 'proj', {'.git/': '', 'r/AGENTS.md': '# e\n'})
@@ -493,7 +438,6 @@ class OutsideRoot(unittest.TestCase):
         self.assertFalse([i for i in model['issues'] if i['code'] == 'outside-root'])
         self.assertEqual(sorted(i['code'] for i in model['issues'] if i.get('target')), ['broken', 'broken'])
         self.assertFalse([n['id'] for n in model['nodes'] if '..' in n['id'].split('/')])
-        # The reference of "Alterações" saved by this reader loads again (no `..` in a marker id).
         state = self.base / 'estado'
         state.mkdir()
         root = str(self.base / 'proj' / 'r')
@@ -504,7 +448,6 @@ class OutsideRoot(unittest.TestCase):
         self.assertIsNotNone(reference)
 
     def test_the_probe_never_follows_a_link(self):
-        # Regression: a subfolder of someone else's repository, which plants `evil -> /`.
         repo = make(self.base / 'repo', {'.git/': '', 'r/AGENTS.md': '# e\n', 'r/x.md': '[a](evil/etc/passwd) [c](evil/nao/existe.md)\n',
                                          'real/y.md': '# y\n', 'r/y.md': '[y](link/y.md)\n'})
         os.symlink('/', repo / 'evil')
@@ -519,11 +462,8 @@ class OutsideRoot(unittest.TestCase):
         model = scanner.scan([str(package)])
         edges = {e['raw']: (e['target'], e['resolvedBy']) for e in model['edges'] if e['kind'] == 'path' and e['source'].endswith('/docs/x.md')}
         self.assertEqual(edges['pacote/a/b.md'], (str(package / 'a/b.md'), 'root'))
-        # A top-level folder with the root's name is tried first, as from the root.
         self.assertEqual(edges['pacote/y.md'], (str(package / 'pacote/y.md'), 'root'))
-        # Control: absent from the root too, still broken (never outside-root: the probe only looks above).
         self.assertEqual([(i['code'], i['target']) for i in model['issues'] if i.get('target')], [('broken', 'pacote/a/falta.md')])
-        # Past the inventory limit, the same step finds it by existence.
         with mock.patch.object(scanner, 'MAX_FILES', 6):
             cut = scanner.scan([str(package)])
         edge = next(e for e in cut['edges'] if e['raw'] == 'pacote/a/b.md' and e['source'] == str(package / 'leia.md'))
@@ -536,9 +476,6 @@ class OutsideRoot(unittest.TestCase):
 
 
 class FindingDetails(ReaderCase):
-    """Reference findings carry evidence, syntax and form; unchanged findings keep their ids."""
-
-    # aae audit ids of this tree under the reader before the limit and syntax rules (none of its cases is touched by them).
     GOLDEN = {('ambiguous', 'AGENTS.md', 6, 'ambos'): '7a965b5343d568c1', ('ambiguous', 'AGENTS.md', 7, 'comum.md'): '8690ded01f50d331',
               ('broken', 'AGENTS.md', 3, 'docs/falta.md'): '8cc63c9e0c956582', ('broken', 'AGENTS.md', 4, 'docs/ausente.md'): '12ec51ffc25f6c1e',
               ('broken', 'AGENTS.md', 10, 'docs/falta.md'): '61a32700d338129c', ('broken', 'docs/guia.md', 3, '../docs/falta.md'): '764eea6432b96a57',
@@ -575,7 +512,6 @@ class FindingDetails(ReaderCase):
                          {'docs/falta.md': ('markdown', 'path'), 'docs/ausente.md': ('path', 'path'), 'fantasma.md': ('path', 'name'),
                           'ambos': ('wiki', 'word'), 'comum.md': ('path', 'name'), 'file://[x': ('markdown', 'path'), '../docs/falta.md': ('markdown', 'path')})
         self.assertEqual(by_target['docs/ausente.md']['evidence'], '`docs/ausente.md`')
-        # The compact reading of "Alterações" keeps no excerpt; the summary does not grow with them.
         compact = delta.read(model, '2026-11-11T00:00:00+00:00')[str(self.root)]
         self.assertFalse(any('evidence' in finding for finding in compact['audit']['findings']))
         self.assertTrue(all('syntax' in finding for finding in compact['audit']['findings'] if finding['code'] == 'broken'))
@@ -591,9 +527,8 @@ class FindingDetails(ReaderCase):
         self.assertEqual(after['legacyId'], before['id'])
         self.assertNotEqual(after['id'], before['id'])
 
-class HostileInput(ReaderCase):
-    """Names that are not UTF-8, references that are too long and folders that cannot be listed never break a reading."""
 
+class HostileInput(ReaderCase):
     def cli(self, *arguments, limit=None):
         output = io.StringIO()
         with contextlib.ExitStack() as stack:
@@ -611,7 +546,7 @@ class HostileInput(ReaderCase):
         for limit in (None, 6):
             with self.subTest(limit=limit):
                 model = self.scan(limit=limit)
-                json.dumps(model, ensure_ascii=False).encode('utf-8')  # every string of the model is valid UTF-8
+                json.dumps(model, ensure_ascii=False).encode('utf-8')
                 messages = [i['message'] for i in model['issues'] if i['code'] == 'unreadable']
                 self.assertTrue(any('ruim\\xfe.md' in message for message in messages), messages)
                 inside = [os.path.relpath(n['id'], self.root) for n in model['nodes']]
@@ -638,19 +573,17 @@ class HostileInput(ReaderCase):
         model = self.scan(limit=6)
         self.assertFalse(model['stats']['inventory']['lookupComplete'])
         self.assertIn('at least', next(i['message'] for i in model['issues'] if i['code'] == 'limit'))
-        # Control: inventoried in full, the same unreadable folder does not touch the index.
         self.assertTrue(self.scan()['stats']['inventory']['lookupComplete'])
 
     def test_a_reference_above_the_byte_limit_is_ignored_before_any_resolution(self):
         import time
-        long_path = './a' * 100_000  # a written path of 300 KB in prose
+        long_path = './a' * 100_000
         model_text = f'`{"b/" * 3000}x.md` [l]({"c/" * 3000}y.md) `x.md:{",".join(["1"] * 200_000)}`\nVer {long_path}/z.md e .../{"d/" * 3000}w.md\n'
         started = time.monotonic()
         model = self.scan({'AGENTS.md': model_text})
         self.assertLess(time.monotonic() - started, 5)
         self.assertEqual(model['stats']['ignored']['too-long'], 5)
         self.assertFalse([i for i in model['issues'] if i.get('target')])
-        # Control: a long but plausible path is still a reference.
         self.assertEqual(self.issues(self.scan({'AGENTS.md': f'`{"d/" * 100}x.md`\n'}), 'broken'), [('AGENTS.md', 1, f'{"d/" * 100}x.md')])
 
     def test_many_homonyms_past_the_limit_cost_one_lookup_per_reference(self):
@@ -677,8 +610,6 @@ class HostileInput(ReaderCase):
 
 
 class HeaderBudget(ReaderCase):
-    """Headers of Markdown not analysed are read by descriptor, block by block, within their own budget."""
-
     def test_headers_stop_at_the_first_block_and_at_the_budget(self):
         body = 'x' * 4000 + '\n'
         files = {'AGENTS.md': '[[declarado]]\n', **{f'z/sem{i}.md': body for i in range(3)},
@@ -693,12 +624,10 @@ class HeaderBudget(ReaderCase):
         with mock.patch.object(scanner.os, 'read', counted):
             model = self.scan(files, text=20)
         headers = model['stats']['headers']
-        # Three files without frontmatter cost one first block each; the declarer stops at its closing line.
         self.assertEqual(sum(reads), headers['bytes'])
         self.assertLessEqual(headers['bytes'], 3 * scanner.HEADER_FIRST_BLOCK + 4096 + scanner.HEADER_FIRST_BLOCK)
         self.assertEqual((headers['files'], headers['complete']), (4, True))
         self.assertEqual(self.edge(model, 'AGENTS.md', 'declarado')['resolvedBy'], 'frontmatter-name')
-        # Past the budget the header is not read, and the absence cannot be affirmed.
         with mock.patch.object(scanner, 'MAX_HEADER_BYTES', 3 * scanner.HEADER_FIRST_BLOCK):
             cut = self.scan(text=20)
         self.assertFalse(cut['stats']['headers']['complete'])
@@ -711,12 +640,11 @@ class HeaderBudget(ReaderCase):
         self.assertEqual(next(n for n in model['nodes'] if n['id'] == self.path('z/copia.md'))['analysis'], 'skipped')
         ambiguous = next(i for i in model['issues'] if i['code'] == 'ambiguous')
         self.assertEqual(ambiguous['candidates'], [self.path('a/atual.md'), self.path('z/copia.md')])
-        # Control: a full reading says the same.
         self.assertEqual(next(i for i in self.scan()['issues'] if i['code'] == 'ambiguous')['candidates'], ambiguous['candidates'])
 
 
     def test_headers_read_to_their_end_at_the_exact_budget_are_complete(self):
-        body = '---\ndescricao: ' + 'x' * 984 + '\n'  # 1,000 bytes, a header that never closes
+        body = '---\ndescricao: ' + 'x' * 984 + '\n'
         files = {'AGENTS.md': '[[nada-declarado]]\n', **{f'z/n{i}.md': body for i in range(3)}}
         for budget, complete, code in ((3000, True, 'broken'), (2999, False, 'unverified'), (3001, True, 'broken')):
             with self.subTest(budget=budget), mock.patch.object(scanner, 'MAX_HEADER_BYTES', budget):
@@ -724,7 +652,6 @@ class HeaderBudget(ReaderCase):
                 headers = model['stats']['headers']
                 self.assertEqual((headers['complete'], headers['bytes'] if complete else None), (complete, 3000 if complete else None))
                 self.assertEqual([i['code'] for i in model['issues'] if i.get('target') == 'nada-declarado'], [code])
-        # Control: at the exact budget, a declarer is still found.
         make(self.root, {'z/n2.md': '---\nname: nada-declarado\n---\n' + 'x' * 970 + '\n'})
         with mock.patch.object(scanner, 'MAX_HEADER_BYTES', 3000):
             model = self.scan(text=20)
@@ -732,8 +659,6 @@ class HeaderBudget(ReaderCase):
 
 
 class ReviewControls(ReaderCase):
-    """Controls of the rules where they could grow unseen (one per mutation of the rules that must be caught)."""
-
     def test_fences_close_with_any_indent_and_an_unclosed_one_silences_nothing(self):
         text = ('1. passo\n   ```sh-session\n   $ ./scripts/rodar.sh\n    ```\n'
                 '```powershell\n& ./scripts/deploy.ps1\n```\n'
@@ -752,8 +677,7 @@ class ReviewControls(ReaderCase):
         self.assertEqual(self.issues(model, 'broken'), [('AGENTS.md', 9, 'guia-que-falta.md'), ('AGENTS.md', 12, './scripts/real.sh')])
         self.assertEqual(self.issues(model, 'unresolved-name'), [('AGENTS.md', 9, 'regras.md')])
         self.assertEqual(scanner.fence_contexts(['```', '    ```', '```']), ['fence', 'shell', 'fence'])
-        self.assertEqual(scanner.fence_contexts(['```', 'a', '     ```']), [None, None, None])  # only a closer too indented: no block
-        # Control: in a list, opening and closing indented alike still pair (up to the opening + 3).
+        self.assertEqual(scanner.fence_contexts(['```', 'a', '     ```']), [None, None, None])
         self.assertEqual(scanner.fence_contexts(['1. a', '   ```sh', '   x', '      ```']), [None, 'fence', 'shell', 'fence'])
         self.assertEqual(scanner.fence_contexts(['1. a', '   ```sh', '   x', '       ```']), [None, None, None, None])
 
@@ -763,7 +687,6 @@ class ReviewControls(ReaderCase):
         model = self.scan({'AGENTS.md': text, '-f x.md': '# arquivo de nome estranho\n'})
         self.assertEqual(self.issues(model, 'broken'), [('AGENTS.md', 5, 'nota-que-falta'), ('AGENTS.md', 5, '-nota')])
         self.assertEqual(model['stats']['ignored']['code'], 3)
-        # Soft: code-like text that resolves is still a relation.
         self.assertEqual(self.edge(model, 'AGENTS.md', '-f x')['target'], self.path('-f x.md'))
 
     def test_dot_never_recedes_for_parent_paths_nor_for_a_local_folder(self):
@@ -800,8 +723,6 @@ class ReviewControls(ReaderCase):
 
 
 class EntriesAndPartialReading(ReaderCase):
-    """Entries left out by the inventory are counted; `unreachable` is a fact only in a complete reading."""
-
     def test_an_entry_seen_only_by_name_is_counted_and_no_entry_is_not_affirmed(self):
         model = self.scan({'leia.md': '# x\n', **{f'dados/d{i}.md': '' for i in range(20)}, 'pkg/sub/AGENTS.md': '# e\n'}, limit=6)
         omitted = model['stats']['inventory']['entriesOmitted']
@@ -811,7 +732,6 @@ class EntriesAndPartialReading(ReaderCase):
         self.assertIn('Entry or skill files (AGENTS.md, CLAUDE.md, SKILL.md) left out: 1, such as pkg/sub/AGENTS.md.', limit)
         self.assertIn('1 arquivo(s) de entrada ou de skill (AGENTS.md, CLAUDE.md, SKILL.md) ficaram fora, como pkg/sub/AGENTS.md', portuguese(limit))
         self.assertEqual(audit.audit(model)['metrics']['inventory']['entriesOmitted'], {'count': 1, 'paths': [{'path': 'pkg/sub/AGENTS.md'}]})
-        # Control: no entry anywhere, affirmed.
         (self.root / 'pkg' / 'sub' / 'AGENTS.md').unlink()
         self.assertTrue([i for i in self.scan(limit=6)['issues'] if i['code'] == 'no-entry'])
 
@@ -830,7 +750,6 @@ class EntriesAndPartialReading(ReaderCase):
         unreachable = [i for i in model['issues'] if i['code'] == 'unreachable']
         self.assertTrue(unreachable)
         self.assertTrue(all(i['conclusive'] is False and 'Not conclusive' in i['message'] for i in unreachable))
-        # Control: complete, nothing unreached, and no field anywhere.
         complete = self.scan()
         self.assertFalse([i for i in complete['issues'] if i['code'] == 'unreachable' or 'conclusive' in i])
 
@@ -843,9 +762,8 @@ class EntriesAndPartialReading(ReaderCase):
         unreachable = next(i for i in model['issues'] if i['code'] == 'unreachable' and i['node'] == str(a / 'x.md'))
         self.assertIs(unreachable['conclusive'], False)
         self.assertIn('another root', unreachable['message'])
-        self.assertEqual(unreachable['message'].params['partial'], 'other-root')  # the fact the interface reads
+        self.assertEqual(unreachable['message'].params['partial'], 'other-root')
         self.assertIn('outra raiz', portuguese(unreachable['message']))
-        # Control: with both roots read in full, the citing file reaches it.
         model = self.scan(roots=[a, b])
         self.assertFalse([i for i in model['issues'] if i['code'] == 'unreachable' and i['node'] == str(a / 'x.md')])
 
@@ -858,14 +776,10 @@ class EntriesAndPartialReading(ReaderCase):
         codes = {i['target']: i['code'] for i in model['issues'] if i.get('target')}
         self.assertEqual({target: codes[target] for target in ('../falta.md', '../outra/falta.md', '../link-falta.md', 'pasta/nota-falta')},
                          dict.fromkeys(('../falta.md', '../outra/falta.md', '../link-falta.md', 'pasta/nota-falta'), 'broken'))
-        # Control: what the cascade or the name search would find past the index stays unverified.
         self.assertEqual((codes['nome-falta.md'], codes['nota-falta']), ('unverified', 'unverified'))
 
 
 class GatesAndComparison(ReaderCase):
-    """`--fail-on broken` keeps outside-root; an old report against a new one shows reclassified findings."""
-
-    # The aae audit of this tree by the reader before the limit and syntax rules: `memoria/x.md` was broken.
     OLD = {'version': 3, 'kind': 'audit', 'status': 'pass', 'roots': [{'path': '/antes/pacote', 'name': 'pacote'}],
            'metrics': {'partial': False}, 'scopeHash': None, 'suiteHash': None, 'contractHash': None,
            'findings': [{'id': 'a9d7a89da67b6f38', 'code': 'broken', 'severity': 'warning', 'message': 'Destino não encontrado: memoria/x.md',
@@ -891,14 +805,13 @@ class GatesAndComparison(ReaderCase):
         (package / 'docs').mkdir()
         (package / 'docs' / 'falta.md').write_text('# agora existe\n')
         code, report = self.invoke('audit', '--root', package, '--fail-on', 'broken')
-        self.assertEqual((code, report['gate']['matched']), (1, {'broken': 1}))  # only the outside-root one is left
+        self.assertEqual((code, report['gate']['matched']), (1, {'broken': 1}))
         self.assertEqual([f['code'] for f in report['findings'] if f.get('target') == 'memoria/x.md'], ['outside-root'])
 
     def test_an_old_report_against_a_new_one_reclassifies_instead_of_new_and_resolved(self):
         package = self.tree()
         before, after = self.base / 'antes.json', self.base / 'depois.json'
         before.write_text(json.dumps(self.OLD), encoding='utf-8')
-        # The old report was read without harness conventions: the new one with them is another context.
         _, new = self.invoke('audit', '--root', package)
         after.write_text(json.dumps(new), encoding='utf-8')
         code, comparison = self.invoke('compare-audit', '--before', before, '--after', after, '--fail-on', 'any')
@@ -909,7 +822,7 @@ class GatesAndComparison(ReaderCase):
         self.assertEqual((code, comparison['status'], comparison['new'], comparison['resolved']), (0, 'pass', [], []))
         self.assertEqual([(f['code'], f['previousCode'], f['previousId']) for f in comparison['reclassified']],
                          [('outside-root', 'broken', 'a9d7a89da67b6f38')])
-        self.assertEqual(comparison['persisting'], 2)  # docs/falta.md and the reclassified one
+        self.assertEqual(comparison['persisting'], 2)
 
 
     def test_a_copied_legacy_id_is_new_and_resolved_never_reclassified(self):
@@ -929,9 +842,6 @@ class GatesAndComparison(ReaderCase):
         self.assertEqual((code, comparison['reclassified']), (1, []))
         self.assertEqual([(f['code'], f.get('target')) for f in comparison['new'] if f.get('target')], [('broken', 'docs/falta2.md')])
         self.assertEqual([(f['code'], f.get('target')) for f in comparison['resolved'] if f.get('target')], [('broken', 'docs/falta.md')])
-        # The same legacyId on an outside-root finding of another line or file is no match either;
-        # control: in the same place, with the same written target, it is the reclassification.
-        # And a transition this reader never produces (broken to broken) is no match in the same place.
         for code_now, place, expected in (('outside-root', (gone['path'], gone['line'] + 1), 1), ('outside-root', ('b.md', gone['line']), 1),
                                           ('broken', (gone['path'], gone['line']), 1), ('outside-root', (gone['path'], gone['line']), 0)):
             with self.subTest(code=code_now, place=place):
@@ -942,8 +852,6 @@ class GatesAndComparison(ReaderCase):
 
 
 class ToolManifests(ReaderCase):
-    """Keys of the manifests of other tools are read, without changing their kind."""
-
     def test_marketplace_and_gemini_extension_keys_are_read(self):
         model = self.scan({'AGENTS.md': '# e\n', '.claude-plugin/marketplace.json': '{"plugins": [{"source": "plugins/x"}]}\n',
                            'gemini-extension.json': '{"path": "ext/GEMINI.md"}\n', '.claude/settings.json': '{"instructions": "nada.md"}\n'})
@@ -952,17 +860,12 @@ class ToolManifests(ReaderCase):
         self.assertEqual(next(n for n in model['nodes'] if n['id'] == self.path('gemini-extension.json'))['kind'], 'file')
 
 
-
-
 class FinalReview(ReaderCase):
-    """Proofs of the last review (one test per item, with the control next to it)."""
-
     def cli_process(self, *arguments):
         done = subprocess.run([sys.executable, str(CHECKOUT / 'scripts' / 'aae.py'), *map(str, arguments)], capture_output=True, timeout=120)
         return done.returncode, json.loads(done.stdout.decode('utf-8')), done.stderr.decode('utf-8', 'replace')
 
     def serve(self, state):
-        """A server of this checkout on a free port, with its own state; (url, server module, stop)."""
         import threading
         from http.server import ThreadingHTTPServer
         sys.path.insert(0, str(CHECKOUT / 'server'))
@@ -991,7 +894,6 @@ class FinalReview(ReaderCase):
             return error.code, json.loads(error.read().decode('utf-8'))
 
     def surrogates(self):
-        # JSON escapes of a lone surrogate, written as ASCII: the decoded value is not valid UTF-8.
         return make(self.root, {'AGENTS.md': '# e\n[[n\\udcff]] e `t\\udcff.md`\n',
                                 '.claude-plugin/plugin.json': '{"name": "p", "skills": ["s\\udcff.md", "skills/ok/SKILL.md"]}\n',
                                 'skills/ok/SKILL.md': '---\nname: "n\\udcff"\n---\n# T\\udcff\n',
@@ -1005,13 +907,12 @@ class FinalReview(ReaderCase):
         code, report, _ = self.cli_process('audit', '--root', self.root)
         self.assertIn(code, (0, 1), report)
         invalid = sorted(f['target'] for f in report['findings'] if f['code'] == 'invalid-reference')
-        self.assertEqual(invalid, ['o\\udcff.md', 's\\udcff.md', 'x\\udcff.md'])  # escaped text, each value once
+        self.assertEqual(invalid, ['o\\udcff.md', 's\\udcff.md', 'x\\udcff.md'])
         model = scanner.scan([str(self.root)])
-        json.dumps(model, ensure_ascii=False).encode('utf-8')  # every string of the model is valid UTF-8
+        json.dumps(model, ensure_ascii=False).encode('utf-8')
         self.assertEqual(next(o for o in model['objects'] if o['node'] == self.path('AGENTS.md'))['name'], 'n\\udcff')
         self.assertEqual(self.edge(model, 'AGENTS.md', 'r\\udcff')['target'], self.path('skills/ok/SKILL.md'))
-        self.assertTrue(any('UTF-8' in i['message'] for i in model['issues'] if i['code'] == 'manifest'))  # the scope is refused, not read
-        # Text of Markdown is decoded strictly: `\udcff` there is six ASCII characters, never a surrogate.
+        self.assertTrue(any('UTF-8' in i['message'] for i in model['issues'] if i['code'] == 'manifest'))
         self.assertEqual(next(n for n in model['nodes'] if n['id'] == self.path('skills/ok/SKILL.md'))['title'], 'T\\udcff')
         url, _ = self.serve(self.base / 'estado')
         status, answer = self.post(url, '/api/open', {'path': str(self.root)})
@@ -1031,7 +932,6 @@ class FinalReview(ReaderCase):
                 line = errors.getvalue().strip()
                 self.assertRegex(line, rf'^aae: internal-error: {type(exception).__name__} in scanner\.py:\d+$')
                 self.assertNotIn('a.md', line + report['findings'][0]['message'])
-        # Controls: what was asked stays invalid-input.
         for arguments in (['audit', '--root', str(self.root), '--top', '0'], ['audit', '--root', str(self.base / 'nada')], ['audit'],
                           ['compare-audit', '--before', str(self.root / 'AGENTS.md'), '--after', str(self.root / 'AGENTS.md')]):
             with self.subTest(arguments=arguments[:2]):
@@ -1039,7 +939,6 @@ class FinalReview(ReaderCase):
                 with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
                     code = cli.main(arguments)
                 self.assertEqual((code, [f['code'] for f in json.loads(output.getvalue())['findings']]), (2, ['invalid-input']))
-        # The server answers 500 in Portuguese and logs the type; a wrong path stays 400.
         url, app = self.serve(self.base / 'estado')
         errors = io.StringIO()
         with mock.patch.object(sys.modules['scanner'], 'fence_contexts', side_effect=ValueError('defeito')), contextlib.redirect_stderr(errors):
@@ -1057,7 +956,6 @@ class FinalReview(ReaderCase):
         self.assertEqual(sorted(i[2][:12] for i in self.issues(model, 'broken')), ['docs/b.md?xx', 'docs/c.md:1,', 'docs/falta.m'])
         self.assertEqual(model['stats']['ignored']['too-long'], 0)
         self.assertFalse([i for i in model['issues'] if i['code'] == 'unreachable'])
-        # Controls: an address above 4,096 bytes, or a written reference above 64 KiB, is still left out.
         model = self.scan({'AGENTS.md': f'[l](docs/{long}.md) [m](docs/a.md#{"y" * 70_000})\n'})
         self.assertEqual(model['stats']['ignored']['too-long'], 2)
 
@@ -1072,7 +970,6 @@ class FinalReview(ReaderCase):
                 self.assertEqual([i['code'] for i in model['issues'] if i.get('target') == '.ssh/id_rsa'], ['broken'])
                 self.assertEqual({key: model['stats']['probe']['ancestors'][0][key] for key in ('levels', 'stop', 'probes')},
                                  {'levels': 0, 'stop': 'home', 'probes': 0})
-        # Control: a repository inside the home folder is probed as before.
         make(home / 'repo' / 'pkg', {'AGENTS.md': '# e\nVer [x](docs/x.md).\n'})
         with mock.patch.dict(os.environ, {'HOME': str(home)}):
             model = scanner.scan([str(home / 'repo' / 'pkg')])
@@ -1081,14 +978,13 @@ class FinalReview(ReaderCase):
 
 
     def test_evidence_of_a_long_line_is_a_window_that_holds_the_written_reference(self):
-        filler = 'texto ' * 120  # 720 characters between references
-        # An `@` import and a prose path end at a space: `@guia-falta.mdtexto` is no import of guia-falta.md.
+        filler = 'texto ' * 120
         refs = ['[l](docs/falta-a.md)', '[[nota-que-falta]]', '`scripts/falta.sh`', 'Ver ./fora/falta.md ', '@guia-falta.md ', '[m](docs/b.md)']
         long_line = filler + filler.join(refs) + filler
         model = self.scan({'AGENTS.md': f'# e\n{long_line}\nCurta: [c](docs/c-falta.md)\n', 'docs/b.md': '# b\n'})
         findings = [i for i in model['issues'] if i.get('evidence') is not None]
         self.assertEqual(len(findings), 6)
-        for item in findings:  # every reference finding: the excerpt holds the written target
+        for item in findings:
             with self.subTest(target=item['target']):
                 self.assertIn(item['target'], item['evidence'])
                 self.assertLessEqual(len(item['evidence']), scanner.EXCERPT)
@@ -1096,8 +992,7 @@ class FinalReview(ReaderCase):
         self.assertTrue(all(text.startswith('…') and text.endswith('…') for text in long_ones), long_ones)
         edge = self.edge(model, 'AGENTS.md', 'docs/b.md')
         self.assertIn('docs/b.md', edge['evidence'])
-        self.assertEqual(next(i for i in findings if i['line'] == 3)['evidence'], 'Curta: [c](docs/c-falta.md)')  # a short line is unchanged
-        # The excerpt enters no id, and a reference saved with the earlier excerpt sees no change.
+        self.assertEqual(next(i for i in findings if i['line'] == 3)['evidence'], 'Curta: [c](docs/c-falta.md)')
         with mock.patch.object(scanner, 'excerpt', lambda stripped, at, size: stripped[:500]):
             earlier = self.scan()
         self.assertEqual(sorted(i['id'] for i in earlier['issues']), sorted(i['id'] for i in model['issues']))
@@ -1123,7 +1018,7 @@ class FinalReview(ReaderCase):
             return code, json.loads(out.getvalue())
         same = f'{self.base}/sub/../antes.json'
         code, report = run('compare-audit', '--before', same, '--after', self.base / 'antes.json')
-        self.assertEqual((code, report['kind']), (0, 'audit-comparison'))  # `..` over a real folder: read
+        self.assertEqual((code, report['kind']), (0, 'audit-comparison'))
         for path, words in ((f'{self.base}/link/../antes.json', 'symbolic link'), (self.base / 'sub', 'regular file'),
                             (self.base / 'link' / 'nada.json', None)):
             with self.subTest(path=str(path)):
@@ -1141,7 +1036,7 @@ class FinalReview(ReaderCase):
         self.assertIn('probes: distinct references probed', contract['metrics'])
 
     def test_the_account_home_stops_the_probe_even_with_home_redirected(self):
-        account = make(self.base / 'conta', {'.git/HEAD': '', '.ssh/id_rsa': 'k\n'})  # a fake versioned account folder
+        account = make(self.base / 'conta', {'.git/HEAD': '', '.ssh/id_rsa': 'k\n'})
         isolated = make(self.base / 'isolada', {'x': ''})
         for opened in (account / 'proj', account / 'a' / 'b' / 'proj'):
             make(opened, {'AGENTS.md': '# e\n[k](.ssh/id_rsa)\n'})

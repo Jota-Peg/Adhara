@@ -5,10 +5,6 @@ import { contrast, openObservations, toneColor } from './helpers';
 import { editProject, enableEditing, openForEditing, pickFile, startEditing } from './edit-helpers';
 import { runMoreAction } from './more-menu';
 
-// The text of a file, read and edited: the bundled monospace on the screen, at 13 px on a 20 px line in
-// both windows; letters of one width in every weight and style, with no ligatures; prose wrapping at 80
-// characters; the syntax colours in cool hues, readable on every background and apart from the alert
-// tones; and the layer behind the field laying out Markdown as the field does.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -62,7 +58,6 @@ function project() {
 const readText = (page: Page) => page.locator('.inspector .source-code');
 const line = (page: Page, number: number) => readText(page).locator(`[data-line="${number}"] code`);
 
-/** The fonts the browser drew a node's text with (CDP), as `family custom` pairs. */
 async function platformFonts(page: Page, selector: string) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('DOM.enable');
@@ -74,7 +69,6 @@ async function platformFonts(page: Page, selector: string) {
   return fonts.map((font) => `${font.familyName} ${font.isCustomFont}`);
 }
 
-/** Font size, line height, family and the ligature settings of an element. */
 const metric = (locator: Locator) =>
   locator.evaluate((element) => {
     const style = getComputedStyle(element);
@@ -187,7 +181,6 @@ test('prose wraps at 80 characters, a JSON file at the width of the inspector, r
       return area.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     });
     expect(await field).toBeCloseTo(eighty, 0);
-    // The layer has the field's width, so each line wraps where the field wraps it.
     const layer = await page.locator('.inspector .editor-code').boundingBox();
     expect(layer!.width).toBeCloseTo(eighty, 0);
     await page.getByRole('button', { name: 'Fechar editor', exact: true }).click();
@@ -207,7 +200,6 @@ test('prose wraps at 80 characters, a JSON file at the width of the inspector, r
   }
 });
 
-/** An sRGB `rgb()` colour in OKLab, and its hue in degrees. */
 function oklab(color: string) {
   const [r, g, b] = color
     .match(/[\d.]+/g)!
@@ -234,10 +226,6 @@ const distance = (a: string, b: string) => {
   return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
 };
 
-/**
- * Each role of `scope` that is on the page, with its colour and the background under it; `plain`, the
- * colour of the text around the roles.
- */
 async function roleColours(page: Page, scope: string) {
   return page.evaluate((scope) => {
     const roles = [
@@ -297,7 +285,6 @@ test('the syntax colours: cool hues, at least 4.5:1 on the text, the field and a
           expect(contrast(color, background), `${theme} ${where} ${role}`).toBeGreaterThanOrEqual(
             4.5,
           );
-          // The roles drawn in the colour of the text (emphasis, numbers) have no hue of their own.
           if (color === plain) continue;
           hues.add(color);
           const { hue } = oklab(color);
@@ -311,13 +298,11 @@ test('the syntax colours: cool hues, at least 4.5:1 on the text, the field and a
         }
       };
       check('read', await roleColours(page, '.inspector .source-code'));
-      // A highlighted line: the observation of the broken link.
       await (await openObservations(page)).locator('button.file-observation-line').first().click();
       const highlighted = page.locator('.inspector .highlight-line');
       await expect(highlighted).toContainText('docs/gone.md');
       const onLine = (await roleColours(page, '.inspector .highlight-line')).found;
       expect(onLine.map((each) => each.role)).toEqual(expect.arrayContaining(['mark', 'url']));
-      // Its number too, in the tone of its problem.
       onLine.push({
         role: 'number',
         ...(await highlighted.evaluate((line) => ({
@@ -331,8 +316,6 @@ test('the syntax colours: cool hues, at least 4.5:1 on the text, the field and a
         );
       await startEditing(page, 'AGENTS.md');
       check('field', await roleColours(page, '.inspector .editor-code'));
-      // Names (keys and headings), literal text and marks, the same in the text and in the field:
-      // three hues, not more.
       expect([...hues], theme).toHaveLength(3);
       await page.getByRole('button', { name: 'Fechar editor', exact: true }).click();
       await runMoreAction(page, `Ativar tema ${next}`);
@@ -345,7 +328,6 @@ test('the syntax colours: cool hues, at least 4.5:1 on the text, the field and a
 test('the roles change only colour, weight, style and decoration, and the layer lays out Markdown as the field does', async ({
   page,
 }) => {
-  // No rule of a role may change the width or the place of a letter.
   const offenders = await page.evaluate(() => {
     const changes = [
       'font-size',
@@ -387,17 +369,13 @@ test('the roles change only colour, weight, style and decoration, and the layer 
     await expect(text).toHaveClass(/is-coded/);
     const layer = page.locator('.inspector .editor-code');
     await expect(layer.locator('.syn-strong').first()).toBeVisible();
-    // The colour the layer gives plain text, for the field's own letters below.
     const plain = await layer.evaluate((box) => getComputedStyle(box).color);
-    // The layer's lines against a copy of them as plain text: the same wrapping and the same end of every
-    // visual line, so a bold or italic letter is as wide as a plain one.
     await text.evaluate((area) => area.blur());
     const ends = await layer.evaluate((box) => {
       const copy = box.cloneNode(true) as HTMLElement;
       for (const each of copy.children) each.textContent = each.textContent;
       copy.classList.add('pixel-copy');
       box.after(copy);
-      // The right edge of each visual line of each line: the furthest box among those at its top.
       const rects = (element: Element) =>
         [...element.children].map((each) => {
           const range = document.createRange();
@@ -413,7 +391,6 @@ test('the roles change only colour, weight, style and decoration, and the layer 
       box.style.visibility = 'hidden';
       return measured;
     });
-    // The same visual lines, each ending within 0.5 px of the plain one.
     expect(ends.spans.map((each) => each.map(([top]) => top))).toEqual(
       ends.plain.map((each) => each.map(([top]) => top)),
     );
@@ -421,7 +398,6 @@ test('the roles change only colour, weight, style and decoration, and the layer 
       each.map(([, right], visual) => Math.abs(right - ends.plain[index][visual][1])),
     );
     expect(Math.max(...drift)).toBeLessThanOrEqual(0.5);
-    // Pixel for pixel: the plain copy against the field's own letters.
     await page.addStyleTag({ content: '.editor-text { caret-color: transparent !important; }' });
     const lines = page.locator('.inspector .editor-lines');
     const copy = await lines.screenshot();

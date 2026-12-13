@@ -12,11 +12,6 @@ import {
   type SyntaxSpan,
 } from '../../src/syntax';
 
-// The pure side of the syntax highlight (src/syntax.ts and the rendering in src/codeText.tsx), without a
-// browser: the roles of Markdown and JSON, the front matter, the `@path` imports, the fenced blocks, the
-// incremental parse against a fresh one, the offsets with CRLF, BOM, tabs, emoji and CJK, and the budget.
-
-/** The pieces of each line as `[text, roles]`, for a text highlighted from scratch. */
 function pieces(text: string, language: SyntaxLanguage = 'markdown') {
   const lines = text.split('\n');
   return new Highlighter(language)
@@ -25,7 +20,7 @@ function pieces(text: string, language: SyntaxLanguage = 'markdown') {
       spans.map((span) => [lines[index].slice(span.from, span.to), span.roles] as const),
     );
 }
-/** The text with a role (a role among the several one stretch may carry). */
+
 function withRole(text: string, role: string, language: SyntaxLanguage = 'markdown') {
   return pieces(text, language)
     .flat()
@@ -120,7 +115,6 @@ test('syntax logic: Markdown gives each construct its role, and nested ones carr
   has(21, '1', 'number');
   has(24, 'unknown', 'fence');
   has(25, 'plain', 'block');
-  // The text of an unknown language is code in full, not colored by token.
   expect(rows[25]).toEqual([['plain', 'block']]);
   check(text, 'markdown', new Highlighter('markdown').lines(text));
 });
@@ -139,7 +133,6 @@ test('syntax logic: JSON has keys, strings, numbers and literals', () => {
   expect(rows[3].find(([p]) => p === 'true')?.[1]).toBe('literal');
   expect(rows[4].find(([p]) => p === 'null')?.[1]).toBe('literal');
   expect(rows[0]).toEqual([['{', 'punct']]);
-  // A broken JSON does not throw, and keeps the roles it can.
   const broken = '{"a": [1, , "b" "c"]';
   check(broken, 'json', new Highlighter('json').lines(broken));
   expect(withRole(broken, 'key', 'json')).toEqual(['"a"']);
@@ -159,26 +152,19 @@ test('syntax logic: the front matter is YAML only on the first line and when it 
   expect(rows[3]).toEqual([['# note', 'comment']]);
   expect(rows[4]).toEqual([['---', 'mark']]);
   expect(withRole(closed, 'heading')).toContain(' Heading');
-  // `...` closes it too.
   expect(pieces('---\na: 1\n...\ntext')[2]).toEqual([['...', 'mark']]);
-  // Without a closing line: plain Markdown. The first line is a horizontal rule, nothing is a heading.
   const open = '---\ntitle: x\nmore text\n';
   expect(pieces(open)[0]).toEqual([['---', 'mark']]);
   expect(withRole(open, 'key')).toEqual([]);
   expect(withRole(open, 'heading')).toEqual([]);
-  // A `---` in the middle is a rule, not a front matter, and not a setext heading.
   const middle = 'intro\n\n---\n\nkey: value\n---\n';
   expect(withRole(middle, 'key')).toEqual([]);
   expect(pieces(middle)[2]).toEqual([['---', 'mark']]);
-  // Not on the first line: not a front matter even if it closes.
   expect(withRole('\n---\na: 1\n---\n', 'key')).toEqual([]);
-  // A value with a colon inside quotes.
   expect(pieces('---\ndescription: "a: b"\n---\n')[1].find(([p]) => p === '"a: b"')?.[1]).toBe(
     'string',
   );
-  // After a byte order mark it still starts the file.
   expect(withRole('﻿---\na: 1\n---\n', 'key')).toEqual(['a']);
-  // An `@path` in it is no import.
   expect(withRole('---\na: "@docs/x.md"\n---\n', 'import')).toEqual([]);
 });
 
@@ -190,23 +176,19 @@ test('syntax logic: an @path is an import at the start of a line or after a spac
   expect(imports('read @README.md now')).toEqual(['@README.md']);
   expect(imports('# Title @a/b.md')).toEqual(['@a/b.md']);
   expect(imports('a\n\t@x/y.md')).toEqual(['@x/y.md']);
-  // The final punctuation stays out.
   expect(imports('as in @docs/x.md.')).toEqual(['@docs/x.md']);
   expect(imports('(see @docs/x.md), ok')).toEqual(['@docs/x.md']);
   expect(imports('is it @docs/x.md?')).toEqual(['@docs/x.md']);
-  // Not an import: no path, an e-mail, or something stuck to a word.
   expect(imports('hi @user')).toEqual([]);
   expect(imports('write to a@b.com')).toEqual([]);
   expect(imports('x@docs/y.md')).toEqual([]);
   expect(imports('(@docs/y.md)')).toEqual([]);
-  // Not in inline code, a fenced block, an indented block, a comment or a link target.
   expect(imports('use `@docs/x.md` here')).toEqual([]);
   expect(imports('```\n@docs/x.md\n```')).toEqual([]);
   expect(imports('```md\n@docs/x.md\n```')).toEqual([]);
   expect(imports('text\n\n    @docs/x.md\n')).toEqual([]);
   expect(imports('<!-- @docs/x.md -->')).toEqual([]);
   expect(imports('[t](@docs/x.md)')).toEqual([]);
-  // Joined with the role under it.
   expect(pieces('# T @a/b.md')[0].find(([p]) => p === '@a/b.md')?.[1]).toBe('heading import');
 });
 
@@ -249,7 +231,6 @@ test('syntax logic: fenced blocks are read in their language, and an unknown or 
     expect(row.find(([p]) => p === "'q'")?.[1]).toBe('string');
     expect(row.find(([p]) => p === '# c')?.[1]).toBe('comment');
   }
-  // The first command of each pipeline stage, and after an assignment; a continued line is not a new command.
   const piped = block('bash', 'A=1 git log | grep x && echo "$A"');
   expect(piped.filter(([, r]) => r === 'function').map(([p]) => p)).toEqual([
     'git',
@@ -259,7 +240,6 @@ test('syntax logic: fenced blocks are read in their language, and an unknown or 
   expect(piped.find(([p]) => p === 'A')?.[1]).toBe('variable');
   const continued = pieces('```sh\nnpm run \\\n  --flag\n```');
   expect(continued[2]).toEqual([['--flag', 'option']]);
-  // A console block colors only the lines that follow a prompt.
   const consoleRows = pieces('```console\n$ ls -l\ntotal 3\n```');
   expect(consoleRows[1]).toEqual([
     ['$', 'punct'],
@@ -267,22 +247,17 @@ test('syntax logic: fenced blocks are read in their language, and an unknown or 
     ['-l', 'option'],
   ]);
   expect(consoleRows[2]).toEqual([]);
-  // Another language, or none: code.
   expect(block('rust', 'fn main() {}')).toEqual([['fn main() {}', 'block']]);
   expect(block('', 'plain text')).toEqual([['plain text', 'block']]);
   expect(block('~~~', 'x').length).toBeGreaterThan(0);
-  // A tilde fence, an info string with more words, and a block in a quote.
   expect(pieces('~~~json title="x"\n{"a": 1}\n~~~')[1][1]).toEqual(['"a"', 'key']);
   expect(withRole('> ```json\n> {"a": 1}\n> ```', 'key')).toEqual(['"a"']);
-  // An unclosed block runs to the end of the text.
   expect(withRole('```json\n{"a": 1}', 'key')).toEqual(['"a"']);
-  // A multi-line string of a block crosses its lines, and the text is still cut at each line.
   const multi = '```js\nconst s = `a\nb`;\n```';
   check(multi, 'markdown', new Highlighter('markdown').lines(multi));
   expect(pieces(multi)[2][0]).toEqual(['b`', 'string']);
 });
 
-/** A tiny seeded generator, so the sequence of edits is the same on every run. */
 function random(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -373,7 +348,6 @@ test('syntax logic: typing and erasing a fence or a front matter delimiter chang
     const incremental = new Highlighter('markdown');
     let text = body;
     incremental.lines(text);
-    // Type the delimiter one character at a time at the top, then erase it.
     for (const next of [
       ...Array.from({ length: mark.length }, (_, index) => mark.slice(0, index + 1) + '\n' + body),
       ...Array.from(
@@ -386,7 +360,6 @@ test('syntax logic: typing and erasing a fence or a front matter delimiter chang
       sameLines(incremental.lines(text), new Highlighter('markdown').lines(text), 0, text);
     }
   }
-  // A fence opened at the top turns what follows into code; closing it again gives it back.
   const open = new Highlighter('markdown');
   open.lines(body);
   const lines = '```\n' + body;
@@ -416,25 +389,21 @@ test('syntax logic: the lines come out as the caller splits the text, with CRLF,
     ).toBe(true);
     check(text, 'markdown', new Highlighter('markdown').lines(text));
   }
-  // A carriage return stays at the end of its line and carries no role.
   const crlf = pieces('# T\r\n**b**\r\n');
   expect(crlf[0].some(([piece]) => piece.includes('\r'))).toBe(false);
   expect(crlf[1].map(([piece]) => piece).join('')).toBe('**b**');
-  // The same with a JSON text.
   const json = pieces('{"a":\t"é世界🙂",\r\n"b": 1}', 'json');
   expect(json[0].find(([p]) => p === '"é世界🙂"')?.[1]).toBe('string');
   expect(json[1].find(([p]) => p === '"b"')?.[1]).toBe('key');
 });
 
 test('syntax logic: a text or a line over the ceiling is left plain and does not freeze', () => {
-  // Over the text ceiling: one empty list per line, whatever the language.
   const big = '# Title\n' + 'word '.repeat(MAX_TEXT / 5) + '\n';
   const started = performance.now();
   const lines = new Highlighter('markdown').lines(big);
   expect(performance.now() - started).toBeLessThan(500);
   expect(lines).toHaveLength(3);
   expect(lines.every((spans) => spans.length === 0)).toBe(true);
-  // A long line loses its spans, the others keep theirs.
   const long = '# Title\n' + '*a* '.repeat(MAX_LINE / 4 + 10) + '\n**b**\n';
   const time = performance.now();
   const rows = new Highlighter('markdown').lines(long);
@@ -444,23 +413,18 @@ test('syntax logic: a text or a line over the ceiling is left plain and does not
   expect(rows[2].length).toBeGreaterThan(0);
   const minified = '{"a":[' + '1,'.repeat(MAX_LINE) + '2]}';
   expect(new Highlighter('json').lines(minified)).toEqual([[]]);
-  // A huge unclosed nesting does not throw.
   expect(() => new Highlighter('markdown').lines('> '.repeat(5000) + 'x')).not.toThrow();
   expect(() => new Highlighter('json').lines('['.repeat(20000))).not.toThrow();
-  // A highlighter keeps working after going over and coming back.
   const again = new Highlighter('markdown');
   again.lines(big);
   expect(again.lines('# T')[0].length).toBeGreaterThan(0);
 });
 
 test('syntax logic: a parse that throws or keeps being slow leaves the text plain, and the text comes back when it shrinks', () => {
-  // A fenced YAML block nested deep enough to exhaust the stack: no exception, the text without spans.
   const deep = '# Notes\n\n```yaml\n' + '['.repeat(99000) + '\n```\n';
   let lines: SyntaxSpan[][] = [];
   expect(() => (lines = new Highlighter('markdown').lines(deep))).not.toThrow();
   expect(lines).toHaveLength(deep.split('\n').length);
-  // Two parses in a row slower than the budget: the text is left plain from that length on, and gets its
-  // spans back when it is half as long.
   const clock = performance.now;
   let now = 0;
   performance.now = () => (now += SLOW_PARSE + 10);
@@ -490,13 +454,12 @@ test('syntax logic: deleting the indent of the first line gives what a new highl
   }
 });
 
-/** The props of an element. Playwright builds its own JSX objects, so `isValidElement` does not know them. */
 function elementProps(node: unknown): { children?: ReactNode; className?: string } | undefined {
   return typeof node === 'object' && node !== null && 'props' in node
     ? (node.props as { children?: ReactNode; className?: string })
     : undefined;
 }
-/** The text of a React node, and the tags that wrap it, to check what the rendering gives. */
+
 function textOf(node: ReactNode): string {
   if (node === null || node === undefined || typeof node === 'boolean') return '';
   if (typeof node === 'string' || typeof node === 'number') return String(node);
@@ -522,7 +485,6 @@ test('syntax logic: the rendering keeps every character, with marks and the erro
   expect(textOf(syntaxNodes(line, spans))).toBe(line);
   expect(textOf(syntaxNodes(line, []))).toBe(line);
   expect(textOf(syntaxNodes('', []))).toBe('');
-  // Every mark position and length, and the error at every column, on top of the roles.
   for (let from = 0; from <= line.length; from++)
     for (const length of [0, 1, 2, 7, 80]) {
       const to = Math.min(line.length, from + length);
@@ -531,7 +493,6 @@ test('syntax logic: the rendering keeps every character, with marks and the erro
         from >= line.length ? `${line} ` : line,
       );
     }
-  // Two marks, one inside the role of the other.
   expect(
     textOf(
       syntaxNodes(line, spans, {
@@ -542,7 +503,6 @@ test('syntax logic: the rendering keeps every character, with marks and the erro
       }),
     ),
   ).toBe(line);
-  // A mark over a role puts the roles inside it, once.
   const nodes = syntaxNodes('a **b** c', new Highlighter('markdown').lines('a **b** c')[0], {
     marks: [[2, 7]],
   });
@@ -551,13 +511,11 @@ test('syntax logic: the rendering keeps every character, with marks and the erro
   expect(shape).toContain('span.syn-strong syn-mark');
   expect(shape).toContain('span.syn-strong');
   expect(shape.match(/mark\.line-target/g)).toHaveLength(1);
-  // The error is underlined inside its role.
   expect(
     depthOf(
       syntaxNodes('{"a": x}', new Highlighter('json').lines('{"a": x}')[0], { error: 6 }),
     ).join('|'),
   ).toContain('u.code-error');
-  // The class names are the roles.
   expect(
     depthOf(syntaxNodes('# t', new Highlighter('markdown').lines('# t')[0])).join('|'),
   ).toContain('syn-heading syn-mark');
@@ -637,7 +595,6 @@ test('syntax logic: the budget for 5,000 lines and for one keystroke', () => {
   console.log(
     `syntax budget: Markdown 5,000 lines ${fullMs.toFixed(1)} ms, edit ${editMs.toFixed(2)} ms, JSON ${jsonMs.toFixed(1)} ms`,
   );
-  // The limits leave room for a CI runner several times slower than the machine the numbers came from.
   expect(fullMs).toBeLessThan(240);
   expect(jsonMs).toBeLessThan(240);
   expect(editMs).toBeLessThan(20);

@@ -1,5 +1,3 @@
-"""The minimal reader of Codex's config.toml (server/external.py): the facts it concludes, what it leaves unknown,
-and, where the standard library has `tomllib` (Python 3.11 on), that every fact it concludes is the one TOML gives."""
 import os
 from pathlib import Path
 import random
@@ -13,12 +11,11 @@ from server import external  # noqa: E402
 
 try:
     import tomllib
-except ImportError:  # Python 3.10
+except ImportError:
     tomllib = None
 
 
 def oracle(document):
-    """The facts of CODEX_EMPTY as TOML reads `document`, or None when TOML refuses it."""
     try:
         data = tomllib.loads(document)
     except tomllib.TOMLDecodeError:
@@ -45,7 +42,6 @@ def oracle(document):
             'mcp_servers': sorted(servers) if isinstance(servers, dict) else []}
 
 
-# Lines a config.toml may have: the facts in every form TOML allows, values the reader skips, and traps.
 FRAGMENTS = (
     'project_doc_max_bytes = 65536', 'project_doc_max_bytes = 0x10000', 'project_doc_max_bytes = 1_000', 'project_doc_max_bytes = +7',
     'project_doc_max_bytes = 1.5', 'project_doc_max_bytes = "big"', 'project_doc_fallback_filenames = ["TEAM.md", \'NOTES.md\']',
@@ -106,7 +102,6 @@ class TomlTests(unittest.TestCase):
                 result = self.read(document)
                 self.assertEqual((result['state'], result['unknown'], result['codes']), ('read', unknown, ['codex-config-unparsed']))
                 self.assertFalse(set(unknown) & set(result['facts']))
-        # A broken document, one too large or not UTF-8, and one the reader cannot open conclude nothing.
         everything = sorted(external.CODEX_EMPTY)
         for document, state in (('a = 1\na = 2\n', 'unparsed'), ('[a]\n[a]\n', 'unparsed'), ('a = "open\n', 'unparsed'), ('a = \n', 'unparsed'),
                                 ('[projects."/x"] trust_level = "t"\n', 'unparsed'), ('a = 1 b = 2\n', 'unparsed'), ('a = 01\n', 'unparsed'),

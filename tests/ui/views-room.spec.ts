@@ -1,6 +1,3 @@
-// The view in the centre never goes below its least height (paneMinHeight in src/layout.tsx: the header line
-// of the Structure, three rows, the line under them and the header of a trace or a filter), and nothing is
-// drawn over it: with the bottom panel open, the panel gives way.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -11,7 +8,6 @@ import { enterProject, openOnly, writeTree } from './helpers';
 const LEAST = 36 + 31 + 3 * 30 + 31;
 const LEAST_LOW = 30 + 25 + 3 * 24 + 24;
 
-/** Two projects with a few files each; `um` has a folder whose twelve files reference nothing. */
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-views-room-'));
   const files: Record<string, string> = {};
@@ -25,7 +21,6 @@ function fixture() {
   return { um: join(base, 'um'), dois: join(base, 'dois') };
 }
 
-/** The view in the centre, the bottom panel and the main area, as drawn. */
 async function measure(page: Page) {
   return page.evaluate(() => {
     const box = (element: Element | null) => {
@@ -36,7 +31,6 @@ async function measure(page: Page) {
     const centre = document.querySelector<HTMLElement>('.map-workspace')!;
     const view = centre.querySelector<HTMLElement>('.scope-pane')!;
     const r = view.getBoundingClientRect();
-    // What is drawn near the top of the view is the view's own (nothing over it).
     const hit = document.elementFromPoint(r.left + 40, r.top + 10);
     return {
       centre: { ...box(centre)!, scroll: centre.scrollHeight - centre.clientHeight },
@@ -63,12 +57,10 @@ test('the view keeps its least height: the bottom panel gives way, also in a low
   const close = await openOnly(page, [paths.um, paths.dois]);
   await page.goto('/');
   await enterProject(page, 'um');
-  // Two projects open, one view.
   let drawn = await measure(page);
   expect(drawn.panes).toBe(1);
   expect(drawn.view.height).toBeGreaterThan(LEAST + 50);
 
-  // The Audit below: at its own height, the view keeps more than its least.
   await page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true }).click();
   await expect(page.locator('.tool-panel')).toBeVisible();
   drawn = await measure(page);
@@ -77,7 +69,6 @@ test('the view keeps its least height: the bottom panel gives way, also in a low
   expect(drawn.centre.scroll).toBeLessThanOrEqual(0);
   expect(drawn.panel!.top).toBeGreaterThanOrEqual(drawn.centre.bottom);
 
-  // The panel pulled to its tallest: it takes only what the view at its least height leaves it.
   const divider = page.getByRole('separator', { name: 'Altura do painel inferior' });
   await divider.focus();
   await page.keyboard.press('End');
@@ -87,7 +78,6 @@ test('the view keeps its least height: the bottom panel gives way, also in a low
   expect(drawn.view.onTop).toBe(true);
   expect(drawn.centre.scroll).toBeLessThanOrEqual(0);
   expect(drawn.panel!.top).toBeGreaterThanOrEqual(drawn.centre.bottom);
-  // A lower window: the view keeps its least height there too.
   await page.setViewportSize({ width: 1512, height: 480 });
   await expect
     .poll(async () => (await measure(page)).view.height)
@@ -135,10 +125,7 @@ test('a folder map without arrows at the least height of a view: its sentence an
   await um.locator('.structure-open', { hasText: /^soltos$/ }).click();
   await page.getByRole('button', { name: 'Mapa de um', exact: true }).click();
   await page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true }).click();
-  // A window low enough for the panel to give way: the view at its least height.
   await page.setViewportSize({ width: 1512, height: 480 });
-  // The twelve files are cards, under the sentence that says there is no arrow between them; no line
-  // under the map repeats them.
   await expect(um.locator('.react-flow__node-file')).toHaveCount(12);
   await expect(um.locator('.folder-lane')).toHaveText(
     'Nenhuma referência entre os itens desta pasta.',

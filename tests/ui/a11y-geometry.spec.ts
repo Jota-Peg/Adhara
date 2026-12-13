@@ -15,10 +15,6 @@ import {
 } from './helpers';
 import { runMenuAction, runMoreAction } from './more-menu';
 
-// Geometry, contrast and fixed text of the interface: grab area of the dividers,
-// gray text and the A/B labels at 4.5:1, click targets of 24×24px, text buttons underlined, the active
-// tool not told by a faint fill alone, the default tool panel height, the audit in a low window and the
-// length of the help.
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-a11y-geometry-'));
   const tree: Record<string, string> = {
@@ -32,16 +28,11 @@ function fixture() {
   return join(base, 'exemplo');
 }
 
-/** Text color against the first opaque background up the tree. */
-/** AGENTS.md selected (inspector on its file tab), the map showing its context. */
 async function selectAgents(page: Page, root: string) {
   await page.goto('/');
-  // Home is the list of projects, without the explorer: the tree is in the project.
   await enterProject(page);
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
-  // From the Structure of the project a click keeps the list; the Map shows its folder, and a click on
-  // the file its map.
   await showFileMap(page);
 }
 
@@ -52,7 +43,6 @@ async function theme(page: Page, name: 'dark' | 'light') {
 }
 
 test.beforeEach(async ({ page }) => {
-  // The inspector open; no saved tool panel height, so the default applies.
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
       localStorage.setItem('aae-layout', JSON.stringify({ inspector: true, bottom: false }));
@@ -79,7 +69,6 @@ test('dividers keep a grab area of at least 7px with the pointer over them', asy
       const point = vertical
         ? { x: center.x + offset, y: center.y }
         : { x: center.x, y: center.y + offset };
-      // Move there first: the hover state is what used to shrink the area.
       await page.mouse.move(point.x, point.y);
       const hit = await page.evaluate(
         ({ x, y, label }) =>
@@ -99,7 +88,6 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
   const close = await openOnly(page, [root]);
   await selectAgents(page, root);
   const selectors = [
-    // The muted count of a tool ("Auditoria · 1").
     '.dock-tools .tool-count',
     '.inspector .source-code > div > span',
     '.file-tile.focused .tile-kind',
@@ -112,7 +100,6 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
       await expect(element, selector).toBeVisible();
       expect(await readable(element), `${name} · ${selector}`).toBeGreaterThanOrEqual(4.5);
     }
-    // A missing destination card ("Destino ausente") on its tinted background.
     const missing = page
       .locator('.file-tile', { hasText: 'ausente.md' })
       .locator('.tile-foot > span');
@@ -123,8 +110,6 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
         `${name} · missing card foot ${index}`,
       ).toBeGreaterThanOrEqual(4.5);
   }
-  // The muted texts of the Summary (the files listed and read are said there): the line above the tab,
-  // a block's heading and what a row counts. The theme is chosen in More, which closes the Summary's box.
   for (const name of ['dark', 'light'] as const) {
     await theme(page, name);
     await openSummary(page, 'scan');
@@ -139,7 +124,6 @@ test('gray text and the A/B labels reach 4.5:1 in both themes', async ({ page })
     }
     await closeSummary(page);
   }
-  // The A/B labels of the Caminho fields.
   await page.getByRole('button', { name: 'Caminho', exact: true }).first().click();
   for (const name of ['light', 'dark'] as const) {
     await theme(page, name);
@@ -176,7 +160,6 @@ test('click targets of at least 24×24px and text buttons underlined in both the
       expect(box.height, `${selector} #${index} height`).toBeGreaterThanOrEqual(24);
     }
   }
-  // The letter did not grow with the target.
   expect(
     await page
       .locator('.inspector button.file-observation-line')
@@ -186,8 +169,6 @@ test('click targets of at least 24×24px and text buttons underlined in both the
 
   for (const name of ['dark', 'light'] as const) {
     await theme(page, name);
-    // The menu of the theme closed the list: open it again, with the facts of an observation (which stay
-    // open from the round before).
     const list = await openObservations(page);
     if (!(await list.locator('.diagnosis').count()))
       await list.locator('.file-observation-open').first().click();
@@ -216,7 +197,6 @@ test('bottom bar: the active tool is a tab, the accent with a 2 px bar and the s
   const close = await openOnly(page, [root]);
   await selectAgents(page, root);
   const dock = page.locator('.dock-tools');
-  // No "Mapa" in the bar: an open tool is the active one.
   await dock.getByRole('button', { name: 'Auditoria', exact: true }).click();
   const style = (locator: Locator) =>
     locator.evaluate((node) => {
@@ -234,7 +214,6 @@ test('bottom bar: the active tool is a tab, the accent with a 2 px bar and the s
     const active = await style(dock.locator('button.active').first());
     const idle = dock.getByRole('button', { name: 'Caminho', exact: true });
     const rest = await style(idle);
-    // The form of an active tab of the explorer and of the inspector: the accent and a 2 px bar under it.
     const tab = await page
       .locator('.inspector .small-tabs button.active')
       .evaluate((node) => getComputedStyle(node).color);
@@ -247,10 +226,8 @@ test('bottom bar: the active tool is a tab, the accent with a 2 px bar and the s
     const hover = await style(idle);
     await page.mouse.down();
     const pressed = await style(idle);
-    // Release outside, so nothing is clicked.
     await page.mouse.move(5, 5);
     await page.mouse.up();
-    // Hover: the 1 px frame of the frameless buttons of the bars, no plate.
     expect(hover.frame, `${name}: hover has a frame`).not.toBe(rest.frame);
     expect(hover.background, `${name}: hover has no plate`).toBe(rest.background);
     expect(pressed.background, `${name}: pressed differs from hover`).not.toBe(hover.background);
@@ -302,7 +279,6 @@ test('help: topics collapsed, at most 600 words in each language, nothing the sc
   page,
 }) => {
   await page.goto('/');
-  // English first: the words of the dialog, counted as in Portuguese below.
   await page.evaluate(() => localStorage.setItem('aae-lang', 'en'));
   await page.reload();
   await runMenuAction(page, 'More', 'Help');
@@ -312,7 +288,6 @@ test('help: topics collapsed, at most 600 words in each language, nothing the sc
     text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
   const englishText = (await english.textContent()) ?? '';
   expect(count(englishText), 'words in English').toBeLessThanOrEqual(600);
-  // Terms the screen does not use: the comparison point is the saved scan, the signals are patterns.
   for (const stale of ['baseline', 'Signals', 'island', 'aae '])
     expect(englishText, stale).not.toContain(stale);
   await page.evaluate(() => localStorage.setItem('aae-lang', 'pt'));
@@ -344,7 +319,6 @@ test('help: topics collapsed, at most 600 words in each language, nothing the sc
     'menu do projeto',
   ])
     expect(text, stale).not.toContain(stale);
-  // A topic opens with a click and the focus stays inside the dialog.
   await help.getByText('Auditoria', { exact: true }).click();
   await expect(topics.filter({ hasText: 'Marcar como esperada' })).toHaveAttribute('open', '');
 });

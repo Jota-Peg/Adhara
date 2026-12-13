@@ -1,11 +1,3 @@
-"""The folders a harness reads outside the opened projects (server/external.py): bases, environment, memory slug,
-repository and worktree, exact lists, the folders above a project, and that nothing beyond the lists is touched.
-
-Every test runs on a synthetic HOME inside a temporary folder, with the variables of `external.ENV_VARS` cleared,
-the system folders (MANAGED_PATHS) moved into it and the ceiling of the walk up (CEILING) at its top, so that no
-file of the machine changes a result. A spy on `os.lstat`, `os.stat`, `os.scandir`, `os.listdir`, `os.open` and
-`open` proves what a reading touches.
-"""
 import builtins
 import contextlib
 import fnmatch
@@ -29,7 +21,6 @@ from server.scanner import account_home  # noqa: E402
 
 
 def could_match(segments, parts):
-    """Whether the path `parts`, below a base, can begin a path the pattern `segments` names."""
     if not parts:
         return True
     if not segments:
@@ -45,7 +36,6 @@ def within(path, folder):
 
 
 def fingerprint(base):
-    """Name, type, size and mtime of everything below `base`."""
     result = {}
     for folder, folders, files in os.walk(base):
         for name in folders + files:
@@ -56,8 +46,6 @@ def fingerprint(base):
 
 
 class Spy:
-    """Records (operation, absolute path, flags) of every lstat, stat, scandir, listdir, os.open and open."""
-
     def __init__(self):
         self.calls = []
 
@@ -100,7 +88,6 @@ class Spy:
         return self.paths('scandir', 'listdir')
 
     def read(self):
-        """The files opened for their content (an `os.open` without O_DIRECTORY, or `open`)."""
         return [path for operation, path, flags in self.calls
                 if operation == 'builtins.open' or operation == 'open' and not flags & os.O_DIRECTORY]
 
@@ -180,10 +167,8 @@ class BaseTests(Home):
         with mock.patch.object(os, 'geteuid', return_value=os.geteuid() + 1), self.assertRaises(external.Refused) as caught:
             external.checked_base(str(self.base / 'other'))
         self.assertEqual(caught.exception.reason, 'other-owner')
-        # The folders of the system are only listed: any owner will do.
         with mock.patch.object(os, 'geteuid', return_value=os.geteuid() + 1):
             self.assertEqual(external.checked_base(str(self.base / 'other'), 'managed'), str(self.base / 'other'))
-        # A base that resolves to the home folder is the home folder.
         self.claude.symlink_to(self.home)
         found = external.bases()
         self.assertNotIn('claude', found['bases'])
@@ -206,7 +191,6 @@ class BaseTests(Home):
                     self.assertEqual(found['refused'], [{'base': base, 'path': value, 'reason': reason}])
             with mock.patch.object(os, 'geteuid', return_value=os.geteuid() + 1):
                 self.assertEqual(external.bases(environ={variable: str(self.base / 'other')})['refused'][0]['reason'], 'other-owner')
-        # A variable in the `env` block of a settings file is never applied.
         self.write(self.claude / 'settings.json', json.dumps({'env': {'CLAUDE_CONFIG_DIR': str(config), 'CODEX_HOME': str(config)}}))
         result = self.collect()
         self.assertEqual(sorted(self.lists(result, 'user')), [str(self.claude)])
@@ -225,7 +209,6 @@ class BaseTests(Home):
 
 
 class StaticTests(Home):
-    # Paths below each base that a harness keeps for itself.
     PRIVATE = {'claude': ('.credentials.json', 'history.jsonl', 'x.jsonl', 'rules/x.jsonl', 'projects/-x/memory/MEMORY.md', 'projects/-x/s.jsonl',
                           'plugins/p/CLAUDE.md', 'todos/t.md', 'shell-snapshots/s.md', 'file-history/f.md', 'sessions/s.md'),
                'codex': ('auth.json', 'history.jsonl', 'sessions/2026/a.jsonl', 'log/x.md', 'memories/rollout_summaries/r.md'),
@@ -249,7 +232,6 @@ class StaticTests(Home):
         self.assertFalse(external.denied('gemini', 'antigravity-cli/skills/s/SKILL.md'))
         self.assertFalse(external.denied('gemini', 'antigravity-cli', folder=True))
         self.assertFalse(external.denied('codex', 'memories/memory_summary.md'))
-        # Named by a list or not, a private file is never touched.
         for relative in self.PRIVATE['claude']:
             self.write(self.claude / relative, 'secret')
         with Spy() as spy:
@@ -283,10 +265,8 @@ class SlugTests(Home):
                 self.assertEqual(external.memory_slug(path), slug)
                 self.assertRegex(slug, r'^[A-Za-z0-9-]+$')
         self.assertEqual(external.memory_slug('/' + 'a' * 199), '-' + 'a' * 199)
-        # Two folders with one slug share one memory, as they do in the harness.
         self.assertEqual(external.memory_slug('/x/a-b'), external.memory_slug('/x/a/b'))
         self.assertIsNone(external.memory_slug('/' + 'a' * 200))
-        # An emoji is two units: 199 characters with one emoji are 200 units, one more is past the limit.
         self.assertEqual(len(external.memory_slug('/' + 'a' * 197 + '😀')), 200)
         self.assertIsNone(external.memory_slug('/' + 'a' * 198 + '😀'))
 
@@ -390,7 +370,6 @@ class RepositoryTests(Home):
         memory = external.memory(str(tree), str(self.claude))
         self.assertIsNone(memory['folder'])
         self.assertEqual(memory['unknown'], [{'code': 'memory-worktree-unverified', 'paths': [str(tree)]}])
-        # Nor when the file that names it back is not of this user.
         (main / '.git' / 'worktrees' / 'wt' / 'gitdir').write_text(str(tree / '.git') + '\n')
         self.assertEqual(external.repository(str(tree))['main'], str(main))
         with mock.patch.object(os, 'geteuid', return_value=os.geteuid() + 1):
@@ -431,7 +410,6 @@ class RepositoryTests(Home):
         (self.home / '.git').rmdir()
         (self.base / '.git').mkdir()
         self.assertEqual(external.repository(str(self.project)), {'root': None, 'main': None, 'worktree': False, 'unknown': []})
-        # Outside the home folder, a repository is found as Git finds it.
         outside = self.base / 'srv' / 'repo' / 'pkg'
         outside.mkdir(parents=True)
         (self.base / 'srv' / 'repo' / '.git').mkdir()
@@ -455,7 +433,6 @@ class WalkTests(Home):
         for path in spy.paths():
             self.assertFalse(within(path, str(self.claude / 'other')) or path.endswith(('unlisted.md', '.hidden/h.md', 'node_modules/n.md')), path)
         self.assertEqual(spy.read(), [], 'a list reads no content')
-        # A list that names a hidden folder reads it.
         self.write(self.home / '.agents' / '.x' / 'SKILL.md')
         self.assertEqual(external.walk_listed(str(self.home / '.agents'), ('.x/SKILL.md',))['files'][0]['relative'], '.x/SKILL.md')
 
@@ -546,7 +523,6 @@ class AboveTests(Home):
         self.assertEqual(unread['paths'], sorted(str(folder / name) for folder in (self.base, self.home) for name in ('AGENTS.md', 'CLAUDE.md')))
         for folder in (self.home, self.base, Path('/')):
             self.assertNotIn(str(folder), spy.listed())
-        # Above, a list reads no content: the one file read is the config of the user, `~/.codex/config.toml`.
         self.assertEqual(spy.read(), [str(self.home / '.codex' / 'config.toml')])
 
     def test_inside_a_repository_the_chains_of_the_repository_add_their_names_and_the_fallback(self):
@@ -620,7 +596,6 @@ class CollectTests(Home):
         (self.project / '.git').mkdir()
 
     def places(self, result):
-        """(folder, patterns) the reading may touch, and the folders whose own path it may resolve."""
         places = [(entry['base'], external.base_patterns(entry['name']) if entry['role'] in {'user', 'managed'}
                    else external.base_patterns('memory') if entry['role'] == 'memory'
                    else tuple(pattern for items in entry['patterns'].values() for pattern in items)) for entry in result['lists']]
@@ -648,11 +623,9 @@ class CollectTests(Home):
         for folder in (self.home, self.base, Path('/'), self.claude, self.claude / 'projects', self.home / '.codex', self.home / 'w'):
             self.assertNotIn(str(folder), listed)
         self.assertIn(str(self.memory_folder()), listed, 'the memory folder lists its own topics')
-        # The MCP file of Cursor is read for the names of its servers alone.
         self.assertEqual(sorted(set(spy.read())), [str(self.claude / 'settings.json'), str(self.home / '.codex' / 'config.toml'),
                                                    str(self.home / '.cursor' / 'mcp.json')])
         self.assertNotIn('CANARY', json.dumps(result))
-        # What was found, by role.
         roles = {(entry['role'], entry['name'] or entry['base']): [item['relative'] for item in entry['files']] for entry in result['lists']}
         self.assertEqual(roles, {
             ('user', 'claude'): ['CLAUDE.md', 'rules/style.md', 'settings.json', 'skills/review/SKILL.md'],
@@ -688,7 +661,6 @@ class CollectTests(Home):
         result = self.collect(self.project, self.claude)
         self.assertNotIn(str(self.claude), self.lists(result))
         self.assertEqual(result['merged'], [{'role': 'user', 'name': 'claude', 'path': str(self.claude), 'root': str(self.claude)}])
-        # Two projects in one repository share its memory, and a folder above both is listed once.
         self.write(self.home / 'w' / 'CLAUDE.md')
         (self.home / 'w' / '.git').mkdir()
         other = self.home / 'w' / 'other'

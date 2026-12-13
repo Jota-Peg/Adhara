@@ -1,4 +1,3 @@
-"""Audit report v3, stable finding identity and compare-audit, on disposable trees only."""
 import contextlib
 import copy
 import io
@@ -63,7 +62,6 @@ class AuditReportTests(unittest.TestCase):
         self.assertNotIn('issues', report)
         self.assertEqual(list(report)[:5], ['version', 'kind', 'status', 'roots', 'summary'])
         self.assertEqual(list(report)[-2:], ['paths', 'findings'])
-        # The absolute root appears exactly once: roots[0].path.
         self.assertEqual(json.dumps(report, ensure_ascii=False).count(str(self.root)), 1)
         self.assertEqual(report['roots'], [{'path': str(self.root), 'name': 'agent', 'parent': None, 'level': 0, 'entries': ['AGENTS.md']}])
         self.assertFalse(any(finding['code'].startswith('scanner-') or 'root' in finding for finding in report['findings']))
@@ -72,7 +70,6 @@ class AuditReportTests(unittest.TestCase):
                          [('AGENTS.md', 3, 'docs/ausente.md', 'warning'), ('AGENTS.md', 6, 'drafts/memo.md', 'warning')])
         ambiguous = self.by_code(report, 'ambiguous')[0]
         self.assertEqual(ambiguous['candidates'], ['x/dup.md', 'y/dup.md'])
-        # Written as a bare name, the ambiguity is info (a warning only when written with a folder).
         self.assertEqual((ambiguous['form'], ambiguous['severity']), ('name', 'info'))
         resolved = self.by_code(report, 'basename-resolved')[0]
         self.assertEqual((resolved['severity'], resolved['target'], resolved['resolvedTo']), ('info', 'politica.md', 'regras/politica.md'))
@@ -83,7 +80,6 @@ class AuditReportTests(unittest.TestCase):
         summary = report['summary']
         self.assertEqual(summary['bySeverity'], {'error': 0, 'incomplete': 0, 'warning': 2, 'info': 5})
         self.assertEqual(summary['byCode']['unreachable'], 3)
-        # Info findings (the bare-name ambiguity included) are counted in byCode but never concentrate sources or targets.
         self.assertEqual(summary['topSources'], [{'path': 'AGENTS.md', 'count': 2, 'byCode': {'broken': 2}}])
         self.assertEqual({t['target'] for t in summary['topTargets']}, {'docs/ausente.md', 'drafts/memo.md'})
         self.assertEqual(report['metrics']['structure']['maxFanout'], {'path': 'AGENTS.md', 'count': 4})
@@ -110,7 +106,6 @@ class AuditReportTests(unittest.TestCase):
         shifted = self.audit(root=copy_root)
         self.assertEqual({f['id'] for f in shifted['findings']}, {f['id'] for f in original['findings']})
         self.assertEqual([f['line'] for f in self.by_code(shifted, 'broken')], [4, 7])
-        # Two references to the same missing target keep distinct ordinals, in line order.
         entry.write_text(entry.read_text(encoding='utf-8') + '[De novo](docs/ausente.md)\n', encoding='utf-8')
         twice = self.audit(root=copy_root)
         ids = [f['id'] for f in self.by_code(twice, 'broken') if f['target'] == 'docs/ausente.md']
@@ -144,12 +139,9 @@ class AuditReportTests(unittest.TestCase):
     def test_fail_on_gate_uses_the_whole_set_and_info_never_changes_status(self):
         self.assertEqual(self.audit('--fail-on', 'broken', code=1)['gate'], {'failOn': ['broken'], 'matched': {'broken': 2}})
         report = self.audit('--fail-on', 'any', code=1)
-        # The bare-name ambiguity is info in an absolute audit: `any` leaves it out, an explicit code does not.
         self.assertEqual(report['gate']['matched'], {'broken': 2})
         self.assertEqual(self.audit('--fail-on', 'ambiguous', code=1)['gate']['matched'], {'ambiguous': 1})
-        # Combining any with an explicit code never counts a finding twice.
         self.assertEqual(self.audit('--fail-on', 'broken,any', code=1)['gate']['matched'], {'broken': 2})
-        # The filter narrows the list, never the gate.
         filtered = self.audit('--code', 'unreachable', '--fail-on', 'broken', code=1)
         self.assertEqual({f['code'] for f in filtered['findings']}, {'unreachable'})
         self.assertEqual(filtered['status'], 'fail')
@@ -191,7 +183,6 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual(report['scope'], {'source': 'manifest', 'patterns': [
             {'kind': 'runtimeWorkspace', 'pattern': 'run/', 'references': 1, 'files': 0},
             {'kind': 'entries', 'pattern': 'nada/*.md', 'references': 0, 'files': 0}], 'exclude': []})
-        # The embedded declaration is the effective scope: hashed by root index, never by absolute path.
         embedded = {'version': 1, 'runtimeWorkspace': ['run/'], 'localFiles': [], 'entries': ['nada/*.md'], 'implicitLoads': []}
         self.assertEqual(report['scopeHash'], suite_contract._hash({'source': 'manifest', 'roots': [[0, embedded]]}))
         dead = self.by_code(report, 'scope-unused-pattern')
@@ -216,8 +207,6 @@ class AuditReportTests(unittest.TestCase):
         size = lambda relative: os.path.getsize(self.root / relative)
         self.assertEqual(mass['entries'], [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention'},
                                            {'path': 'sub/CLAUDE.md', 'bytes': size('sub/CLAUDE.md'), 'source': 'convention'}])
-        # The AGENTS.md convention loads the root AGENTS.md; Claude Code is not detected (no CLAUDE.md, CLAUDE.local.md
-        # or .claude/ at the root), and the nested CLAUDE.md never sums.
         self.assertEqual(mass['alwaysLoaded'], {'bytes': size('AGENTS.md'), 'basis': 'root-level-entries', 'scope': 'project', 'files': [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention'}],
                                                 'byHarness': {'agents-md': {'table': 'agents-md@2', 'bytes': size('AGENTS.md'),
                                                                             'files': [{'path': 'AGENTS.md', 'bytes': size('AGENTS.md'), 'source': 'convention', 'rule': 'instructions'}]}}})
@@ -241,14 +230,12 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual((path['scenarioId'], path['found'], path['hops'], path['stepsComplete']), ('normal', True, 1, True))
         self.assertEqual(path['steps'], [{'source': 'AGENTS.md', 'line': 4, 'kind': 'path', 'raw': 'politica.md', 'evidence': '`politica.md`',
                                           'target': 'regras/politica.md', 'resolvedBy': 'basename', 'origin': 'AGENTS.md'}])
-        # Budgets of the always-loaded entry and hops fail with numbers.
         size = os.path.getsize(self.root / 'AGENTS.md')
         failed = self.audit('--suite', self.save('budget.json', self.suite(maxHops=0, maxAlwaysLoadedBytes=size - 1)), code=1)
         exceeded = self.by_code(failed, 'always-loaded-budget-exceeded')[0]
         self.assertEqual((exceeded['severity'], exceeded['path'], exceeded['actual'], exceeded['maximum']), ('error', 'AGENTS.md', size, size - 1))
         self.assertEqual(self.by_code(failed, 'hop-budget-exceeded')[0]['actual'], 1)
         self.assertEqual(failed['metrics']['mass']['alwaysLoaded']['basis'], 'suite-entry')
-        # A frozen suite detects a shifted excerpt and names the new range.
         code, frozen = self.invoke('freeze', '--root', self.root, '--suite', suite_file)
         self.assertEqual(code, 0)
         frozen_file = self.save('frozen.json', frozen)
@@ -269,7 +256,6 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual([(f['code'], f['severity'], f['available']) for f in missing], [('required-unreachable', 'error', False)])
         short = [f for f in report['findings'] if f.get('path') == 'docs/guia.md']
         self.assertEqual([(f['code'], f['severity']) for f in short], [('requirement-unavailable', 'incomplete')])
-        # An entry the snapshot cannot hold (above 256 KiB) never aborts the structural audit.
         entry = self.root / 'AGENTS.md'
         entry.write_text(entry.read_text(encoding='utf-8') + ('x' * 100 + '\n') * 2700, encoding='utf-8')
         degraded = self.audit('--suite', self.save('suite.json', self.suite()), code=3)
@@ -277,7 +263,6 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual((len(unavailable), unavailable[0]['severity']), (1, 'incomplete'))
         self.assertTrue(degraded['paths'][0]['found'])
         self.assertEqual(len(self.by_code(degraded, 'broken')), 2)
-        # A missing entry is reported once, by the structural check.
         absent = self.audit('--suite', self.save('absent.json', {**self.suite(), 'entry': 'NAO.md'}), code=1)
         self.assertEqual([(f['code'], f['path']) for f in absent['findings'] if f['code'] in {'entry-unavailable', 'suite-snapshot-unavailable'}],
                          [('entry-unavailable', 'NAO.md')])
@@ -351,7 +336,6 @@ class AuditReportTests(unittest.TestCase):
             with self.subTest(label=label):
                 code, error = self.invoke('compare-audit', '--before', before_file, '--after', self.save('refused.json', report))
                 self.assertEqual((code, error['status']), (2, 'error'))
-        # compare is not a command of this CLI: the error lists compare-audit among the valid ones.
         code, error = self.invoke('compare', '--before', before_file, '--after', before_file)
         self.assertEqual(code, 2)
         self.assertIn('compare-audit', error['findings'][0]['message'])
@@ -369,7 +353,6 @@ class AuditReportTests(unittest.TestCase):
         after_file = self.save('after.json', self.audit('--suite', self.save('relocated.json', relocated), code=0))
         code, delta = self.invoke('compare-audit', '--before', before_file, '--after', after_file, '--fail-on', 'any')
         self.assertEqual((code, delta['findings']), (0, []))
-        # Rebinding changes the oracle itself, so the context does differ.
         policy.write_text(policy.read_text(encoding='utf-8').replace('Citar a origem.', 'Citar a fonte.'), encoding='utf-8')
         code, rebound = self.invoke('freeze', '--root', self.root, '--suite', self.save('relocated.json', relocated), '--rebind')
         self.assertEqual(code, 0)
@@ -389,8 +372,6 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual(self.invoke('compare-audit', '--before', before_file, '--after', before_file)[1]['hops'], [])
 
     def test_effective_scope_change_is_flagged_and_gateable_in_the_delta(self):
-        # Regression: an embedded catch-all scope written by a builder "resolved" every
-        # broken/unreachable finding and compare-audit --fail-on any passed in silence.
         before_file = self.save('before.json', self.audit())
         dodge = self.folder / 'dodge'
         shutil.copytree(self.root, dodge)
@@ -411,20 +392,17 @@ class AuditReportTests(unittest.TestCase):
         code, explicit = self.invoke('compare-audit', '--before', before_file, '--after', after_file, '--fail-on', 'audit-context-differs')
         self.assertEqual((code, explicit['gate']), (1, {'failOn': ['audit-context-differs'], 'matched': {'audit-context-differs': 1}}))
         self.assertEqual(self.invoke('compare-audit', '--before', before_file, '--after', after_file, '--fail-on', 'broken')[0], 0)
-        # The meta-finding code belongs to compare-audit only.
         code, error = self.invoke('audit', '--root', self.root, '--fail-on', 'audit-context-differs')
         self.assertEqual(code, 2)
         self.assertNotIn('audit-context-differs', error['findings'][0]['message'].split('Valid codes:')[1])
         _, error = self.invoke('compare-audit', '--before', before_file, '--after', after_file, '--fail-on', 'nada')
         self.assertIn('audit-context-differs', error['findings'][0]['message'].split('Valid codes:')[1])
-        # Legitimate: the same embedded scope on both sides, in different directories.
         twin = self.folder / 'twin'
         shutil.copytree(dodge, twin)
         twin_report = self.audit(root=twin)
         self.assertEqual(twin_report['scopeHash'], after['scopeHash'])
         code, same = self.invoke('compare-audit', '--before', after_file, '--after', self.save('twin.json', twin_report), '--fail-on', 'any')
         self.assertEqual((code, same['status'], same['findings'], same['new'], same['resolved']), (0, 'pass', [], [], []))
-        # Source is part of the effective scope; an empty declaration is still a declaration.
         flag = self.audit('--scope', self.save('same.json', {'version': 1, 'runtimeWorkspace': ['**'], 'entries': ['**']}))
         self.assertNotEqual(flag['scopeHash'], after['scopeHash'])
         (twin / 'agent-architecture.json').write_text(json.dumps({'scope': {'version': 1}}), encoding='utf-8')
@@ -452,7 +430,6 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual(mass['reachableByHopsTotal'], 2001)
         self.assertEqual((mass['alwaysLoaded']['filesTotal'], mass['alwaysLoaded']['bytes']), (1, full_mass['alwaysLoaded']['bytes']))
         self.assertEqual((summary['scope']['patternsTotal'], summary['scope']['patterns']), (30, full['scope']['patterns'][:10]))
-        # Totals sit next to their list; other metrics and the detail mode are unchanged.
         self.assertEqual(list(mass)[:2], ['entries', 'entriesTotal'])
         self.assertEqual(summary['metrics']['mass']['documentsBytes'], full_mass['documentsBytes'])
         self.assertEqual(summary['summary'], full['summary'])
@@ -474,7 +451,6 @@ class AuditReportTests(unittest.TestCase):
         self.assertEqual([(f['severity'], f['path'], f['scenarioId'], f['actual'], f['maximum']) for f in exceeded],
                          [('error', 'AGENTS.md', 'normal', size, 4096)])
         self.assertEqual(len(self.by_code(report, 'suite-snapshot-unavailable')), 1)
-        # Same id as the snapshot-measured finding, so compare-audit matches them.
         small = self.make('pequeno', {**FILES, 'AGENTS.md': FILES['AGENTS.md'] + 'x' * 5000 + '\n'})
         measured = self.by_code(self.audit('--suite', self.save('suite.json', suite), root=small, code=1), 'always-loaded-budget-exceeded')
         self.assertEqual([f['id'] for f in measured], [exceeded[0]['id']])
@@ -501,7 +477,6 @@ class AuditReportTests(unittest.TestCase):
         self.assertFalse(flags['--summary']['takesValue'])
         self.assertTrue(flags['--fail-on']['repeatable'] and flags['--code']['repeatable'] and flags['--source']['repeatable'])
         self.assertEqual({flag['flag'] for flag in schema['commands']['compare-audit']}, {'--before', '--after', '--fail-on', '--format'})
-        # The whole schema stays within one reply of an agent's tool (32,000 characters).
         self.assertLess(len(json.dumps(schema, ensure_ascii=False)), 32000)
         text = json.dumps(schema, ensure_ascii=False).lower()
         self.assertNotIn('inaccessible to the agent', text)

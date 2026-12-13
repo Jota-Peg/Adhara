@@ -37,18 +37,15 @@ test('Paleta da marca, temas persistentes e evidência estrutural da auditoria',
   expect(await page.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
     'rgb(0, 8, 27)',
   );
-  // The menus of the top bar are quiet buttons: no fill, like the other bar actions.
   for (const name of ['Projetos', 'Mais'] as const)
     expect(
       await menuButton(page, name).evaluate((el) => getComputedStyle(el).backgroundColor),
     ).toBe('rgba(0, 0, 0, 0)');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
-  // Structural signals stay consultable in their own group, outside the observation total.
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 1');
   await expect(auditTab(page, 'Padrões')).toHaveText('Padrões 2');
   await showAudit(page, 'Padrões', 'repeated-reference');
   await expect(page.locator('.audit-line.signal')).toHaveCount(1);
-  // The tab says the total; the first option of the selector does not repeat it.
   await expect(page.getByLabel('Tipo de padrão').locator('option').first()).toHaveText(
     'Todos os padrões',
   );
@@ -93,7 +90,6 @@ test('dark fallback survives unavailable local storage', async ({ page }) => {
   });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  // Without storage the language is English too: the suite's transitional Portuguese is stored.
   await runMenuAction(page, 'More', 'Switch to light theme');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });

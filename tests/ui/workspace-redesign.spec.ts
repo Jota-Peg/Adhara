@@ -48,7 +48,6 @@ async function openFixture(page: Page) {
   return { root, files };
 }
 
-// selectFile of helpers.ts searches by the full path and clicks the exact result, without checking it.
 async function selectFile(page: Page, path: string) {
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill(path);
@@ -62,7 +61,6 @@ test('workspace redesign: selection reads on the right, manifest evidence and dr
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const { root, files } = await openFixture(page);
-  // Opening selects no file; AGENTS.md is chosen in the structure and read on the right.
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   const listing = readdirSync(root).sort();
   const inspector = page.locator('.inspector');
@@ -121,7 +119,6 @@ test('workspace redesign: welcome and tool dock remain aligned in both themes an
   page,
 }) => {
   const headers = await resetWorkspace(page);
-  // A project saved and closed, whatever other tests left: Home is the list of projects, under its actions.
   const closed = mkdtempSync(join(tmpdir(), 'aae-workspace-redesign-saved-'));
   writeFileSync(join(closed, 'AGENTS.md'), '# Salvo\n');
   for (const operation of ['open', 'close'])
@@ -147,8 +144,6 @@ test('workspace redesign: welcome and tool dock remain aligned in both themes an
         ),
       )
       .toBe(true);
-    // Home lists the saved projects (this one, and those other tests left) below its actions; the main
-    // actions stay entirely in view, and in a low window the list scrolls inside Home, each row reachable.
     const actions = page.locator('.welcome-actions').getByRole('button');
     for (const button of await actions.all()) await expect(button).toBeInViewport({ ratio: 1 });
     const saved = page.locator('.home-row').getByRole('button');
@@ -249,13 +244,11 @@ test('workspace redesign: the trace and the filters take the centre one at a tim
   const centre = page.locator('.map-workspace');
   const view = centre.locator('.scope-pane');
   const location = page.locator('.breadcrumbs [aria-current="location"]');
-  // The file was chosen from the search: the view of the project, on its Structure.
   await expect(view).toHaveAttribute('data-scope', root);
   await expect(location).toHaveText('context.md');
   await expect(
     page.getByRole('button', { name: `Estrutura de ${name}`, exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
-  // A filter opened as a view takes the centre; the top bar has no Estrutura | Mapa while it is there.
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Contexto filtrado');
   await page.getByRole('button', { name: 'Salvar e abrir vista', exact: true }).click();
@@ -266,7 +259,6 @@ test('workspace redesign: the trace and the filters take the centre one at a tim
   await expect(filtered).toBeVisible();
   await expect(centre.locator(':scope > *')).toHaveCount(1);
   await expect(page.locator('#top-view-mode .view-mode')).toHaveCount(0);
-  // The trace comes in front of it; its × gives the filter back, and the filter's × the view.
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
   await page.getByLabel('Arquivo de origem A').fill(join(root, 'AGENTS.md'));
   await page.getByLabel('Arquivo de destino B').fill(join(root, 'gamma/context.md'));
@@ -302,8 +294,6 @@ test('workspace redesign: a filter chosen over the trace closes the panel of the
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   const trace = page.getByRole('region', { name: 'Caminho', exact: true });
   await expect(trace).toBeVisible();
-  // Filtros opens over the Trace; "Salvar e destacar" closes its panel, and the trace leaves the centre
-  // with it.
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Sobre o caminho');
   await page.getByRole('button', { name: 'Salvar e destacar', exact: true }).click();
@@ -317,7 +307,6 @@ test('workspace redesign: a filter chosen over the trace closes the panel of the
     'aria-expanded',
     'false',
   );
-  // The × of the filter gives back the view; Caminho, opened again, the trace, which was not cleared.
   await filtered.getByRole('button', { name: /^Fechar/ }).click();
   await expect(filtered).toHaveCount(0);
   await expect(view).toHaveAttribute('data-scope', root);
@@ -335,7 +324,6 @@ test('workspace redesign: long source remains readable beside the view with comp
   await expect(page.locator('.inspector .source-code')).toContainText(
     '30. Uma observação documental',
   );
-  // Chosen from the search, the file is on the Estrutura of the view; its map is one switch away.
   await page
     .getByRole('button', { name: `Mapa de ${root.split('/').at(-1)}`, exact: true })
     .click();

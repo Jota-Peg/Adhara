@@ -1,9 +1,3 @@
-/**
- * Editing documents from the inspector. `App.tsx` only places these pieces; the pure rules are in
- * `editing.ts`; the behavior is in `docs/user-guide.md`, section "Editing documents".
- *
- * Everything shown from a file is text: no HTML of a document is ever parsed.
- */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -42,11 +36,9 @@ import type { JsonError } from './codeText';
 import { codeKey } from './codeKeys';
 import './editor.css';
 
-/** What the state line of the editor says after a save, an undo or a failed attempt. */
 export type Outcome =
   | {
       kind: 'saved';
-      /** Undone: the previous text was written back. Checked: the answer was lost and a new read found the text. */
       undone: boolean;
       checked: boolean;
       durable: boolean;
@@ -54,7 +46,6 @@ export type Outcome =
       after: string;
       added: number;
       removed: number;
-      /** The reading after the save: on its way, not done because the last one was slow, or done. */
       reading:
         | 'pending'
         | 'stale'
@@ -64,17 +55,11 @@ export type Outcome =
   | { kind: 'not-saved' }
   | { kind: 'no-answer'; intended: string; mode: Mode }
   | { kind: 'missing' }
-  /** `gone`: the snapshot says the folder of the project is no longer at its path. */
   | { kind: 'not-granted'; refused: Refused; gone: boolean }
   | { kind: 'metadata' }
   | { kind: 'message'; refused: Refused }
-  /** The user's text, discarded in a conflict for the version on disk; Undo gives it back. */
   | { kind: 'discarded'; text: string };
 type Mode = 'save' | 'undo';
-/**
- * A refusal of the server: the route, the stable `code` and the server's text. The screen words each known
- * code itself and shows the server's text only for an unknown code; the server's text stays in the tooltip.
- */
 export type Refused = { op: 'enable' | 'read' | 'save'; code?: string; server: string };
 const refusedOf = (error: unknown, op: Refused['op']): Refused => {
   const code = (error as { code?: unknown } | undefined)?.code;
@@ -85,46 +70,28 @@ const refusedOf = (error: unknown, op: Refused['op']): Refused => {
   };
 };
 
-/**
- * A document being edited, by the path `/api/edit/read` returned. It does not depend on the model: it
- * stays when the file leaves the reading, the project leaves the screen or the server restarts.
- */
 export type Draft = {
   path: string;
-  /** The opened project the file belonged to when it was read (the most specific one). */
   root: string;
   name: string;
-  /** The text and hash the server gave: a save must present this hash. */
   baseText: string;
   baseSha256: string;
   text: string;
   dirty: boolean;
   eol: EditText['eol'];
   bom: boolean;
-  /** The editor is shown when this file's text is on the File tab. */
   open: boolean;
   busy?: 'saving' | 'checking';
   outcome?: Outcome;
-  /** The version on disk after a refused save or a reading: the conflict dialog compares both with the base. */
   conflict?: Known;
-  /** The conflict dialog is open; a conflict found by a reading only changes the state line. */
   resolving?: boolean;
-  /** After "Keep my text" over a newer version on disk: the next save shows what it changes first. */
   review?: boolean;
   reviewing?: boolean;
-  /** The text the last save replaced, and the hash of what that save wrote. */
   undo?: { text: string; against: string };
-  /** The text shows its changes and takes no typing. */
   marks?: boolean;
-  /** Save with nothing new: said next to the last outcome, which stays (with its undo). */
   nothing?: boolean;
 };
 
-/**
- * What the text with its changes compares: with unsaved text, the draft against the disk (what Save will
- * change); else what the last save or undo wrote against the text it replaced. Nothing while a conflict is
- * pending or before any change.
- */
 export function comparisonOf(draft: Draft) {
   if (draft.conflict) return undefined;
   if (draft.dirty) return { before: draft.baseText, after: draft.text, kind: 'draft' as const };
@@ -138,7 +105,6 @@ export function comparisonOf(draft: Draft) {
   return undefined;
 }
 
-/** The drafts of the window, outside React state so that typing renders only the editor. */
 class DraftStore {
   private drafts = new Map<string, Draft>();
   private listeners = new Set<() => void>();
@@ -150,15 +116,11 @@ class DraftStore {
   };
   get = (path: string) => this.drafts.get(path);
   list = () => [...this.drafts.values()];
-  /** Paths with unsaved text, joined: a snapshot that changes only when that set changes. */
   pendingKey = () => this.keys.pending;
   openKey = () => this.keys.open;
   waitingKey = () => this.keys.waiting;
-  /** The draft whose save waits for the review of what it changes on disk, if any. */
   reviewKey = () => this.keys.review;
-  /** The draft whose conflict dialog is open. */
   resolveKey = () => this.keys.resolve;
-  /** Bumped by every change: a snapshot for a view of every draft (the list of unsaved documents). */
   version = () => this.changes;
   put(draft: Draft) {
     this.drafts.set(draft.path, draft);
@@ -195,26 +157,15 @@ class DraftStore {
   }
 }
 
-/** What the window gives the editing: its model and the few actions that belong to the rest of the screen. */
 export type EditingContext = {
   model: Model | undefined;
-  /** The projects with editing on, as the server answered (enable, disable, a snapshot). */
   setEditing: (editing: Model['editing']) => void;
-  /** Reads the projects again after a save, keeping selection, history, editor and traced path. */
   reread: () => Promise<unknown>;
-  /** How long the last reading of the disk this window asked for took, from the request to the screen. */
   lastReading: () => number | undefined;
-  /** How many readings of the disk this window has asked for; and which one gave a model, if any. */
   readingsAsked: () => number;
   readingOf: (model: Model) => number | undefined;
-  /**
-   * The window learned what is on disk for `path`, which the read-only preview may not show (a save, a
-   * conflict, a file gone, an editor opened): the preview loads the file again if it is the one shown.
-   */
   changed: (path: string) => void;
-  /** Shows a file of the reading in the inspector, on the File tab. */
   reveal: (path: string) => void;
-  /** An error of an action without a place of its own (turning editing off). */
   error: (message: string) => void;
 };
 
@@ -227,15 +178,13 @@ type Question = {
 type Permission = {
   root: string;
   path: string;
-  /** What follows the permission: open the editor, or save the kept draft. */
   after: 'read' | 'save';
   refused?: Refused;
   working?: boolean;
 };
-/** Where the cursor of the editor on the screen is, and the line breaks and BOM its file keeps. */
+
 export type Cursor = { line: number; column: number; eol: EditText['eol']; bom: boolean };
 
-/** The editing of the window. Called once by `App`; what it returns is passed to the pieces below. */
 export function useEditing(context: EditingContext) {
   const { t, plural } = useI18n();
   const [store] = useState(() => new DraftStore());
@@ -248,17 +197,12 @@ export function useEditing(context: EditingContext) {
   const [question, setQuestion] = useState<Question>();
   const [listShown, setListShown] = useState(false);
   const [refusals, setRefusals] = useState<Record<string, Refused>>({});
-  // Paths saved while the last reading was slow: the reading on the screen is older than them.
   const [stale, setStale] = useState<{ path: string; after: number }[]>([]);
   const writing = useRef(new Set<string>());
-  // Paths whose save was asked again while one ran.
   const queued = useRef(new Set<string>());
-  // What a save needs to report on the next reading: the hash written and the observations before it.
-  // `after`: the readings asked before the save; only a later one reports on it.
+  // Only scans requested after a save can confirm its result.
   const saved = useRef(new Map<string, { sha256: string; before: Issue[]; after: number }>());
-  // Where the cursor was in each draft, kept while its editor is off the screen.
   const positions = useRef(new Map<string, { start: number; end: number; scroll: number }>());
-  // Drafts whose editor takes the focus when it mounts (opened by Edit or by a line).
   const focusing = useRef(new Set<string>());
 
   const pending = useMemo(
@@ -273,10 +217,6 @@ export function useEditing(context: EditingContext) {
   const pendingIn = (roots: string[]) =>
     store.list().filter((draft) => draft.dirty && roots.includes(draft.root));
 
-  /**
-   * After an action that took away the focused control: the focus goes to a predictable place, never to
-   * the page.
-   */
   function settleFocus(path?: string) {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -296,28 +236,25 @@ export function useEditing(context: EditingContext) {
           document.querySelector<HTMLElement>('#editing-menu-button') ??
           document.querySelector<HTMLElement>('.app-header .reread-button')
         )
-          // No scroll: the text stays where it is.
+          // Scrolling on focus would undo the restored line position.
           ?.focus({ preventScroll: true });
       }),
     );
   }
 
-  /** Asks a question in a dialog with Cancel focused; resolves true when the action is chosen. */
   const ask = (title: string, message: string, action: string) =>
     new Promise<boolean>((resolve) => setQuestion({ title, message, action, resolve }));
 
-  /** Takes which projects have editing on from a snapshot; returns the snapshot, when it came. */
   async function refreshEditing() {
     try {
       const snapshot = await loadModel('workspace');
       ctx.current.setEditing(snapshot.editing);
       return snapshot;
     } catch {
-      return undefined; // The bar stays as it was; the next reading corrects it.
+      return undefined;
     }
   }
 
-  /** Reads a document for editing and opens its editor; a draft with unsaved text opens as it is. */
   async function read(path: string, root: string) {
     try {
       const disk = await editRead(path);
@@ -326,7 +263,6 @@ export function useEditing(context: EditingContext) {
         store.update(path, { open: true });
         return;
       }
-      // A draft kept closed after its save keeps its undo while the disk is still what that save wrote.
       const same = existing && existing.baseSha256 === disk.sha256;
       store.put({
         path: disk.path,
@@ -342,8 +278,6 @@ export function useEditing(context: EditingContext) {
         undo: same ? existing.undo : undefined,
         outcome: same ? existing.outcome : undefined,
       });
-      // The preview may be older than this text (another program wrote the file since), and nothing says
-      // which text it shows: it is read again while the editor hides it.
       ctx.current.changed(disk.path);
     } catch (error) {
       const flow = flowOf(error);
@@ -352,14 +286,11 @@ export function useEditing(context: EditingContext) {
         setPermission({ root, path, after: 'read', refused: refusedOf(error, 'read') });
       } else {
         setRefusals((previous) => ({ ...previous, [path]: refusedOf(error, 'read') }));
-        // A file gone is a disk the preview does not show; the other refusals leave its text as it is, and a
-        // reload would only blank it and scroll it to the top.
         if (flow === 'missing') ctx.current.changed(path);
       }
     }
   }
 
-  /** Starts editing: the permission first when the project has none; then the editor, at the line shown. */
   async function start(path: string) {
     const model = ctx.current.model;
     const root = model && editRoot(model, path);
@@ -389,7 +320,6 @@ export function useEditing(context: EditingContext) {
     } else await read(request.path, request.root);
   }
 
-  /** Closes the editor; the draft stays, with its undo. */
   function close(path: string) {
     const draft = store.get(path);
     if (!draft) return;
@@ -398,14 +328,13 @@ export function useEditing(context: EditingContext) {
     settleFocus();
   }
 
-  /** After a successful save: a reading when the last one was fast, else the stale notice. */
   async function follow(path: string) {
     if (shouldReread(ctx.current.lastReading())) {
       try {
         await ctx.current.reread();
         return;
       } catch {
-        /* Treated as slow: the reading on the screen is older than the save. */
+        // The write succeeded. Only the scan is stale.
       }
     }
     const after = ctx.current.readingsAsked();
@@ -426,7 +355,6 @@ export function useEditing(context: EditingContext) {
     checked: boolean,
   ) {
     if (result.unchanged) {
-      // Not a save: the outcome and the undo of the last real save stay.
       store.update(path, (draft) => ({
         baseText: intended,
         baseSha256: result.sha256,
@@ -438,7 +366,6 @@ export function useEditing(context: EditingContext) {
       }));
       return;
     }
-    // The previous text only when the window has the pair whose hash the answer names.
     const previous =
       checked || !result.previousSha256 ? undefined : previousText([base], result.previousSha256);
     const diff = diffLines(base.text, intended);
@@ -450,7 +377,7 @@ export function useEditing(context: EditingContext) {
     store.update(path, (draft) => ({
       baseText: intended,
       baseSha256: result.sha256,
-      // An undo replaces the draft; a save keeps what was typed while it ran.
+      // Preserve edits made during a save. Undo intentionally replaces the draft.
       text: mode === 'undo' ? intended : draft.text,
       conflict: undefined,
       review: false,
@@ -475,21 +402,16 @@ export function useEditing(context: EditingContext) {
     void follow(path);
   }
 
-  /**
-   * A save or its review met another version on disk: the conflict dialog opens, and the preview is told,
-   * so that the read-only text after the editor is that version whatever the decision.
-   */
   function conflictFound(path: string, disk: Known, change: Partial<Draft> = {}) {
     store.update(path, { conflict: disk, resolving: true, ...change });
     ctx.current.changed(path);
   }
-  /** The file is no longer on disk: the preview says so, as selecting the file again would. */
   function missing(path: string, change: Partial<Draft> = {}) {
     store.update(path, { ...change, outcome: { kind: 'missing' } });
     ctx.current.changed(path);
   }
 
-  /** The answer said nothing: read the disk and tell what is there, never a failure without looking. */
+  // A lost response can hide a successful write. Check the disk before reporting failure.
   async function settle(path: string, intended: string, mode: Mode) {
     const draft = store.get(path);
     if (!draft) return;
@@ -518,7 +440,6 @@ export function useEditing(context: EditingContext) {
     else conflictFound(path, disk);
   }
 
-  /** One save (or undo) of a document at a time; a conflict of metadata only is tried once more. */
   async function write(path: string, intended: string, mode: Mode, retried = false) {
     const draft = store.get(path);
     if (!draft) return;
@@ -546,14 +467,12 @@ export function useEditing(context: EditingContext) {
           store.update(path, { outcome: { kind: 'message', refused: refusedOf(error, 'save') } });
         else if (disk.sha256 !== base.sha256) conflictFound(path, disk);
         else if (!retried) {
-          // Only the metadata changed while saving (a chmod, a touch): the same save once more.
           store.update(path, { busy: 'saving' });
           await write(path, intended, mode, true);
         } else store.update(path, { outcome: { kind: 'metadata' } });
       } else if (flow === 'unknown') await settle(path, intended, mode);
       else if (flow === 'missing') missing(path);
       else if (flow === 'not-granted') {
-        // What is known: the snapshot says whether the folder of the project is still at its path.
         const snapshot = await refreshEditing();
         const gone =
           snapshot?.savedCases.find((item) => item.path === draft.root)?.available === false;
@@ -566,8 +485,7 @@ export function useEditing(context: EditingContext) {
       if (!retried) {
         writing.current.delete(path);
         if (store.get(path)?.busy === 'saving') store.update(path, { busy: undefined });
-        // The queued save runs only if the text is new and this one went through (a refusal or a
-        // conflict is decided first).
+        // A queued save must wait for any conflict to be resolved.
         const now = store.get(path);
         if (
           queued.current.delete(path) &&
@@ -580,26 +498,18 @@ export function useEditing(context: EditingContext) {
     }
   }
 
-  /** Save and Ctrl+S: direct, except after keeping the user's text over a conflict (review first). */
   function save(path: string, confirmed = false) {
     const draft = store.get(path);
     if (!draft) return;
-    // One save at a time: a Save or Ctrl+S during one waits for it (once, however many times it was
-    // pressed) and then saves the text of that moment, with the same check of the disk.
     if (draft.busy === 'saving' || writing.current.has(path)) {
       queued.current.add(path);
       return;
     }
     if (draft.busy) return;
-    // Nothing typed since the last save or read: the disk is looked at before saying so.
     if (!draft.dirty && !draft.conflict) return void unchanged(path);
     if (draft.review && !confirmed) return void review(path);
     void write(path, draft.text, 'save');
   }
-  /**
-   * Save with nothing typed is not a save (the last outcome and its undo stay), but never silence over a
-   * disk that changed: if the file is no longer the base, the version on disk is offered as a conflict.
-   */
   async function unchanged(path: string) {
     store.update(path, { busy: 'checking' });
     let disk: EditText | undefined;
@@ -617,15 +527,11 @@ export function useEditing(context: EditingContext) {
     store.update(path, { busy: undefined });
     const current = store.get(path);
     if (!current) return;
-    if (current.dirty) return; // Typed while the disk was read: the next Save saves it.
+    if (current.dirty) return;
     if (disk.sha256 === current.baseSha256)
       store.update(path, { nothing: true, review: false, reviewing: false });
     else conflictFound(path, disk, { review: false, reviewing: false });
   }
-  /**
-   * The review compares with the disk of now: if the disk changed again since the conflict, that is a new
-   * conflict, never a comparison with an old version.
-   */
   async function review(path: string) {
     const draft = store.get(path);
     if (!draft || draft.busy) return;
@@ -642,7 +548,6 @@ export function useEditing(context: EditingContext) {
     if (disk && disk.sha256 !== current.baseSha256) conflictFound(path, disk);
     else store.update(path, { reviewing: true });
   }
-  /** Undo: with text typed after the save, a dialog asks first, because the draft is replaced. */
   async function undo(path: string) {
     const draft = store.get(path);
     if (!draft?.undo || draft.busy) return;
@@ -693,13 +598,11 @@ export function useEditing(context: EditingContext) {
         : {},
     );
   }
-  /** No question: the conflict dialog is the decision, and Undo stays until the next edit or leaving. */
   function discardMine(path: string) {
     const text = store.get(path)?.text ?? '';
     takeDisk(path);
     store.update(path, { outcome: { kind: 'discarded', text } });
   }
-  /** Undo of a discard: the text back over the version on disk, as `keepMine` does. */
   function restoreDiscarded(path: string) {
     settleFocus(path);
     store.update(path, (draft) =>
@@ -708,12 +611,10 @@ export function useEditing(context: EditingContext) {
         : {},
     );
   }
-  /** Turning editing on again is giving the permission, so the same dialog asks. */
   function allowAndSave(path: string) {
     const draft = store.get(path);
     if (draft) setPermission({ root: draft.root, path, after: 'save' });
   }
-  /** Discards a draft from the list of unsaved documents, after a question. */
   async function confirmDiscard(path: string) {
     const draft = store.get(path);
     if (
@@ -756,7 +657,6 @@ export function useEditing(context: EditingContext) {
     settleFocus();
   }
 
-  /** Before projects leave the screen: asks when one of them has unsaved documents. */
   async function confirmLeaving(roots: string[], action: 'remove' | 'switch') {
     const left = pendingIn(roots);
     if (!left.length) return true;
@@ -782,7 +682,6 @@ export function useEditing(context: EditingContext) {
     positions.current.delete(path);
   }
 
-  // A new reading: the report of the saves that waited for it, and an early look at the other drafts.
   const nodes = context.model?.nodes;
   const lastNodes = useRef(nodes);
   useEffect(() => {
@@ -793,7 +692,6 @@ export function useEditing(context: EditingContext) {
     const reading = ctx.current.readingOf(model) ?? 0;
     setStale((previous) => previous.filter((item) => item.after >= reading));
     const active = splitExpected(model).issues;
-    // Files of the reading only: a renamed document is still a node, as the missing target of its links.
     const byId = new Map(model.nodes.filter(isDocument).map((node) => [node.id, node]));
     for (const draft of store.list()) {
       const report = saved.current.get(draft.path);
@@ -819,7 +717,6 @@ export function useEditing(context: EditingContext) {
             : {},
         );
       }
-      // The disk changed since the draft was read: said before the user tries to save.
       if (draft.busy || draft.conflict || !byId.has(draft.path) || !model.editing[draft.root])
         continue;
       const base = draft.baseSha256;
@@ -828,18 +725,14 @@ export function useEditing(context: EditingContext) {
           const current = store.get(draft.path);
           if (!current || current.busy || current.conflict || current.baseSha256 !== base) return;
           if (disk.sha256 === base) return;
-          // Never in silence: with text typed, the conflict; with nothing typed, the version on disk is
-          // offered, and the editor keeps what it showed until then. No `changed` here: the new reading
-          // reloads the preview.
           store.update(draft.path, { conflict: disk });
         })
         .catch(() => {
-          /* The save says what is wrong, if it is still wrong then. */
+          // This check is advisory. Save checks the disk again.
         });
     }
   }, [nodes, store]);
 
-  // A save without an answer: the disk is looked at again every few seconds, until the server answers.
   useEffect(() => {
     if (!waitingKey) return;
     const timer = setInterval(() => {
@@ -848,7 +741,6 @@ export function useEditing(context: EditingContext) {
     return () => clearInterval(timer);
   }, [waitingKey]);
 
-  // Closing or reloading the window with unsaved text asks first (the browser's own question).
   useEffect(() => {
     if (!pendingKey) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -859,7 +751,6 @@ export function useEditing(context: EditingContext) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [pendingKey]);
 
-  // Line and column of the editor on the screen, for the bottom bar; reported by the editor after a pause.
   const [cursor, setCursor] = useState<Cursor | null>(null);
   const reportCursor = useCallback(
     (next: Cursor | null) =>
@@ -890,19 +781,15 @@ export function useEditing(context: EditingContext) {
     save,
     undo,
     keepMine,
-    /** The version on disk replaces the draft; the conflict dialog is the confirmation. */
     takeDisk,
     discardMine,
     restoreDiscarded,
-    /** The offer to give a discarded text back ends with the next edit or leaving the file. */
     forgetDiscarded: (path: string) =>
       store.update(path, (draft) =>
         draft.outcome?.kind === 'discarded' ? { outcome: undefined } : {},
       ),
-    /** Opens the conflict dialog; `decideLater` (or Esc) closes it and the conflict stays. */
     resolve: (path: string) => store.update(path, { resolving: true }),
     decideLater: (path: string) => store.update(path, { resolving: false }),
-    /** The text with its changes, or back to the editor; the line in view is noted first, to stay put. */
     toggleMarks: (path: string, on?: boolean) => {
       const draft = store.get(path);
       if (!draft) return;
@@ -923,14 +810,12 @@ export function useEditing(context: EditingContext) {
     takeFocus,
     requestFocus,
     reveal: (path: string) => {
-      // A conflict is decided in its dialog, where both versions show.
       store.update(path, (draft) => ({ open: true, resolving: !!draft.conflict }));
       requestFocus(path);
       ctx.current.reveal(path);
       setListShown(false);
     },
     showList: () => setListShown(true),
-    /** The state line's rescan after a slow save: the same reading as after a save. */
     rescan: () => ctx.current.reread().catch(() => {}),
     dialogs: {
       permission,
@@ -957,25 +842,16 @@ export function useEditing(context: EditingContext) {
 }
 export type Editing = ReturnType<typeof useEditing>;
 
-/** A file the reading found on disk (not the missing target of a link, which has the same path). */
 const isDocument = (node: FileNode) =>
   node.status === 'resolved' && !['directory', 'symlink', 'unresolved'].includes(node.kind);
 
-/** The draft of a path, rendering again only when that draft changes. */
 function useDraft(editing: Editing, path: string) {
   return useSyncExternalStore(editing.store.subscribe, () => editing.store.get(path));
 }
 
-/** A file size limit as people read it: "256 KiB". */
 const sizeText = (bytes: number) =>
   bytes % 1024 === 0 ? `${bytes / 1024} KiB` : `${bytes.toLocaleString()} bytes`;
 
-/**
- * Edit, or Save in its place while the file is edited, on the name line of the inspector; Close editor
- * and Show changes are in the state line. Save appears under the pointer and ignores the second click of
- * a double click. Edit is unavailable, with the reason, when the window already knows the file is not
- * editable; what only the server knows comes once clicked.
- */
 export function EditButton({
   editing,
   node,
@@ -985,11 +861,8 @@ export function EditButton({
 }: {
   editing: Editing;
   node: FileNode;
-  /** The file whose text the File tab shows (the selected one, or the origin of an evidence). */
   shown: string;
-  /** The File tab, with the selected file's own text. */
   onShow: () => void;
-  /** The File tab as it is, where the state line of the editor is. */
   onTab: () => void;
 }) {
   const { t } = useI18n();
@@ -1040,7 +913,6 @@ export function EditButton({
       aria-disabled={why ? true : undefined}
       title={reason || undefined}
       onClick={(event) => {
-        // The second click of a double click: the first one is already opening the editor.
         if (why || event.detail > 1) return;
         onShow();
         void editing.start(node.path);
@@ -1051,24 +923,17 @@ export function EditButton({
   );
 }
 
-/** An item of the "…" menu of the state line, in the shape of the app's menus. */
 export type MenuItem = {
   label: string;
-  /** None for a fact to read (a text part of the state line that did not fit). */
   icon?: LucideIcon;
   info?: boolean;
-  /** Unavailable, with the reason in `title`. */
   disabled?: boolean;
   title?: string;
   onSelect: () => void;
 };
-/** Draws the "…" menu of the state line with the app's menu button (App owns it). */
+
 export type MenuRender = (items: MenuItem[]) => ReactNode;
 
-/**
- * The File tab's text: the editor when this file has an open draft, in the place of the read-only
- * preview (`children`); with the server's refusal above the preview when Edit was refused.
- */
 export function EditorSlot({
   editing,
   path,
@@ -1091,9 +956,7 @@ export function EditorSlot({
   target?: string;
   syntax?: string;
   jump?: number;
-  /** The foot of the inspector, under its area, where the state line is drawn. */
   foot: HTMLElement | null;
-  /** The active observations of the file now, and the one opened at the highlighted line, if any. */
   observations: Issue[];
   opened?: Issue;
   listOpen: boolean;
@@ -1131,10 +994,7 @@ export function EditorSlot({
 }
 
 type Translate = ReturnType<typeof useI18n>['t'];
-/**
- * The screen's sentence for a refusal of the edit routes, by its code (and route, where the same code
- * means another thing); an unknown code shows the server's text.
- */
+
 export function refusedText({ op, code, server }: Refused, t: Translate) {
   switch (code) {
     case 'no-answer':
@@ -1163,7 +1023,6 @@ export function refusedText({ op, code, server }: Refused, t: Translate) {
           );
     case 'not-editable-type':
     case 'invalid-json':
-      // The server's sentence names the files, or the line and column.
       return server || t('The server refused the save.');
     case 'not-regular':
       return t(
@@ -1205,9 +1064,9 @@ export function refusedText({ op, code, server }: Refused, t: Translate) {
       return server;
   }
 }
-/** Codes whose screen sentence is the server's, shortened: the longer one is not shown on hover either. */
+
 const SHORTENED = new Set(['edit-not-granted', 'protected']);
-/** A refusal as a note: the screen's sentence in the problem tone, the server's text on hover. */
+
 function RefusalNote({ refused }: { refused: Refused }) {
   const { t } = useI18n();
   const text = refusedText(refused, t);
@@ -1221,25 +1080,14 @@ function RefusalNote({ refused }: { refused: Refused }) {
   );
 }
 
-/*
- * The editor takes the place of the read-only text with the same metrics, in the inspector's area
- * (`.inspector-scroll`), which is what scrolls. Switching between the two keeps a line where it was on the
- * screen: the side that leaves notes a line and its top, and the side that arrives puts that line at the
- * same top. It matters for a long file, whose read-only text shows only some of its lines.
- */
-/** The lines to keep in place across the switch, best first, and their tops on the screen. */
 let held:
   | { path: string; from: 'read' | 'edit'; at: number; lines: { line: number; top: number }[] }
   | undefined;
-/** The space above the first line of the editor's text (its padding), as in the read-only text. */
 const TEXT_TOP = 8;
-/** How long typing pauses before a new JSON error is marked (a fixed one leaves at once). */
 const SYNTAX_PAUSE = 400;
-/** Called before the text turns into its changes or back: the editor of each path notes the line in view. */
 const markHolds = new Map<string, () => void>();
-/** Called before the editor closes: it notes the line in view before the read-only text is drawn. */
 const leaveHolds = new Map<string, () => void>();
-/** The place held by the side that left, if it left in this switch (not by an older one). */
+
 function take(path: string, from: 'read' | 'edit') {
   const place = held;
   held = undefined;
@@ -1248,7 +1096,6 @@ function take(path: string, from: 'read' | 'edit') {
     : undefined;
 }
 
-/** The line the editor had in view as it left for the read-only text of `path`, without taking it. */
 export function heldEditorLine(path: string) {
   const place = held;
   return place && place.path === path && place.from === 'edit' && performance.now() - place.at < 250
@@ -1256,7 +1103,6 @@ export function heldEditorLine(path: string) {
     : undefined;
 }
 
-/** The area that scrolls the File tab (with the editor open, it ends at the state line). */
 function areaOf(element: Element) {
   const area = element.closest<HTMLElement>('.inspector-scroll');
   if (!area) return undefined;
@@ -1264,11 +1110,6 @@ function areaOf(element: Element) {
   return { area, top: box.top, bottom: box.bottom };
 }
 
-/**
- * The height of each of `texts` as a line of the textarea, measured on a copy with the same width, letter
- * and wrapping (one block per line, so a line that wraps takes its visual lines). Fractions of a pixel are
- * kept (offsetTop rounds): thousands of lines down, they add up.
- */
 function measureLines(area: HTMLTextAreaElement, texts: string[]) {
   const style = getComputedStyle(area);
   const mirror = document.createElement('div');
@@ -1300,7 +1141,6 @@ function measureLines(area: HTMLTextAreaElement, texts: string[]) {
   });
   for (const text of texts) {
     const line = document.createElement('div');
-    // An empty line still takes a line, as in the textarea.
     line.textContent = text || '\u200b';
     mirror.append(line);
   }
@@ -1310,7 +1150,6 @@ function measureLines(area: HTMLTextAreaElement, texts: string[]) {
   return heights;
 }
 
-/** The top of each line of a textarea, from its top edge (its padding included). */
 function lineTops(area: HTMLTextAreaElement) {
   const heights = measureLines(area, area.value.split('\n'));
   let top = parseFloat(getComputedStyle(area).paddingTop) || 0;
@@ -1321,26 +1160,19 @@ function lineTops(area: HTMLTextAreaElement) {
   });
 }
 
-/**
- * Where each line of the editor is, kept as the text changes: measured whole when the editor opens or its
- * width changes, then only the lines a change touched (a key typed measures one line).
- */
 export class LineMap {
   lines: string[] = [];
-  /** Where each line starts in the text, and the height and top of each one (tops has one more: the end). */
   starts: number[] = [0];
   heights: number[] = [];
   tops: number[] = [0];
   private width = -1;
   private text = '';
-  /** Brings the map to `text` (the draft's) at the textarea's width; true when anything changed. */
   sync(area: HTMLTextAreaElement, text: string) {
     const width = area.clientWidth;
     if (width === this.width && text === this.text) return false;
     const lines = text.split('\n');
     if (width !== this.width || !this.heights.length) this.heights = measureLines(area, lines);
     else {
-      // Only the lines between the same start and the same end are measured again.
       const old = this.lines;
       let first = 0;
       while (first < old.length && first < lines.length && old[first] === lines[first]) first++;
@@ -1368,16 +1200,14 @@ export class LineMap {
     }
     return true;
   }
-  /** The index of the line at `y` from the top of the first line (clamped to the text). */
   lineAt(y: number) {
     return Math.max(0, Math.min(this.lines.length - 1, upperBound(this.tops, y) - 1));
   }
-  /** The index of the line of a position in the text. */
   lineOf(offset: number) {
     return Math.max(0, Math.min(this.lines.length - 1, upperBound(this.starts, offset) - 1));
   }
 }
-/** The first index whose value is greater than `value`, in an ascending list. */
+
 function upperBound(list: number[], value: number) {
   let low = 0,
     high = list.length;
@@ -1389,7 +1219,6 @@ function upperBound(list: number[], value: number) {
   return low;
 }
 
-/** Called by the read-only text as it leaves for the editor: the lines to keep in place. */
 export function holdReadOnlyPlace(path: string, code: HTMLElement | null) {
   const place = code && areaOf(code);
   if (!code || !place) return;
@@ -1413,7 +1242,7 @@ export function holdReadOnlyPlace(path: string, code: HTMLElement | null) {
     })),
   };
 }
-/** Called by the read-only text as it arrives from the editor: the line the editor had, at the same top. */
+
 export function restoreReadOnlyPlace(path: string, code: HTMLElement | null) {
   const place = take(path, 'edit');
   const found = code && areaOf(code);
@@ -1423,8 +1252,6 @@ export function restoreReadOnlyPlace(path: string, code: HTMLElement | null) {
     if (!row) continue;
     const wanted = found.area.scrollTop + row.getBoundingClientRect().top - top;
     found.area.scrollTop = wanted;
-    // The editor's field reached the state line (a short file): the read-only text keeps that room
-    // below it, so that leaving does not pull the text down.
     const short = wanted - found.area.scrollTop;
     if (short > 0.5) {
       code.style.marginBottom = `${short}px`;
@@ -1433,7 +1260,7 @@ export function restoreReadOnlyPlace(path: string, code: HTMLElement | null) {
     return;
   }
 }
-/** The editor as it leaves: the highlighted line when it is in view, else the first line in view. */
+
 function holdEditorPlace(path: string, element: HTMLTextAreaElement, highlighted: number) {
   const place = areaOf(element);
   if (!place) return;
@@ -1458,7 +1285,7 @@ function holdEditorPlace(path: string, element: HTMLTextAreaElement, highlighted
     lines: chosen.map((line) => ({ line, top: origin + tops[line - 1] })),
   };
 }
-/** The editor as it arrives: the line the read-only text had, at the same top. False when none was held. */
+
 function restoreEditorPlace(path: string, element: HTMLTextAreaElement) {
   const place = take(path, 'read');
   const found = areaOf(element);
@@ -1467,7 +1294,6 @@ function restoreEditorPlace(path: string, element: HTMLTextAreaElement) {
   const kept = place.lines.find((item) => item.line <= tops.length);
   if (kept)
     found.area.scrollTop += element.getBoundingClientRect().top + tops[kept.line - 1] - kept.top;
-  // The line of the cursor (the destination opened) never under the state line that just came.
   const place2 = areaOf(element);
   const cursor = lineColumn(element.value, element.selectionStart).line - 1;
   if (place2 && cursor < tops.length) {
@@ -1483,7 +1309,6 @@ function restoreEditorPlace(path: string, element: HTMLTextAreaElement) {
   return true;
 }
 
-/** Slides the area to `to` in the time of the panels (none when the system asks for less motion). */
 function slide(area: HTMLElement, to: number) {
   const time = getComputedStyle(document.documentElement).getPropertyValue('--motion-panel').trim();
   const duration = time.endsWith('ms') ? parseFloat(time) : parseFloat(time) * 1000 || 0;
@@ -1495,17 +1320,12 @@ function slide(area: HTMLElement, to: number) {
   const start = performance.now();
   const step = (now: number) => {
     const progress = Math.min(1, (now - start) / duration);
-    // The ease of the panels: fast at first, slow to stop.
     area.scrollTop = from + (to - from) * (1 - Math.pow(1 - progress, 3));
     if (progress < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
 
-/**
- * After entering: when fewer than eight lines of text are in view above the state line (a small window,
- * the observations filling it), the area slides until the text starts at its top.
- */
 function makeRoom(element: HTMLTextAreaElement) {
   const place = areaOf(element);
   if (!place) return;
@@ -1517,7 +1337,6 @@ function makeRoom(element: HTMLTextAreaElement) {
   slide(place.area, Math.min(max, place.area.scrollTop + textTop - place.top));
 }
 
-/** A line of the editor in the middle of the area (a click on a line number while editing). */
 function centerLine(element: HTMLTextAreaElement, line: number) {
   const place = areaOf(element);
   if (!place) return;
@@ -1527,7 +1346,6 @@ function centerLine(element: HTMLTextAreaElement, line: number) {
   place.area.scrollTop += top - (place.top + (place.bottom - place.top) / 2);
 }
 
-/** A control that appears under the pointer (the action row switching) ignores the rest of a double click. */
 export function useNewborn(key: unknown) {
   const born = useRef(0);
   useLayoutEffect(() => {
@@ -1558,7 +1376,6 @@ function useCopy() {
   };
 }
 
-/** The lines of a comparison, drawn as the read-only preview draws a file, with the sign of each change. */
 function DiffList({ diff, label }: { diff: Diff; label: string }) {
   const { t, plural } = useI18n();
   const groups = useMemo(() => hunks(diff), [diff]);
@@ -1609,10 +1426,6 @@ function DiffList({ diff, label }: { diff: Diff; label: string }) {
   );
 }
 
-/**
- * A refusal as the state line says it: a sentence that, with its action, fits the narrowest inspector,
- * and the action that resolves it, where one helps. `refusedText` and the server's text go in the tooltip.
- */
 function shortRefusal({ code }: Refused, t: Translate): { text: string; fix?: 'rescan' } {
   switch (code) {
     case 'no-answer':
@@ -1666,28 +1479,18 @@ function shortRefusal({ code }: Refused, t: Translate): { text: string; fix?: 'r
   }
 }
 
-/** Where a JSON text stops being valid, as the state line says it. */
 const syntaxText = ({ line, column }: JsonError, t: Translate) =>
   t('Invalid JSON: line {line}, column {column}', { line: String(line), column: String(column) });
 
-/** One part of the state line after its first sentence: more of the sentence, or an action. */
 type Piece = {
   key: string;
   kind: 'text' | 'action';
-  /** Higher stays longer: what does not fit leaves whole for the "…" menu, lowest first. */
   priority: number;
   node: ReactNode;
   menu: MenuItem;
 };
-/**
- * What the foot line says of the highlighted line while the editor is open: the evidence it shows, when
- * nothing else is said (the observation is the motive's), and the way out of the highlight.
- */
+
 export type FootBand = { what?: string; out: string; onOut: () => void };
-/**
- * The observation the editing started from, opened at its line. Entering by Edit chooses none: after a
- * save, the state line then counts the observations resolved and new instead of naming one.
- */
 type Motive = { key: string; line?: number; target?: string; title: string; tone: Tone };
 export function motiveOf(opened?: Issue): Motive | undefined {
   if (!opened) return undefined;
@@ -1701,17 +1504,12 @@ export function motiveOf(opened?: Issue): Motive | undefined {
   };
 }
 
-/**
- * An observation as the foot line names it, the same while the file is read and edited: "L9 target ·
- * Broken reference". A click opens the list of the file's observations at its facts.
- */
 export function ObservationName({
   motive,
   short = false,
   onOpen,
 }: {
   motive: Motive;
-  /** Without the destination, where the line has no room for it ("L9 · Broken reference"). */
   short?: boolean;
   onOpen: () => void;
 }) {
@@ -1720,7 +1518,6 @@ export function ObservationName({
   return (
     <button className="editor-motive" title={t('Go to the observation')} onClick={onOpen}>
       {motive.line ? <span className="editor-motive-line">L{motive.line}</span> : null}
-      {/* A space between the parts for the name read aloud; the gap draws it. */}
       {motive.line && target !== undefined ? ' ' : null}
       {target !== undefined && <code>{target}</code>}
       <span className="editor-motive-title">
@@ -1730,14 +1527,9 @@ export function ObservationName({
     </button>
   );
 }
-/** From this priority up, a part stays and the name of the observation leaves out its destination first. */
+
 const SHORTEN_AT = 9;
 
-/**
- * The foot line while the file is read and a line is highlighted: the observation opened at it (as the
- * state line of the editor names it, without its destination where the line has no room for it), else
- * the evidence it shows, else the line; its way out on the right.
- */
 export function ReadBand({
   motive,
   what,
@@ -1805,12 +1597,6 @@ export function ReadBand({
   );
 }
 
-/**
- * The state line of the editor, held at the foot of the inspector while the editor is open, and never
- * cut: one short sentence on the left, its actions on the right (the way out of a highlight, Show changes
- * and Close editor last). What does not fit leaves whole for a "…" menu at the end, Show changes first
- * and Close editor last; the long sentences are in the tooltips.
- */
 const EditorStatus = memo(function EditorStatus({
   editing,
   draft,
@@ -1827,28 +1613,21 @@ const EditorStatus = memo(function EditorStatus({
   editing: Editing;
   draft: Draft;
   motive: Motive | undefined;
-  /** The observation takes the sentence: its line in the list is out of view, and nothing else is said. */
   motiveShown: boolean;
-  /** The list of the file's observations is open, where its line says itself that a save resolved it. */
   motiveInView: boolean;
   onMotive: () => void;
   band?: FootBand;
   menu: MenuRender;
-  /** The changes the text shows, whose count the sentence says. */
   changes?: Diff;
-  /** Where the text stops being JSON, in a file that was strict JSON on disk. */
   syntax?: JsonError | null;
-  /** A JSON file that was not strict JSON on disk: saved without a check. */
   unchecked?: boolean;
 }) {
   const { t, plural } = useI18n();
   const { copy, copied, failed } = useCopy();
   const outcome = draft.outcome;
   let tone: '' | 'warning' | 'problem' = '';
-  // The tone belongs to a part of the line, not to its lead (a save that worked, with a caveat).
   let partTone = false;
   let lead: ReactNode = null;
-  // The same sentence, shorter, for a narrow line (the name of the observation without its destination).
   let shortLead: ReactNode = null;
   let leadTitle = '';
   const pieces: Piece[] = [];
@@ -1907,7 +1686,6 @@ const EditorStatus = memo(function EditorStatus({
       () => void copy(draft.text),
       t('Copy your text'),
     );
-  // The action of the last save stays while it is the last one (also when the sentence is another).
   const saveActions = () => {
     if (outcome?.kind === 'saved' && draft.undo)
       action(
@@ -1937,8 +1715,6 @@ const EditorStatus = memo(function EditorStatus({
       t('Compare the two versions and decide'),
     );
   } else if (changes && draft.dirty) {
-    // The text shows what saving will change: the count is that of its signs, and the bottom bar says
-    // that it is not saved.
     text('count', 8.5, `+${changes.added} −${changes.removed}`, t('Lines added and removed'));
     if (changes.replaced)
       text('block', 8, t('one block replaced'), t('Too many changes to compare line by line.'));
@@ -1948,7 +1724,6 @@ const EditorStatus = memo(function EditorStatus({
       shortLead = <ObservationName motive={motive} short onOpen={onMotive} />;
     saveActions();
   } else if (draft.nothing || !outcome) {
-    // Save with nothing new: said in place of the last outcome, whose undo stays.
     if (draft.nothing) lead = t('Nothing new to save');
     else if (unchecked) {
       lead = t('Not strict JSON: saved without a check');
@@ -1958,7 +1733,6 @@ const EditorStatus = memo(function EditorStatus({
     }
     saveActions();
   } else if (outcome.kind === 'saved' && draft.dirty) {
-    // Text typed after the save (or while it ran): never "saved" over text newer than the disk.
     lead = t('Not saved');
     saveActions();
   } else
@@ -1982,14 +1756,12 @@ const EditorStatus = memo(function EditorStatus({
           text('block', 8, t('one block replaced'), t('Too many changes to compare line by line.'));
         {
           const reading = outcome.reading;
-          // A stale scan is said by the notice under the bar, with its Rescan.
           if (reading === 'pending') text('reading', 4, t('rescanning the projects…'));
           else if (reading !== 'stale' && !outcome.undone) {
             const { change, node } = reading;
             const own =
               motive && change.resolved.some((item) => observationKey(item) === motive.key);
             if (own && motive) {
-              // The line in the list says "resolved" while it is in view.
               if (!motiveInView)
                 text(
                   'resolved',
@@ -2106,7 +1878,6 @@ const EditorStatus = memo(function EditorStatus({
       case 'not-granted':
         tone = 'problem';
         if (outcome.gone) {
-          // What the snapshot says: the folder is no longer at this path; turning editing on would fail.
           lead = t('The project folder moved');
           leadTitle = t(
             'The folder of this project moved or no longer exists. Rescan the projects.',
@@ -2136,7 +1907,6 @@ const EditorStatus = memo(function EditorStatus({
         tone = 'problem';
         const short = shortRefusal(outcome.refused, t);
         lead = short.text;
-        // The place the server refused, as the editor finds it in the same text.
         const found =
           outcome.refused.code === 'invalid-json' && codeLanguage(draft.name) === 'json'
             ? jsonError(draft.text)
@@ -2153,7 +1923,6 @@ const EditorStatus = memo(function EditorStatus({
         break;
       }
     }
-  // Where the text stops being JSON, next to what the line says (alone, when it says nothing).
   if (syntax && !draft.busy && !draft.conflict && !pieces.some((piece) => piece.key === 'syntax')) {
     tone = 'problem';
     if (lead === null) lead = syntaxText(syntax, t);
@@ -2162,22 +1931,16 @@ const EditorStatus = memo(function EditorStatus({
       text('syntax', 9.5, syntaxText(syntax, t), undefined, 'problem');
     }
   }
-  // With the changes in view, the count is always that of their signs, whatever the sentence.
   if (changes && !pieces.some((piece) => piece.key === 'count'))
     text('count', 8.5, `+${changes.added} −${changes.removed}`, t('Lines added and removed'));
-  // The evidence of the highlighted line is the sentence when nothing else is said; its way out stays.
   if (band) {
     if (band.what && lead === null && !pieces.some((piece) => piece.kind === 'text'))
       lead = band.what;
     else if (band.what) text('band', 1, band.what);
     action('band-out', 4.5, band.out, Eraser, band.onOut);
   }
-  // While a save or an undo runs with the changes in view, Show changes stays as it was.
   const comparison =
     comparisonOf(draft) ?? (draft.busy && draft.marks ? { kind: 'busy' as const } : undefined);
-  // With typed text, or on, it stays longer than the destination in the name of the observation, which the
-  // highlighted line already marks; after a save, what the save resolved stays longer; unavailable, it is
-  // the first to leave.
   action(
     'marks',
     draft.marks || comparison?.kind === 'draft' ? 9.2 : comparison ? 6.5 : 3.5,
@@ -2212,7 +1975,6 @@ const EditorStatus = memo(function EditorStatus({
       )}
     </>
   );
-  // What fits: measured on copies of every part in a hidden box, so that the line itself never overflows.
   const line = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -2226,9 +1988,7 @@ const EditorStatus = memo(function EditorStatus({
     const gap = (element: Element | null) =>
       element ? parseFloat(getComputedStyle(element).columnGap) || 0 : 0;
     const style = getComputedStyle(box);
-    // The width as laid out: clientWidth is rounded to a whole pixel, and the line's width is not (the
-    // inspector's is fractional), so a part that overflows by a fraction of a pixel would be kept and
-    // the flex line would shrink the sentence under its text.
+    // clientWidth rounds fractional widths and can hide a one-pixel overflow.
     const room =
       box.getBoundingClientRect().width -
       parseFloat(style.paddingLeft) -
@@ -2245,7 +2005,6 @@ const EditorStatus = memo(function EditorStatus({
     const order = [...pieces].sort((a, b) => a.priority - b.priority);
     const out: string[] = [];
     let short = false;
-    // The sentence and its parts on the left, the actions (and the "…" menu) on the right.
     const used = () => {
       const kept = pieces.filter((piece) => !out.includes(piece.key));
       const texts = kept.filter((piece) => piece.kind === 'text');
@@ -2276,7 +2035,6 @@ const EditorStatus = memo(function EditorStatus({
     const next = out.sort().join(' ');
     setHidden((previous) => (previous.slice().sort().join(' ') === next ? previous : out));
     setShortened(short);
-    // The parts depend on the draft and the language; their keys and priorities say when to measure again.
   }, [signature, lead, copied]);
   useLayoutEffect(fit);
   useEffect(() => {
@@ -2286,7 +2044,6 @@ const EditorStatus = memo(function EditorStatus({
     observer.observe(box);
     return () => observer.disconnect();
   }, [fit]);
-  // A part after the sentence is set off by " · "; the first one opens the line when there is no sentence.
   const shown = (kind: Piece['kind']) =>
     pieces
       .filter((piece) => piece.kind === kind && !hidden.includes(piece.key))
@@ -2311,7 +2068,6 @@ const EditorStatus = memo(function EditorStatus({
           {left.length > 0 && menu(left.map((piece) => piece.menu))}
         </span>
       </div>
-      {/* Out of the line, so that neither its text nor its width counts as the line's. */}
       <span className="editor-status-measure" aria-hidden="true" inert ref={measure}>
         <span data-key="lead" className="editor-status-lead">
           {sentence(lead)}
@@ -2341,29 +2097,21 @@ type EditorProps = {
   line: number;
   target?: string;
   syntax?: string;
-  /** Bumped by each click on a line number, also on the line already highlighted. */
   jump?: number;
   foot: HTMLElement | null;
   observations: Issue[];
   opened?: Issue;
-  /** The list of the file's observations is open. */
   listOpen: boolean;
-  /** Opens the list at the observation with this key. */
   onMotive: (key: string) => void;
   band?: FootBand;
   menu: MenuRender;
 };
-/** The editor of the draft of `path`, while that draft exists (a discarded one leaves at once). */
+
 function FileEditor(props: EditorProps) {
   const draft = useDraft(props.editing, props.path);
   return draft ? <DraftEditor {...props} draft={draft} /> : null;
 }
-/**
- * The text with its changes, to read only: each row at the top the line map gives it, only the rows around
- * the view drawn. Signs and numbers are left out of the copy and of what is read aloud, which says the
- * change instead; a removed line is left out of the copy too.
- */
-/** A piece of a line of the changes, starting at `at`, in the colours of its syntax when it has them. */
+
 function painted(piece: string, spans: readonly SyntaxSpan[] | undefined, at: number) {
   if (!spans) return piece;
   return syntaxNodes(
@@ -2389,7 +2137,6 @@ function MarksView({
   to: number;
   block: (count: number) => string;
   name: string;
-  /** The syntax of each line of the text compared, when it has one. */
   spans?: readonly (readonly SyntaxSpan[])[];
 }) {
   const { t } = useI18n();
@@ -2416,8 +2163,6 @@ function MarksView({
           );
         const sign = row.kind === 'added' ? '+' : row.kind === 'removed' ? '−' : '';
         const text = row.text;
-        // A line of the file keeps the colours of its syntax; a removed one, which is not in it, stays
-        // in the secondary colour.
         const lineSpans = row.kind === 'removed' ? undefined : spans?.[row.line - 1];
         return (
           <div
@@ -2451,7 +2196,6 @@ function MarksView({
               ) : text ? (
                 painted(text, lineSpans, 0)
               ) : (
-                // An empty line as a text editor copies it: a line break, never a space.
                 <br />
               )}
             </code>
@@ -2462,10 +2206,6 @@ function MarksView({
   );
 }
 
-/**
- * The editor of one draft, in the place of the read-only text: a plain textarea with the same metrics and
- * no scroll of its own (it grows with the text; the inspector's area scrolls).
- */
 function DraftEditor({
   editing,
   path,
@@ -2484,16 +2224,13 @@ function DraftEditor({
 }: EditorProps & { draft: Draft }) {
   const { t, plural } = useI18n();
   const area = useRef<HTMLTextAreaElement>(null);
-  // The position goes to the bottom bar after a short pause, so that typing does not draw the window.
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { reportCursor } = editing;
-  // Where the cursor is, kept at once (the bar hears of it after the pause).
   const selection = useRef({ start: 0, end: 0 });
   const track = useCallback(() => {
     const element = area.current;
     if (element) {
       selection.current = { start: element.selectionStart, end: element.selectionEnd };
-      // After a key the map is a key behind until the text is drawn; `view` sets it again then.
       setCursorLine(map.current.lineOf(element.selectionStart));
     }
     clearTimeout(pause.current);
@@ -2511,19 +2248,13 @@ function DraftEditor({
     },
     [reportCursor],
   );
-  // A new click on a line number takes the observation of that line.
   const [motive, setMotive] = useState(() => motiveOf(opened));
   const active = !!motive && observations.some((item) => observationKey(item) === motive.key);
-  // The sentence of an outcome yields to the observation once the user types over it.
   const [typedOver, setTypedOver] = useState<Outcome | undefined>();
-  // The number of a line with an observation takes its tone while the lines are those the reading
-  // numbered: as many as in the text it read.
   const tones = useMemo(() => lineTones(observations), [observations]);
   const lineCount = useMemo(() => draft.text.split('\n').length, [draft.text]);
   const baseCount = useMemo(() => draft.baseText.split('\n').length, [draft.baseText]);
   const toned = lineCount === baseCount ? tones : undefined;
-  // The numbers of the lines: where each line is, the lines in view (with a few around them), the line
-  // of the cursor and the line under the pointer.
   const map = useRef(new LineMap());
   const text = useRef(draft.text);
   text.current = draft.text;
@@ -2531,7 +2262,6 @@ function DraftEditor({
   const [cursorLine, setCursorLine] = useState(-1);
   const pointerY = useRef<number>(undefined);
   const [pointedLine, setPointedLine] = useState(-1);
-  /** The line under the pointer, again after it moves and after the text moves under it (a scroll). */
   const point = useCallback(() => {
     const element = area.current;
     const y = pointerY.current;
@@ -2540,8 +2270,6 @@ function DraftEditor({
     const end = map.current.tops[map.current.tops.length - 1];
     setPointedLine(at < 0 || at >= end ? -1 : map.current.lineAt(at));
   }, []);
-  // A JSON file: its text drawn in a layer behind the field, and where it stops being JSON. The check
-  // follows the server's rule: only a file that was strict JSON on disk must stay so.
   const code = codeLanguage(draft.name) === 'json';
   const unchecked = useMemo(
     () => code && jsonError(draft.baseText) !== null,
@@ -2552,14 +2280,11 @@ function DraftEditor({
   );
   useEffect(() => {
     const found = code && !unchecked ? jsonError(draft.text) : null;
-    // A fixed text clears the mark at once; a new error shows after a pause in typing.
     if (!found) return void setInvalid(null);
     const timer = setTimeout(() => setInvalid(found), SYNTAX_PAUSE);
     return () => clearTimeout(timer);
   }, [code, unchecked, draft.text]);
   const keys = useRef({ escaped: false });
-  // A Markdown or JSON file: its text drawn in a layer behind the field, by its syntax roles. The
-  // highlighter keeps its parse between keys, so a key reparses only what it touched.
   const language = syntaxLanguage(draft.name);
   const highlighter = useRef<Highlighter | undefined>(undefined);
   const spans = useMemo(() => {
@@ -2571,9 +2296,7 @@ function DraftEditor({
   const codeOn = useRef(painted);
   codeOn.current = painted;
   const [coded, setCoded] = useState({ from: 0, to: 0 });
-  // The text with its changes, drawn in rows (only those around the view).
   const marks = !!draft.marks;
-  // While a save or an undo runs, the text keeps showing what it showed (the pair changes once it ends).
   const lastComparison = useRef(comparisonOf(draft));
   const comparison = comparisonOf(draft) ?? (draft.busy ? lastComparison.current : undefined);
   lastComparison.current = comparison;
@@ -2584,14 +2307,11 @@ function DraftEditor({
     [marks, comparison?.before, comparison?.after],
   );
   const rows = useMemo(() => (diff ? markRows(diff) : undefined), [diff]);
-  // The syntax of the text compared: the draft's, or that of the text the last save or undo left.
   const comparedSpans = useMemo(() => {
     if (!language || !rows || !comparison) return undefined;
     if (comparison.after === draft.text) return spans;
     return new Highlighter(language).lines(comparison.after);
   }, [language, rows, comparison?.after, draft.text, spans]);
-  // The height of each row: a line of the text as the map measured it; a removed line (or the block)
-  // measured the same way. Read while drawing, from the textarea that stays behind.
   const blockText = (count: number) =>
     plural(count, '{count} line replaced as one block', '{count} lines replaced as one block');
   const layout = useMemo(() => {
@@ -2615,7 +2335,6 @@ function DraftEditor({
       ),
     );
     return { tops };
-    // The rows and the language of the block; the width is the textarea's, unchanged while they show.
   }, [rows, plural]);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -2626,10 +2345,6 @@ function DraftEditor({
     from: 0,
     to: 0,
   });
-  /**
-   * The lines (or rows) in view, with some around them, after a change of the text, of the scroll or of
-   * the width: the map follows the text, and the numbers are drawn only where they can be seen.
-   */
   const view = useCallback(() => {
     const element = area.current;
     const place = element && areaOf(element);
@@ -2640,8 +2355,6 @@ function DraftEditor({
       const box = marksBox.current;
       const tops = layoutRef.current?.tops;
       if (!box || !tops) return;
-      // Three times the rows that fit, at most: one view above, the view, one view below; drawn again
-      // only when the view comes within a quarter of a view of the edge of what is drawn.
       const origin = box.getBoundingClientRect().top + TEXT_TOP;
       const rowAt = (y: number) => Math.max(0, upperBound(tops, y) - 1);
       const last = tops.length - 1;
@@ -2667,8 +2380,6 @@ function DraftEditor({
         : { from, to, version: previous.version + 1 },
     );
     if (codeOn.current)
-      // The text of a Markdown or JSON file, as the rows of the changes: three views, drawn again near
-      // their edge.
       setCoded((previous) =>
         !changed && previous.from <= from && previous.to >= to
           ? previous
@@ -2680,7 +2391,6 @@ function DraftEditor({
     setCursorLine(map.current.lineOf(selection.current.start));
     point();
   }, [point]);
-  // After each change of the text (a key, an undo) and each switch, before the screen is drawn.
   useLayoutEffect(view, [draft.text, marks, layout, view]);
   useEffect(() => {
     const element = area.current;
@@ -2692,7 +2402,6 @@ function DraftEditor({
       frame = requestAnimationFrame(view);
     };
     place.area.addEventListener('scroll', later, { passive: true });
-    // A change of width wraps the lines again: the map measures them all.
     const observer = new ResizeObserver(later);
     observer.observe(element);
     return () => {
@@ -2701,8 +2410,6 @@ function DraftEditor({
       observer.disconnect();
     };
   }, [view]);
-  // Switching keeps the first line of the file in view where it is: what a removed line adds above it
-  // is given back by the scroll.
   const marksHeld = useRef<{ line: number; top: number }>(undefined);
   useEffect(() => {
     markHolds.set(path, () => {
@@ -2760,7 +2467,6 @@ function DraftEditor({
       if (top !== undefined) place.area.scrollTop += top - held.top;
     }
     if (marks) {
-      // No change in view: the area slides to the nearest one.
       const box = marksBox.current;
       const list = rowsRef.current;
       if (!box || !list || !layout) return;
@@ -2782,17 +2488,13 @@ function DraftEditor({
           nearest.top >= place.bottom
             ? nearest.bottom - place.bottom + 2 * lineHeight
             : nearest.top - place.top - 2 * lineHeight;
-      // And at least eight lines of text in view: the text goes up until it starts at the top of the
-      // area, if it must.
       const textTop = box.getBoundingClientRect().top + TEXT_TOP - by;
       if (place.bottom - Math.max(place.top, textTop) < 8 * lineHeight - 0.5)
         by = Math.max(by, textTop + by - place.top);
       if (by) slide(place.area, Math.max(0, Math.min(max, place.area.scrollTop + by)));
     }
     view();
-    // Only on a switch; the rest is read as it is then.
   }, [marks]);
-  // Esc goes back to the text to edit (a dialog on top answers its own Esc first).
   useEffect(() => {
     if (!marks) return;
     const keys = (event: KeyboardEvent) => {
@@ -2803,13 +2505,9 @@ function DraftEditor({
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   }, [marks, path]);
-  // Nothing left to compare (a conflict came): back to the text to edit.
   useEffect(() => {
     if (marks && !comparison) editing.toggleMarks(path, false);
   });
-  // At the highlighted line (only the destination written there selected), else where the cursor was.
-  // Entering keeps the line the read-only text had where it was; a later click on a line number brings
-  // that line to the middle of the area.
   const first = useRef(true);
   const lineRef = useRef(line);
   lineRef.current = line;
@@ -2832,10 +2530,7 @@ function DraftEditor({
       setMotive(motiveOf(opened) ?? motive);
       centerLine(element, line);
     }
-    // The line, its destination and a new click on it move the cursor; the rest is read as it is.
   }, [line, target, syntax, jump]);
-  // The text replaced from outside the field (Undo, the version on disk): the cursor stays where it
-  // was instead of going to the end, which would scroll the area to the end of the file.
   const shownText = useRef(draft.text);
   useLayoutEffect(() => {
     const element = area.current;
@@ -2846,7 +2541,6 @@ function DraftEditor({
     const length = element.value.length;
     element.setSelectionRange(Math.min(start, length), Math.min(end, length));
   }, [draft.text]);
-  // Leaving (Close editor, another file): the line in view stays where it is for the read-only text.
   useEffect(() => {
     leaveHolds.set(path, () => {
       if (area.current) holdEditorPlace(path, area.current, lineRef.current);
@@ -2864,12 +2558,9 @@ function DraftEditor({
         scroll: 0,
       });
       holdEditorPlace(path, element, lineRef.current);
-      // Leaving the file ends the offer to give back a discarded text.
       queueMicrotask(() => editing.forgetDiscarded(path));
     };
   }, [path, editing.positions]);
-  // Ctrl+S anywhere in the window saves this file while its editor is on the screen, and never reaches
-  // the browser (which would offer to save the page).
   const save = useRef(editing.save);
   save.current = editing.save;
   useEffect(() => {
@@ -2882,14 +2573,12 @@ function DraftEditor({
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   }, [path]);
-  // The state line names the observation while the list, where its line says it, is closed.
   const motiveInView = listOpen;
   const motiveKey = motive?.key;
   const toMotive = useCallback(() => {
     if (motiveKey) onMotive(motiveKey);
   }, [motiveKey, onMotive]);
   const outcome = draft.outcome;
-  // Named while its line is highlighted: Clear highlight takes the name away with the highlight.
   const motiveShown =
     active &&
     line > 0 &&
@@ -2908,8 +2597,6 @@ function DraftEditor({
         className={`editor-lines${painted && !marks ? ' is-coded' : ''}${language === 'markdown' ? ' is-prose' : ''}`}
         style={{ '--line-digits': String(lineCount).length } as CSSProperties}
       >
-        {/* The numbers of the lines in view, at the top of each line as the map measured it (a line
-            that wraps has its number on its first visual line). */}
         {!marks && (
           <div className="editor-gutter" aria-hidden="true">
             {Array.from({ length: Math.max(0, numbered.to - numbered.from) }, (_, offset) => {
@@ -2936,9 +2623,6 @@ function DraftEditor({
             })}
           </div>
         )}
-        {/* The text of a Markdown or JSON file, in the same letter and wrapping as the field, whose own
-            letters are transparent: the field draws only the caret and the selection. Only the lines around
-            the view; the roles change colour, weight and style, never the width of a letter. */}
         {spans && !marks && (
           <div className="editor-code" aria-hidden="true">
             {Array.from({ length: Math.max(0, coded.to - coded.from) }, (_, offset) => {
@@ -2977,9 +2661,6 @@ function DraftEditor({
           value={draft.text}
           onChange={(event) => {
             shownText.current = event.target.value;
-            // The next edit also ends the offer to give back a discarded text, and the refusal of a
-            // text that was not JSON, which spoke of the text before it (where the new one stops being
-            // JSON, if it does, the check after the pause says).
             editing.store.update(path, (current) => ({
               text: event.target.value,
               nothing: false,
@@ -3009,8 +2690,6 @@ function DraftEditor({
           }}
         />
       </div>
-      {/* At the foot of the inspector, out of the area that scrolls: focusing one of its actions never
-          scrolls the text, and the caret is never under it. */}
       {foot &&
         createPortal(
           <EditorStatus
@@ -3032,7 +2711,6 @@ function DraftEditor({
   );
 }
 
-/** The stale scan notice, in the line of notices under the bar. */
 export function StaleNotice({ editing, onRescan }: { editing: Editing; onRescan: () => void }) {
   const { plural, t, formatDate } = useI18n();
   if (!editing.stale.length) return null;
@@ -3059,7 +2737,6 @@ export function StaleNotice({ editing, onRescan }: { editing: Editing; onRescan:
   );
 }
 
-/** "Line 5, column 16 · CRLF · BOM": the editor's cursor, as the bottom bar says it. */
 export function cursorText(cursor: Cursor, t: ReturnType<typeof useI18n>['t']) {
   return [
     t('Line {line}, column {column}', {
@@ -3073,7 +2750,6 @@ export function cursorText(cursor: Cursor, t: ReturnType<typeof useI18n>['t']) {
     .join(' · ');
 }
 
-/** One unsaved document in the list, drawn as a row of the saved projects list. */
 function PendingItem({ editing, draft }: { editing: Editing; draft: Draft }) {
   const { t } = useI18n();
   const { copy, copied } = useCopy();
@@ -3113,7 +2789,6 @@ function PendingItem({ editing, draft }: { editing: Editing; draft: Draft }) {
           <button
             aria-disabled={!!draft.busy || undefined}
             onClick={() => {
-              // A conflict or the review after one is decided where both versions show.
               if (draft.review || draft.conflict) editing.reveal(draft.path);
               if (!draft.conflict) editing.save(draft.path);
             }}
@@ -3135,11 +2810,6 @@ function PendingItem({ editing, draft }: { editing: Editing; draft: Draft }) {
   );
 }
 
-/**
- * The conflict, as the wide dialog: what you changed and what changed on disk side by side, each list
- * scrolling in the body so that the ways out in the footer stay in the window. With nothing typed there is
- * nothing of the user's to keep: only the version on disk to take.
- */
 function ConflictDialog({ editing, draft }: { editing: Editing; draft: Draft }) {
   const { t } = useI18n();
   const { copy, copied } = useCopy();
@@ -3199,7 +2869,6 @@ function ConflictDialog({ editing, draft }: { editing: Editing; draft: Draft }) 
   );
 }
 
-/** The dialogs of editing, all with the app's `Modal`: the safe button focused, Esc cancels. */
 export function EditingDialogs({ editing }: { editing: Editing }) {
   const { t, plural, rich } = useI18n();
   const resolving = useSyncExternalStore(editing.store.subscribe, editing.store.resolveKey);
@@ -3207,7 +2876,6 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
     resolving ? editing.store.get(resolving.split('\n')[0]) : undefined,
   );
   const { permission, question } = editing.dialogs;
-  // The list follows each draft (saving, conflict) while it is open.
   useSyncExternalStore(editing.store.subscribe, () =>
     editing.dialogs.listShown ? editing.store.version() : 0,
   );
@@ -3220,7 +2888,6 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
   const limits = editLimits();
   const model = editing.model;
   const pending = editing.store.list().filter((draft) => draft.dirty);
-  // Outside the projects, only the editor shows the whole text of a JSON file, where a harness may keep a token.
   const credentials =
     !!permission &&
     !!model &&
@@ -3355,7 +3022,6 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
   );
 }
 
-/** The projects with editing on and the unsaved count, as the bottom bar says them. */
 export function editingStatus(editing: Editing, model: Model | undefined) {
   const on = [...(model?.roots ?? []), ...(model?.external ?? [])]
     .filter((root) => model?.editing[root.path])

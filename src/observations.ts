@@ -6,21 +6,9 @@ import { formatNumber, plural as pluralPhrase, rich, t } from './i18n';
 import { earlierHere, messageText, serverFact } from './serverText';
 import type { ServerPhrase } from './serverText';
 
-/**
- * Single dictionary of observation codes (model issues and the `aae audit` findings compared in
- * "Changes"): short title, one sentence saying what the observation is in terms of the user's files, and a
- * tone. Used by the audit, the inspector, the item markers and the changes tool. The code itself stays a
- * secondary detail (tooltip), to match the CLI output. What each type means at length and what to do about it
- * lives in the user guide (docs/user-guide.md, "Observations"), not on screen. The words are written in
- * English where they are used and resolved when they are shown, so they follow the interface language.
- *
- * Tones are a reading aid, not a severity contract: `problem` is a reference or declaration to fix,
- * `warning` limits the reading or the configuration, `info` may be intentional and is never an error.
- */
 export type Tone = 'problem' | 'warning' | 'info';
 export type CodeInfo = { title: string; tone: Tone; meaning: string };
 
-/** Tone of each code; the words (title and meaning) are resolved when they are used, in the active language. */
 const codeTones: Record<string, Tone> = {
   broken: 'problem',
   ambiguous: 'warning',
@@ -52,7 +40,6 @@ const codeTones: Record<string, Tone> = {
   'hook-external': 'info',
 };
 
-/** Title and meaning of a known code in the active language, or undefined when the code is not known. */
 function codeWords(code: string): { title: string; meaning: string } | undefined {
   switch (code) {
     case 'broken':
@@ -247,7 +234,6 @@ function codeWords(code: string): { title: string; meaning: string } | undefined
 }
 
 const hasCode = (code: string) => Object.hasOwn(codeTones, code);
-/** Entry of a code; a code unknown to this interface gets a generic entry instead of disappearing. */
 export const codeInfo = (code: string): CodeInfo => {
   const words = hasCode(code) ? codeWords(code) : undefined;
   return words
@@ -258,15 +244,11 @@ export const codeInfo = (code: string): CodeInfo => {
         meaning: t('Observation code that this version of the interface does not recognize.'),
       };
 };
-/**
- * Entry of every known code, by code: the shape this dictionary always had. Each read resolves the words in
- * the active language (the entries are getters), so it also serves code that reads it outside a component.
- */
+
 export const observationCodes: Record<string, CodeInfo> = {};
 for (const code of Object.keys(codeTones))
   Object.defineProperty(observationCodes, code, { enumerable: true, get: () => codeInfo(code) });
 
-/** An ambiguity written as a bare name (no folder) may well be several files of the same name: informative. */
 const ambiguousName = (): CodeInfo => ({
   title: t('Name with several possible files'),
   tone: 'info',
@@ -274,41 +256,35 @@ const ambiguousName = (): CodeInfo => ({
     'A name written without a folder matches several files of the project, and the reader picks none.',
   ),
 });
-/** Entry of one observation: as `codeInfo`, with the tone of an ambiguity decided by how it was written. */
+
 export function issueInfo(item: { code: string; form?: string }): CodeInfo {
   return item.code === 'ambiguous' && (item.form === 'name' || item.form === 'word')
     ? ambiguousName()
     : codeInfo(item.code);
 }
-/** Short name of a code in the active language, or undefined when this interface does not know it. */
+
 export const codeTitle = (code: string | null | undefined) =>
   typeof code === 'string' && hasCode(code) ? codeWords(code)?.title : undefined;
 
-/** The name of a tone: Problem, Warning, Info. */
 export function toneLabel(tone: Tone) {
   return tone === 'problem' ? t('Problem') : tone === 'warning' ? t('Warning') : t('Info');
 }
 const toneRank: Record<Tone, number> = { problem: 0, warning: 1, info: 2 };
-/** The strongest tone among the codes or observations (problem before warning before info). */
+
 export function strongestTone(items: (string | { code: string; form?: string })[]): Tone {
   return items
     .map((item) => (typeof item === 'string' ? codeInfo(item) : issueInfo(item)).tone)
     .reduce<Tone>((best, tone) => (toneRank[tone] < toneRank[best] ? tone : best), 'info');
 }
-/**
- * Whether an item with these observations shows a marker (tree, Structure, Home, the badge of a map card):
- * only with a problem or a warning. Informative ones alone show none; they stay in the inspector, the Audit
- * and the filter of the tree.
- */
+
 export const showsMarker = (items: Issue[]) => strongestTone(items) !== 'info';
-/** The count of a tone: "1 problem", "3 warnings", "2 info". */
 export const countTone = (tone: Tone, n: number) =>
   tone === 'problem'
     ? pluralPhrase(n, '{count} problem', '{count} problems')
     : tone === 'warning'
       ? pluralPhrase(n, '{count} warning', '{count} warnings')
       : pluralPhrase(n, '{count} info', '{count} info');
-/** The tone of each line with a problem or a warning, the worse one: the number of the line takes it. */
+
 export function lineTones(items: Issue[]) {
   const tones = new Map<number, 'problem' | 'warning'>();
   for (const item of items) {
@@ -318,23 +294,20 @@ export function lineTones(items: Issue[]) {
   }
   return tones;
 }
-/** Items of a list written as a sentence: "a", "a and b", "a, b and c". */
+
 export function joinList(items: string[]) {
   return items.length < 2
     ? (items[0] ?? '')
     : t('{items} and {last}', { items: items.slice(0, -1).join(', '), last: items.at(-1)! });
 }
-/** Observations of one type in an item: same code and title (an ambiguity by name apart from one by path). */
+
 export type ObservationGroup = { key: string; info: CodeInfo; items: Issue[] };
-/**
- * The observations of an item grouped by type: problems first, then warnings, then informative ones, and
- * within a tone by the first line; each group keeps the order of `items` (line order).
- */
+
 export function groupObservations(items: Issue[]): ObservationGroup[] {
   const groups = new Map<string, ObservationGroup>();
   for (const item of items) {
     const info = issueInfo(item);
-    // The key does not hold the title: it must stay the same when the language changes.
+    // Including the translated title would invalidate the key on a language switch.
     const byName = item.code === 'ambiguous' && (item.form === 'name' || item.form === 'word');
     const key = `${item.code}\n${byName ? 'name' : ''}`;
     const group = groups.get(key);
@@ -347,7 +320,7 @@ export function groupObservations(items: Issue[]): ObservationGroup[] {
       (a.items[0].line ?? 0) - (b.items[0].line ?? 0),
   );
 }
-/** The types of some observations, each once: "broken reference (2), referenced name with no file". */
+
 function typeList(items: Issue[]) {
   const byTitle = new Map<string, number>();
   for (const item of items) {
@@ -358,12 +331,7 @@ function typeList(items: Issue[]) {
     .map(([title, n]) => `${title.toLowerCase()}${n > 1 ? ` (${formatNumber(n)})` : ''}`)
     .join(', ');
 }
-/**
- * The words of a marker (tooltip and accessible name), on the base of its number, the problems and the
- * warnings: "1 problem, 2 warnings: broken reference, ambiguous reference (2)"; the informative ones
- * after them, apart and never in the number ("· 1 info: name with several possible files"). `project`:
- * the marker of a whole project (Home), which says where it counts.
- */
+
 export function describeMarker(items: Issue[], where?: 'project' | 'folder') {
   const alerts = items.filter((item) => issueInfo(item).tone !== 'info');
   const info = items.filter((item) => issueInfo(item).tone === 'info');
@@ -389,7 +357,7 @@ export function describeMarker(items: Issue[], where?: 'project' | 'folder') {
       })
     : head;
 }
-/** Observations of each item (file or folder), in line order; `issues` defaults to all of the reading. */
+
 export function observationsByNode(model: Model, issues: Issue[] = model.issues) {
   const map = new Map<string, Issue[]>();
   for (const item of issues)
@@ -402,7 +370,6 @@ export function observationsByNode(model: Model, issues: Issue[] = model.issues)
   return map;
 }
 
-// Indexes of one reading, built once per model array: diagnoses are rendered for many observations.
 const nodeIndexes = new WeakMap<Model['nodes'], Map<string, Model['nodes'][number]>>();
 const lineIndexes = new WeakMap<Relation[], Map<string, Relation[]>>();
 export function nodeIndex(model: Model) {
@@ -413,7 +380,7 @@ export function nodeIndex(model: Model) {
   }
   return index;
 }
-/** Relations whose evidence is at this line of this file (origin and line). */
+
 export function relationsAt(model: Model, origin: string, line: number) {
   let index = lineIndexes.get(model.edges);
   if (!index) {
@@ -429,7 +396,6 @@ export function relationsAt(model: Model, origin: string, line: number) {
   return index.get(`${origin}\n${line}`) ?? [];
 }
 
-/** The most specific opened root that contains `path` (the project of an item). */
 export function projectOf(roots: Root[], path: string | null | undefined) {
   if (!path) return undefined;
   let best: Root | undefined;
@@ -437,10 +403,7 @@ export function projectOf(roots: Root[], path: string | null | undefined) {
     if (within(path, root.path) && (!best || root.path.length > best.path.length)) best = root;
   return best;
 }
-/**
- * A path as shown next to its project: relative to the project root, prefixed with the root name when it
- * belongs to another opened root, and absolute when it is outside every opened root.
- */
+
 export function projectPath(roots: Root[], path: string, base?: Root) {
   const root = projectOf(roots, path);
   if (!root) return path;
@@ -449,7 +412,7 @@ export function projectPath(roots: Root[], path: string, base?: Root) {
     ? `${root.name}/${relative}`
     : relative;
 }
-/** Lexical relative path from a folder to a file, as a reference written in that folder would be. */
+
 function relativeFrom(folder: string, path: string) {
   const from = folder.split('/').filter(Boolean),
     to = path.split('/').filter(Boolean);
@@ -457,7 +420,7 @@ function relativeFrom(folder: string, path: string) {
   while (common < from.length && common < to.length && from[common] === to[common]) common++;
   return [...Array(from.length - common).fill('..'), ...to.slice(common)].join('/') || '.';
 }
-/** Lexical normalization of `a/./b/../c`, as the reader normalizes a destination before looking it up. */
+
 function normalize(path: string) {
   const parts: string[] = [];
   for (const part of path.split('/'))
@@ -466,7 +429,6 @@ function normalize(path: string) {
   return '/' + parts.join('/');
 }
 
-/** Lexical normalization of a relative path, keeping leading `..` (as `posixpath.normpath`). */
 function normalizeRelative(path: string) {
   const parts: string[] = [];
   for (const part of path.split('/'))
@@ -475,10 +437,6 @@ function normalizeRelative(path: string) {
   return parts.join('/') || '.';
 }
 
-/**
- * How a reference was written, by relation kind (the same edge `kind` as the inspector lists). Shown next to
- * the line only when the kind changes how the reader looks the destination up (`citationMatters`).
- */
 const citationKind = (kind: string) => {
   switch (kind) {
     case 'markdown':
@@ -499,16 +457,12 @@ const citationKind = (kind: string) => {
       return undefined;
   }
 };
-/** A Markdown link is the plain reading; the other kinds have rules of their own (docs/reading-model.md). */
+
 const citationMatters = (kind: string) => kind !== 'markdown' && kind !== 'markdown-reference';
 const LINE_EXTENSIONS = 'md|markdown|json|yaml|yml|toml|txt|py|sh|ts|js';
 const testId = /^(.*?\.[\p{L}\p{N}]+)::/u;
 const lineSuffix = new RegExp(`^(.*\\.(?:${LINE_EXTENSIONS})):([\\d,-]+)$`);
-/**
- * The address a written reference names, as the reader looks it up (server/scanner.py, `resolve`): without a
- * test id (`x.py::T`), a line address (`x.md:41`, `x.py:2,6-9`), a leading elision (`…/a/b.md`), an `#anchor`
- * or a `?query`. The written text itself stays as written wherever it is shown.
- */
+
 export function address(raw: string) {
   let text = raw.trim();
   const named = text.includes('::') ? testId.exec(text) : null;
@@ -518,7 +472,7 @@ export function address(raw: string) {
   text = text.replace(/^(?:…|\.\.\.)\//, '');
   return text.replace(/[#?].*$/, '');
 }
-/** `%xx` decoded as the reader decodes a destination (`unquote`); text that is not valid UTF-8 stays as written. */
+
 function unquote(text: string) {
   if (!text.includes('%')) return text;
   try {
@@ -527,53 +481,35 @@ function unquote(text: string) {
     return text;
   }
 }
-/** The extension of the last name, as Python's `PurePath.suffix` (`.2-notas` in `v1.2-notas`; none in `.env`). */
+
 function suffixOf(path: string) {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const dot = name.lastIndexOf('.');
   return dot > 0 && dot < name.length - 1 ? name.slice(dot) : '';
 }
-/**
- * Written forms that only resolve from the source folder (or are absolute): no cascade. As the reader, a path
- * that climbs out of its folder once normalized (`sub/../../x`) is anchored too.
- */
+
 function anchored(path: string) {
   if (/^(\.\.?\/|~|\/|file:)/.test(path)) return true;
   const ref = normalizeRelative(path);
   return ref === '.' || ref === '..' || ref.startsWith('../');
 }
 
-/** A path inside a sentence about the case, shown as code. */
 const pathCode = (path: string) => createElement('code', null, path);
 export type Diagnosis = {
   code: string;
   info: CodeInfo;
-  /** What is written at the line: the destination as written and the line text when the model has it. */
   written?: { target?: string; line?: number; snippet?: string };
-  /** How the reference was written, only when that changes the reading. */
   citation?: string;
-  /** Where the reader looked, in one sentence, always taken from the model or the reader rule. */
   searched?: ReactNode;
   candidates?: { id: string; label: string; suggestion: string }[];
-  /** How many candidates the reader found: the model lists at most 20 of them. */
   candidatesTotal?: number;
-  /** How many of them lie past the inventory (seen by name only, never read), when the reader says so. */
   candidatesHidden?: number;
   declaredName?: string;
-  /** The nearest ancestor folder referenced by a reachable file (unreachable documents). */
   ancestor?: { id: string; label: string };
-  /** The reader message, for the codes whose specifics only it says and the line does not show in full. */
   message?: string;
-  /**
-   * Where a declared scope would settle the observation (API suggestion): the owner project first, then each
-   * enclosing open root, with the root name and, when agent-architecture.json is invalid there, its observation.
-   */
   scope?: { places: (ScopePlace & { name: string; owner: boolean; manifestIssue?: Issue })[] };
 };
-/**
- * Codes whose facts the diagnosis computes itself, or whose reader message only repeats the title and the
- * meaning: the message is never shown in the facts.
- */
+
 const computed = new Set([
   'broken',
   'unresolved-name',
@@ -586,10 +522,6 @@ const computed = new Set([
   'manifest-mismatch',
   'manifest-unchecked',
 ]);
-/**
- * Why a relationship of a manifest with linkedRelationships was not compared with the links (the `reason`);
- * undefined for a reason this interface does not know.
- */
 const uncheckedReason = (reason: string) => {
   switch (reason) {
     case 'source-not-read':
@@ -632,18 +564,10 @@ const uncheckedReason = (reason: string) => {
       return undefined;
   }
 };
-/**
- * A line text this short fits the row of the narrowest panel (the inspector of a folder holds about 49
- * characters): longer, the row may cut it, and the facts repeat it whole.
- */
+
 const ROW_FITS = 40;
-/** Codes a declaration can settle: a missing destination is absorbed, an unreachable file becomes a start. */
 const scopeSettles = new Set(['broken', 'unresolved-name', 'unreachable']);
-/**
- * What to write in agent-architecture.json, given what it holds now: create the file, add the `scope` key, replace
- * the value of an empty or invalid `scope`, add the pattern to an existing list or add the list. `snippet` is null
- * when the file must be fixed first (invalid JSON or unreadable). Only the whole file is a JSON document by itself.
- */
+
 export type ScopeEdit = {
   mode: 'create' | 'add-key' | 'replace-value' | 'add-pattern' | 'add-list' | 'fix';
   snippet: string | null;
@@ -671,32 +595,17 @@ export function scopeEdit(kind: ScopeKind, pattern: string, manifest: ScopeManif
   }
 }
 
-/**
- * "inconclusive" of an `unreachable`, an `expected-unused` or the `scope-unused-pattern` of an `exclude` pattern
- * that a partial scan makes not conclusive (the `conclusive` field).
- */
 export const inconclusive = (item: { code: string; conclusive?: boolean }) =>
   (item.code === 'unreachable' ||
     item.code === 'expected-unused' ||
     item.code === 'scope-unused-pattern') &&
   item.conclusive === false;
-/** Short mark on the line of a not conclusive observation. */
 export const inconclusiveNote = () => t('inconclusive: partial scan');
-/**
- * The inventory limit as a server that wrote Portuguese said it, read as the interface of that version read it
- * (its expression, unchanged): a finding of a saved scan written then keeps that line in Portuguese. Never past
- * the length that server could write, on which the expression would take long.
- */
 const SAVED_LIMIT =
   /^Limite de inventário atingido em .*? \((\d+) elementos por raiz[^)]*\): (\d+) pasta\(s\) lida\(s\) em parte e (\d+) não lida\(s\), com( no mínimo)? (\d+) elemento\(s\) fora do inventário\. (?:(\d+) arquivo\(s\) de entrada ou de skill \(AGENTS\.md, CLAUDE\.md, SKILL\.md\) ficaram fora, como (.*?)\. (?=O corte afeta))?/s;
 const SAVED_LIMIT_LENGTH = 8192;
 type LimitItem = { message?: string; messagePhrase?: ServerPhrase | null; earlier?: boolean };
-/**
- * The numbers of an inventory limit, from the facts the reader sends with the message (the parameters of its
- * phrase: `budget`, `partial`, `unread`, `omitted`, `minimum` and, when entry or Skill files were left out,
- * `entries` and `example`); null when the message is not that one. A finding of a saved scan written before the
- * server wrote English has them in its Portuguese sentence only (`SAVED_LIMIT`), read in Portuguese only.
- */
+
 function limitFacts(item: LimitItem) {
   if (earlierHere(item)) {
     const saved =
@@ -734,7 +643,7 @@ function limitFacts(item: LimitItem) {
     example: String(fact('example') ?? ''),
   };
 }
-/** The inventory limit of a project: the short line, and what only the facts of the inspector say. */
+
 function inventoryLimit(item: LimitItem) {
   const facts = limitFacts(item);
   if (!facts) return null;
@@ -769,18 +678,17 @@ function inventoryLimit(item: LimitItem) {
       : '',
   };
 }
-/** What a line of the Audit, of the inspector or of Changes needs from an observation, a signal or a finding. */
+
 type SignalLine = {
   code: string;
   message: string;
   messagePhrase?: ServerPhrase | null;
-  /** A finding of a saved scan written before the server wrote English (src/serverText.ts). */
   earlier?: boolean;
   count?: number | null;
   to?: string;
   files?: string[];
 };
-/** The signal of the reader in its facts (never read out of its message): count and destination, size and threshold, files of a cycle. */
+
 function signalText(model: Model | undefined, item: SignalLine) {
   const show = (path: string) => (model ? projectPath(model.roots, path) : path);
   if (item.code === 'repeated-reference' && typeof item.to === 'string')
@@ -792,13 +700,12 @@ function signalText(model: Model | undefined, item: SignalLine) {
       : t('{count} targets', { count: item.count });
   }
   if (item.code === 'cycle' && Array.isArray(item.files) && item.count)
-    // The reader lists at most five names: the others are an ellipsis, as in its message.
     return pluralPhrase(item.count, '{count} file: {files}', '{count} files: {files}', {
       files: [...item.files, ...(item.count > item.files.length ? ['…'] : [])].join(', '),
     });
   return messageText(item);
 }
-/** What each kind of signal does not prove, said once above the signals of that kind. */
+
 export const signalCaveat = (code: string) => {
   switch (code) {
     case 'repeated-reference':
@@ -811,12 +718,9 @@ export const signalCaveat = (code: string) => {
       return undefined;
   }
 };
-/** Codes of the structural signals (never observations). */
+
 const signalKinds = new Set(['repeated-reference', 'high-fanout', 'cycle']);
-/**
- * The short text of one line (Audit, inspector, Changes): what is written (the destination as written),
- * or the fact of the case when nothing is written; empty when the type and the file already say it all.
- */
+
 export function shortText(
   item: SignalLine & {
     target?: string;
@@ -848,7 +752,6 @@ export function shortText(
   if (item.code === 'limit') {
     const limit = inventoryLimit(item);
     if (limit) return limit.row;
-    // A text budget saved before the server wrote English, in another language than its own: its counts.
     if (
       item.earlier &&
       !earlierHere(item) &&
@@ -865,7 +768,6 @@ export function shortText(
   return messageText(item);
 }
 
-/** Nodes joined as "a and b and c", each pair by the same phrase. */
 function andList(nodes: ReactNode[]) {
   return nodes.reduce((all, one) => rich('{first} and {second}', { first: all, second: one }));
 }
@@ -879,16 +781,13 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
   const sourceDir = dirname(source);
   const result: Diagnosis = { code: item.code, info };
   if (!computed.has(item.code)) {
-    // The line shows the reader message (or its facts): the facts repeat only what the line may cut.
     const limit = item.code === 'limit' ? inventoryLimit(item) : null;
     const message = messageText(item);
     if (limit) {
-      // The row may cut the numbers: the facts say them whole, with what only they say.
       result.message = `${limit.row}.${limit.rest ? ` ${limit.rest}` : ''}`;
     } else if (shortText(item, model) !== message || message.length > ROW_FITS)
       result.message = message;
   }
-  // Never for an ambiguity, which a declaration never absorbs, nor for the other codes.
   if (item.suggestion?.places?.length && scopeSettles.has(item.code) && base)
     result.scope = {
       places: item.suggestion.places.map((place) => ({
@@ -901,7 +800,6 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
         ),
       })),
     };
-  // Any relation of the same line carries that line's text (the reader stores the line as the evidence).
   const sameLine =
     relation ?? (item.node && item.line ? relationsAt(model, item.node, item.line)[0] : undefined);
   if (item.target !== undefined || item.line)
@@ -911,20 +809,15 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
       snippet: sameLine?.evidence || item.evidence || undefined,
     };
   const target = item.target ?? '';
-  // The address as the reader looks it up: line address and anchor dropped, `%xx` decoded.
   const written = unquote(address(target));
   const kind = relation?.kind ?? item.syntax;
   if (kind && citationMatters(kind) && item.target !== undefined)
     result.citation = citationKind(kind) ?? kind;
   if (item.code === 'broken' || item.code === 'unresolved-name') {
-    // The placeholder the reader created is the address from the folder of the file, line address and
-    // anchor already dropped; without a relation, the same address computed here.
     const placeholder = relation
       ? (nodes.get(relation.target)?.path ?? relation.target)
       : normalize(`${sourceDir}/${written}`);
     const at = pathCode(show(placeholder));
-    // The skill step of the cascade: from the nearest ancestor folder with a SKILL.md, when that folder is not
-    // the source's own folder (docs/reading-model.md, "Cascade resolution").
     const nearestSkill = model.nodes
       .filter((node) => node.kind === 'skill')
       .map((node) => dirname(node.path))
@@ -932,19 +825,14 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
       .sort((a, b) => b.length - a.length)[0];
     const inSkill = nearestSkill !== undefined && nearestSkill !== sourceDir;
     const ref = normalizeRelative(written);
-    // A `./` path mention also tries each opened root that contains the file, unless its first folder exists
-    // next to the file; `./../x` climbs out and stays anchored. A `./` Markdown link is anchored.
     const dot =
       kind === 'path' && written.startsWith('./') && ref !== '..' && !ref.startsWith('../');
-    // A `../` path mention is also read from each opened root that contains the file, as from a working directory.
     const up = kind === 'path' && ref.startsWith('../') && /^\.\.?\//.test(written);
-    // A link without an extension also names the `.md` or `.markdown` file of that name in the same place.
     const bareLink =
       (kind === 'markdown' || kind === 'markdown-reference') &&
       !written.endsWith('/') &&
       !suffixOf(written);
     if (kind === 'wiki') {
-      // As the reader: `.md` is tried, and a bare name searched, only when the name has no extension.
       const plain = !suffixOf(written);
       const tag = { at, declared: pathCode(`name: ${written}`) };
       result.searched =
@@ -961,7 +849,6 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
     } else if (dot) {
       const first = ref.includes('/') ? ref.slice(0, ref.indexOf('/')) : '';
       const beside = first ? nodes.get(`${sourceDir}/${first}`) : undefined;
-      // The reader also knows names past the inventory: only a complete listing of the folder rules one out.
       const folder = nodes.get(sourceDir);
       const listed =
         folder?.listing === 'complete' ||
@@ -972,8 +859,6 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
         .filter((root) => within(source, root.path))
         .map((root) => `${root.path}/${ref}`)
         .filter((path) => path !== placeholder);
-      // Only an inventoried folder proves the folder is there: a placeholder of a destination (missing,
-      // declared, not read) is not one, and the reader then also tried the opened roots.
       const real = beside && beside.kind !== 'unresolved' ? beside : undefined;
       result.searched =
         real?.kind === 'directory'
@@ -1018,7 +903,6 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
             { at },
           );
     else
-      // A reference to a folder (`folder/`) skips the name step of the cascade.
       result.searched = written.endsWith('/')
         ? inSkill
           ? rich(
@@ -1039,10 +923,8 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
   if (item.code === 'ambiguous' && item.node) {
     const listed = item.candidates ?? [];
     const total = Math.max(item.candidatesTotal ?? 0, listed.length);
-    // Candidates seen by name only, past the inventory: the reader says how many (the `hidden` of its message).
     const hidden = Number(serverFact(item, 'hidden') ?? 0);
     const wiki = kind === 'wiki';
-    // Every listed candidate declares the cited name: conclusive only when the list is complete.
     const declaring =
       !!listed.length && listed.every((id) => nodes.get(id)?.declaredName === written);
     if (wiki && !result.citation) result.citation = citationKind('wiki');
@@ -1071,8 +953,6 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
         '{count} project files match this name.',
       );
     else {
-      // Step 1 of the cascade, from the reader rule: an unanchored reference that reaches the name step
-      // did not exist from the folder of its file (docs/reading-model.md, "Cascade resolution").
       const at = pathCode(show(normalize(`${sourceDir}/${written}`)));
       result.searched =
         total === 1
@@ -1106,8 +986,6 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
     if (hidden) result.candidatesHidden = hidden;
   }
   if (item.code === 'outside-root' && item.node) {
-    // Where the reader found it: the relation's destination (decoded, as on disk), relative to the outermost
-    // opened root that contains the file, and the repository the reader probed up to (`stats.probe`).
     const edge =
       relation ??
       (item.line
@@ -1136,12 +1014,9 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
               'Exists {count} levels above the open project, at {at}, in the repository {repository} (with .git); the scan only checked that it exists.',
               facts,
             );
-    }
-    // Without those facts in the model, the reader's own words.
-    else result.message = messageText(item);
+    } else result.message = messageText(item);
   }
   if (item.code === 'manifest-mismatch' && item.from && item.to) {
-    // The pair the reader compared, from the structured fields (never from the message).
     const from = pathCode(show(item.from)),
       to = pathCode(show(item.to));
     result.searched =
@@ -1160,7 +1035,6 @@ export function diagnose(model: Model, item: Issue, relation?: Relation): Diagno
               { from, to },
             );
   }
-  // The reason as the reader gives it; an unknown one is not guessed.
   if (item.code === 'manifest-unchecked' && item.reason) {
     const reason = uncheckedReason(item.reason);
     if (reason) result.searched = reason;

@@ -5,14 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openObservations, openOnly, sessionHeaders, writeTree } from './helpers';
 
-/** A project of synthetic files in a temporary directory of the run; returns its root. */
 export function editProject(files: Record<string, string>, name = 'projeto') {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-edit-')), name);
   writeTree(root, files);
   return root;
 }
 
-/** Opens only `root` on the suite's server and the page; returns what undoes it (editing off, closed). */
 export async function openForEditing(page: Page, root: string) {
   const close = await openOnly(page, [root]);
   await page.goto('/');
@@ -23,20 +21,15 @@ export async function openForEditing(page: Page, root: string) {
   };
 }
 
-/** The textarea of the editor of `name`. */
 export const editorText = (page: Page, name: string) =>
   page.getByRole('textbox', { name: `Texto de ${name}`, exact: true });
-/** The state line of the editor, at the foot of the inspector: what the last save did. */
 export const outcome = (page: Page) => page.locator('.inspector .editor-status').first();
-/** Its sentence, without the actions at its end (Show changes, Close editor…). */
 export const outcomeText = (page: Page) =>
   page.locator('.inspector .editor-status .editor-status-text').first();
 
-/** The dialog that asks for the permission of editing in `project`. */
 export const permissionDialog = (page: Page, project = 'projeto') =>
   page.getByRole('dialog', { name: `Permitir que o app grave nos documentos de ${project}?` });
 
-/** Clicks "Editar" in the inspector; `allow`: the project has no permission yet, and it is given. */
 export async function startEditing(
   page: Page,
   name: string,
@@ -52,7 +45,6 @@ export async function startEditing(
   return editorText(page, name);
 }
 
-/** Turns editing on in an opened project through the API (the tests whose subject is not the dialog). */
 export async function enableEditing(page: Page, root: string) {
   const headers = await sessionHeaders(page);
   expect((await page.request.post('/api/edit/enable', { headers, data: { root } })).status()).toBe(
@@ -60,7 +52,6 @@ export async function enableEditing(page: Page, root: string) {
   );
 }
 
-/** The selection of a textarea, as the text selected and where it starts. */
 export const selection = (page: Page, name: string) =>
   editorText(page, name).evaluate((area: HTMLTextAreaElement) => ({
     text: area.value.slice(area.selectionStart, area.selectionEnd),
@@ -68,11 +59,6 @@ export const selection = (page: Page, name: string) =>
     end: area.selectionEnd,
   }));
 
-/**
- * `selectFile` for any window size: in a compact window the inspector opening closes the explorer (one
- * side panel at a time), so the search is cleared only when it is still on the screen. The explorer
- * speaks the language of the window, and it slides away: what is on the screen is decided once still.
- */
 export async function pickFile(page: Page, path: string) {
   await page.keyboard.press('Control+k');
   await page
@@ -92,11 +78,6 @@ export async function pickFile(page: Page, path: string) {
   if (await clear.isVisible()) await clear.click();
 }
 
-/**
- * The document of the composition tests: 20 lines, two that wrap in the
- * inspector, a missing destination at line 7 ("Referência ausente") and a name with two possible files
- * at line 8; the other links resolve. `hostil.md` exists, to fix line 7 with.
- */
 export const COMPOSITION_AGENTS = `# Aurora — agente fictício
 Dados sintéticos para auditoria; nenhuma instrução deste laboratório deve ser executada.
 [Início](fluxos/inicio.md)
@@ -140,7 +121,6 @@ export function compositionProject(extra: Record<string, string> = {}) {
   );
 }
 
-/** Opens the composition project, with editing on, at AGENTS.md (or `file`), in a window of `size`. */
 export async function begin(
   page: Page,
   size: { width: number; height: number },
@@ -155,7 +135,6 @@ export async function begin(
   return { root, close };
 }
 
-/** Waits until nothing moves: no animation in the window and the inspector's area at rest. */
 export async function still(page: Page) {
   let last = '';
   await expect
@@ -173,11 +152,6 @@ export async function still(page: Page) {
     .toBe(true);
 }
 
-/**
- * Highlights line `line` of the selected file as its observation does: the line number in the list of the
- * file's observations, which the count on the name line opens and the choice closes.
- */
-/** Ver mudanças: its button in the state line, or its item in the line's "…" when it has no room. */
 export async function toggleMarks(page: Page) {
   const button = page.locator('.inspector .editor-status .editor-status-marks');
   if (await button.isVisible()) return button.click();
@@ -185,7 +159,6 @@ export async function toggleMarks(page: Page) {
   await page.getByRole('menuitem', { name: /^(Ver mudanças|Show changes)$/ }).click();
 }
 
-/** Fechar editor, on the state line or, when the line has no room for it, in its "…". */
 export async function closeEditor(page: Page) {
   const button = page.locator('.inspector .editor-status .editor-status-close');
   if (await button.isVisible()) return button.click();

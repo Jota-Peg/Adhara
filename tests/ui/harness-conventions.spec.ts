@@ -11,9 +11,6 @@ import {
   writeTree,
 } from './helpers';
 
-// What a harness loads by itself: the Agents class, the conventions that name a file, in the inspector, and
-// a hook of the Claude Code settings as a relation to its script, with the observation of a script called
-// directly without the execute bit.
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-harness-'));
   const hooks = {
@@ -73,7 +70,6 @@ test('harness conventions: the Agents class, the convention label in the inspect
   ]);
   const files = explorer.locator('.tree-file-row .tree-item');
 
-  // A sub-agent: its own class, an object, and the label of the convention that loads it on a trigger.
   await classes.selectOption('agent');
   await expect(files).toHaveText(['revisor.md']);
   await expect(
@@ -83,8 +79,6 @@ test('harness conventions: the Agents class, the convention label in the inspect
   ).toHaveAttribute('title', 'Agente');
   await files.first().click();
   await expect(page.locator('.inspector h2')).toHaveText('revisor.md');
-  // The tabs whose table names the file, in its “…”, without how: what each does with it is the Context
-  // view's.
   const conventions = async () =>
     (await fileFacts(page)).filter((fact) => fact.startsWith('Convenções'));
   expect(await conventions()).toEqual(['Convenções: Claude Code, Cursor']);
@@ -94,13 +88,11 @@ test('harness conventions: the Agents class, the convention label in the inspect
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.inspector .logical-object')).toHaveText('revisorAgente');
 
-  // The memory loaded at the start of every session.
   await classes.selectOption('entry');
   await files.first().click();
   await expect(page.locator('.inspector h2')).toHaveText('CLAUDE.md');
   expect(await conventions()).toEqual(['Convenções: Claude Code, Cursor']);
 
-  // The settings: one relation of type Hook per script, and the script without the execute bit.
   await classes.selectOption('other');
   await expect(files).toHaveText(['guarda.py', 'sem-bit.sh', 'settings.json']);
   await files.last().click();

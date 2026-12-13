@@ -21,7 +21,6 @@ export const FILTER_NODE_LIMIT = 240;
 const PAIR_LIMIT = 600;
 const SEARCH_BUDGET = 2_000_000;
 
-// Definitions contain paths only. They never change the scanned model or its evidence. A saved filter with a `conventions` field still loads; the field is dropped.
 export function readFilters(): MapFilter[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem('aae-map-filters') || '[]');
@@ -56,9 +55,7 @@ export function readFilters(): MapFilter[] {
     return [];
   }
 }
-/**
- * Saves the filters in this browser, each with `conventions: false`: readers that still check that field drop a filter without it.
- */
+// Older versions drop saved filters without the conventions field.
 export function writeFilters(filters: MapFilter[]) {
   localStorage.setItem(
     'aae-map-filters',
@@ -66,9 +63,6 @@ export function writeFilters(filters: MapFilter[]) {
   );
 }
 
-/** Incident references, or a deterministic shortest path per pair (both ordered pairs when directed).
- * Bounds are explicit; a path is accepted whole or omitted whole, never severed for rendering.
- */
 export function evaluateFilter(
   model: Model,
   filter: MapFilter,
@@ -91,7 +85,6 @@ export function evaluateFilter(
   );
   const pairs = new Set<string>();
   const finish = () => {
-    // Every evidence for an accepted directed pair stays available, including duplicates.
     for (const edge of allowed)
       if (pairs.has(JSON.stringify([edge.source, edge.target]))) result.edges.add(edge.id);
     return result;

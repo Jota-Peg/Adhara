@@ -1,4 +1,3 @@
-"""Adversarial audit against authored expectations, not scanner-derived goldens."""
 import json
 import os
 from pathlib import Path
@@ -63,14 +62,12 @@ class AuditLabTests(unittest.TestCase):
                                  edge['target'] == self.absolute(forbidden['target']) for edge in model['edges']))
         for prefix in self.oracle['forbidden_source_prefixes']:
             self.assertFalse(any(edge['source'].startswith(self.absolute(prefix)) for edge in model['edges']), prefix)
-        # These lines are web/anchor/prose, and no explicit or inferred edge is allowed.
         self.assertFalse(any(edge['source'] == self.absolute('aurora/AGENTS.md') and edge['line'] in {13, 14, 15}
                              for edge in model['edges']))
         self.assertTrue(any(obj['type'] == 'skill' and obj['node'] == self.absolute('aurora/skills/triagem/SKILL.md')
                             for obj in model['objects']))
         self.assertEqual(nodes[self.absolute('aurora/memory/decisoes.md')]['kind'], 'memory')
         self.assertEqual(nodes[self.absolute('aurora/limites/grande.md')]['analysis'], 'skipped')
-        # Repeatability is full-model equality, including deterministic evidence IDs.
         self.assertEqual(scan([self.absolute('aurora')]), model)
         self.assert_unchanged()
 
@@ -127,7 +124,7 @@ class AuditLabTests(unittest.TestCase):
 
     def test_protected_path_guard_uses_only_a_synthetic_configuration(self):
         synthetic = self.parent / 'synthetic-protected'
-        synthetic.mkdir()  # An entry must exist to count.
+        synthetic.mkdir()
         with patch.dict(os.environ, {'AAE_PROTECTED_PATHS': str(synthetic)}):
             for path in (synthetic, synthetic / 'new'):
                 with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'protected by'):
@@ -137,7 +134,6 @@ class AuditLabTests(unittest.TestCase):
     def test_fixture_content_is_reproducible_without_scanner(self):
         second = create_lab(self.parent / 'second')
         before, after = fingerprint(self.lab), fingerprint(second)
-        # Time metadata belongs to integrity checking, not reproducible content.
         def stable(rows):
             return {path: {key: value for key, value in row.items() if key != 'mtime_ns'} for path, row in rows.items()}
         self.assertEqual(stable(before), stable(after))

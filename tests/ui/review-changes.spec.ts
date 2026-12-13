@@ -6,10 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { closeAllProjects, expectSummaryRow, scanCounts, sessionHeaders } from './helpers';
 
-// The scope note and the partial comparison of "Alterações", and the unresolved
-// destinations of the search. Synthetic projects in temporary directories.
-
-// openOnly of helpers.ts for one root; returns page errors and headers.
 async function openOnly(page: Page, root: string) {
   const headers = await sessionHeaders(page);
   await closeAllProjects(page, headers);
@@ -75,16 +71,13 @@ test('review: a partial comparison in "Alterações" is said once, naming the pr
     const root = join(parent, name);
     execFileSync('mkdir', ['-p', root]);
     writeFileSync(join(root, 'AGENTS.md'), '# Pacote\n[Grande](grande.md)\n[Falta](falta.md)\n');
-    // Over the per-file text limit: the reading of the project is partial.
     writeFileSync(join(root, 'grande.md'), 'x'.repeat(1024 * 1024 + 10));
     return root;
   });
   const { errors, headers } = await openOnly(page, roots[0]);
   await page.request.post('/api/open', { headers, data: { path: roots[1] } });
-  // The baseline of both projects with both open: otherwise the first one is not compared at all.
   await page.request.post('/api/reference', { headers, data: {} });
   await page.goto('/');
-  // The note is about what is "resolvida": none yet, so no note.
   await page
     .getByRole('button', { name: /^Alterações/ })
     .first()
@@ -92,7 +85,6 @@ test('review: a partial comparison in "Alterações" is said once, naming the pr
   const note = page.locator('.changes-content .changes-partial');
   await expect(page.locator('.changes-content')).toBeVisible();
   await expect(note).toHaveCount(0);
-  // A missing destination created in alfa: one observation resolved, and the note appears.
   writeFileSync(join(roots[0], 'falta.md'), '# Falta\n');
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await expect(note).toHaveCount(1);

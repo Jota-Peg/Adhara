@@ -1,10 +1,3 @@
-"""The files the harnesses read outside the opened projects, in the model (scanner.with_external, Workspace).
-
-Each test runs on a synthetic HOME inside a temporary folder, with the variables of `external.ENV_VARS` cleared, the
-system folders (MANAGED_PATHS) moved into it and the ceiling of the walk up (CEILING) at its top. The lists are
-never roots (`model.external`); their references resolve by their text alone, without a call to the disk; and the
-reading of a project is the same with them and without them (`opened_only`).
-"""
 import json
 import os
 from pathlib import Path
@@ -166,7 +159,6 @@ class ListRootsTests(Home):
         answer = context.resolve(model, 'claude-code', str(self.project))
         self.assertIn('external-refused', [item['code'] for item in answer['unknown']])
         self.assertFalse(answer['totals']['start']['complete'])
-        # Once the folder opens, nothing is said.
         self.assertNotIn('external-refused', [item['code'] for item in context.resolve(self.scan(), 'claude-code', str(self.project))['unknown']])
 
 
@@ -185,7 +177,6 @@ class LexicalTests(Home):
         cited = ['../../.credentials.json', '../../../.credentials.json', '`.credentials.json`', '@~/.claude.json', '[[history]]',
                  '[[history.jsonl]]', f'`{absolute}`', f'[c]({absolute})', '`~/.claude/history.jsonl`', '[s](../session.jsonl)',
                  '`../../../todos/plan.md`', '[t](../../todos/plan.md)', '`~/.claude/todos/plan.md`', '@~/.claude/.credentials.json']
-        # One citation per line: a line's text is the evidence of every reference on it.
         text = '# Notes\n' + ''.join(f'See {item}\n' for item in cited)
         self.write(self.memory() / 'MEMORY.md', text)
         self.write(self.claude / 'CLAUDE.md', text)
@@ -198,7 +189,7 @@ class LexicalTests(Home):
                 with Spy() as spy:
                     model = self.scan()
                 touched = set(spy.paths())
-                self.assertIn(str(self.memory() / 'MEMORY.md'), spy.read())  # the spy sees what the reading opens
+                self.assertIn(str(self.memory() / 'MEMORY.md'), spy.read())
                 for path in canaries:
                     self.assertNotIn(path, touched)
                 text = json.dumps(model)
@@ -235,7 +226,6 @@ class LexicalTests(Home):
         self.write(index, '# Memory\n- `sub/local.md`\n- `local.md`\n- `top.md`\n- [topic](topic.md)\n')
         self.write(self.memory(repository) / 'topic.md', '# Topic\n')
         model = self.scan(sub, repository)
-        # Both projects share the memory of the repository: `local.md` names the file from `sub`, `sub/local.md` from the repository.
         self.assertEqual(self.edges(model, index), [
             (str(sub / 'local.md'), 'path', 'root'),
             (str(sub / 'local.md'), 'path', 'root'),
@@ -249,7 +239,6 @@ class LexicalTests(Home):
         sub = repository / 'sub'
         self.write(sub / 'AGENTS.md', '# Sub\n')
         self.write(sub / 'local.md', '# Local\n')
-        # The memory of a folder inside a repository is the repository's (its slug).
         index = self.memory(repository) / 'MEMORY.md'
         self.write(index, '# Memory\n- `local.md`\n- `sub/local.md`\n- `nowhere.md`\n')
         model = self.scan(sub)

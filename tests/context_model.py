@@ -1,10 +1,3 @@
-"""A synthetic tree under a synthetic HOME, read by the scanner, for the tests of `context.resolve`.
-
-`Tree` is the test case the tests of each harness extend: a temporary folder with its own HOME, the system
-folders moved into it and the ceiling of the walk up at its top, as tests/test_external_roots.py does, so that no
-file of the machine changes a result. `model()` is the scan the app's workspace makes, with what lies outside the
-projects; `resolve()` answers from that model alone.
-"""
 import os
 from pathlib import Path
 import sys
@@ -21,8 +14,6 @@ import scanner  # noqa: E402
 
 
 class Tree(unittest.TestCase):
-    """A test over a temporary tree: `self.work` is a folder strictly below the synthetic home."""
-
     harness = None
 
     def setUp(self):
@@ -67,12 +58,10 @@ class Tree(unittest.TestCase):
         return self.home / '.claude' / 'projects' / external.memory_slug(str(source)) / 'memory'
 
     def names(self, entries, top=None):
-        """The paths of a section relative to `top` (by default the work folder), in order."""
         top = str(top or self.work)
         return [os.path.relpath(entry['path'], top) for entry in entries]
 
     def by_path(self, result, path):
-        """{section: entry} of the entries of one file."""
         return {section: entry for section in context.SECTIONS for entry in result[section] if entry['path'] == str(path)}
 
     def codes(self, notices):

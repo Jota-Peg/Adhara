@@ -51,7 +51,6 @@ export function FilterDialog({
       ),
     [model.nodes, query, draft.files],
   );
-  // Unresolved destinations are not files: they stay collapsed under the real candidates.
   const candidates = matches.filter(isFile),
     unresolved = matches.filter(isUnresolved);
   const valid = draft.name.trim() && draft.files.length >= (draft.kind === 'paths' ? 2 : 1);
@@ -171,7 +170,6 @@ export function FilterDialog({
               </select>
             </label>
           </div>
-          {/* Only with files in it: an empty list is not drawn as an empty box. */}
           {draft.files.length > 0 && (
             <div className="filter-files" aria-label={t('Filter files')}>
               {draft.files.map((path) => (
@@ -309,7 +307,6 @@ function FilterSummary({
       {result.limited && ` · ${t('partial result')}`}
     </>
   );
-  // Without anything to say below the counts, they stand alone instead of opening an empty box.
   if (!(result.edges.size === 0 || result.limited || result.reversed.size > 0 || warnings > 0))
     return (
       <div className="filter-summary">

@@ -1,5 +1,3 @@
-/* First-run tour (src/Tour.tsx). The card has the surface of the bars' menus and sits under the dialogs
-   (50): one opened over it (Ctrl+O) covers it, and it is there again when that closes. */
 .tour-card {
   position: fixed;
   z-index: 25;
@@ -41,7 +39,7 @@ html .tour-row button {
   font-size: var(--fs-ui);
   font-weight: 400;
 }
-/* Skip is a text button: every button of the themes has a background, so two classes take it off. */
+
 html[data-theme] .tour-row button.tour-skip,
 html[data-theme] .tour-row button.tour-skip:hover {
   padding: 3px 4px;
@@ -51,7 +49,7 @@ html[data-theme] .tour-row button.tour-skip:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* The backdrop, in the colour of the dialogs' shade and without its blur. */
+
 .tour-shade {
   position: fixed;
   z-index: 24;
@@ -63,9 +61,7 @@ html[data-theme='dark'] .tour-shade {
 html[data-theme] .tour-shade.tour-cutout {
   background: transparent;
 }
-/* A menu or the Summary box (30) that opens while the tour is on stays under the backdrop: the window
-   behind the card is inert, and what is drawn above the backdrop would look like it takes clicks. The
-   attribute, not :has(.tour-card): that made every change of the page match the whole document again. */
+
 html[data-theme][data-tour-on] :is(.dock-menu, .summary-popover, .root-menu > div) {
   z-index: 23;
 }

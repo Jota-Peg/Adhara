@@ -4,11 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { closeAllProjects, readable, sessionHeaders } from './helpers';
 
-// "Alterações" under the inventory limit, on the real server and real folders: the limit (20,000 elements)
-// is shared among the opened projects, so a project of a little more than 10,000 files is read whole alone
-// and in part once a second project is opened. The files left out are still on disk: the panel never says
-// they were removed, says in one sentence how many were not compared, and the dock count leaves them out. The
-// saved scan was read with the project alone, so its relations and observations are not compared at all.
 const FILES = 10050;
 
 function fixture() {
@@ -18,7 +13,6 @@ function fixture() {
   writeFileSync(join(big, 'AGENTS.md'), '# Grande\n');
   for (let index = 0; index < FILES; index++)
     writeFileSync(join(big, 'z', `f${String(index).padStart(5, '0')}.dat`), 'x');
-  // Past the share of the project once another one is open: its relation and its finding are not compared.
   writeFileSync(join(big, 'z', 'zz.md'), '# Última\n[Entrada](../AGENTS.md)\n');
   const small = join(base, 'pequeno');
   mkdirSync(small);
@@ -41,11 +35,9 @@ test('changes under the limit: a second project leaves files out, never shown as
     return (await response.json()).delta;
   };
   try {
-    // Alone, the project is read whole: it is the reference.
     const first = await open(big);
     expect(first.files.uncompared).toBe(0);
     const delta = await open(small);
-    // Read in part now: what was left out is not compared, and nothing is removed.
     expect(delta.files.totals).toEqual({ added: 0, removed: 0, changed: 0 });
     expect(delta.files.uncompared).toBeGreaterThan(0);
     expect(delta.relations.totals).toEqual({ added: 0, removed: 0 });
@@ -66,7 +58,6 @@ test('changes under the limit: a second project leaves files out, never shown as
 
     await page.goto('/');
     const tool = page.getByRole('button', { name: 'Alterações', exact: true });
-    // The dock counts only what changed, never the files not compared: no number without a change.
     expect(counted).toBe(0);
     await expect(tool.locator('.dock-count')).toHaveCount(0);
     await tool.click();
@@ -92,7 +83,6 @@ test('changes under the limit, same projects open: what one scan left out is not
   test.setTimeout(120000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // Fits the share of one project out of two at the saved scan; grows past it afterwards.
   const base = mkdtempSync(join(tmpdir(), 'aae-changes-limit-same-'));
   const big = join(base, 'grande');
   mkdirSync(join(big, 'z'), { recursive: true });

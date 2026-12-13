@@ -68,11 +68,9 @@ test('maintenance audit: overlapping roots preserve ambiguity and stale paths ne
   ).toHaveLength(1);
   unchanged();
 
-  // Simulate a maintainer fixing the exact address in their editor, then reread.
   files['AGENTS.md'] = '# Atlas\n[[operations/runbook]]\n[[retired/runbook]]\n';
   writeFileSync(join(root, 'AGENTS.md'), files['AGENTS.md']);
   await refresh();
-  // No ambiguity is left: the chosen type gives way to the opening rule, which lists no ambiguity.
   await expect(auditTab(page, 'Problemas')).toHaveAttribute('aria-selected', 'true');
   await expect(
     page.getByRole('button', {
@@ -88,7 +86,6 @@ test('maintenance audit: overlapping roots preserve ambiguity and stale paths ne
   ).toEqual([join(root, 'operations/runbook.md'), join(root, 'retired/runbook')]);
   unchanged();
 
-  // Retiring the target must expose absence, never choose compliance/runbook.md.
   unlinkSync(join(root, 'operations/runbook.md'));
   delete files['operations/runbook.md'];
   await refresh();

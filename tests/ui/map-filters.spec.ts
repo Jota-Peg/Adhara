@@ -111,7 +111,6 @@ test('manual filters: exact paths, incoming/outgoing, never the conventions, and
   expect([...evaluateFilter(original, filter([a], 'connections', 'incoming')).edges]).toEqual([
     c + '>' + a,
   ]);
-  // The scope relation a → d is never part of a filter, also in one saved with a `conventions` field.
   const both = evaluateFilter(original, filter([a]));
   expect(both.edges.size).toBe(3);
   expect(both.nodes.has(d)).toBe(false);
@@ -180,9 +179,7 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
   expect(rejected.omitted).toBe(1);
   expect(rejected.limited).toBe(true);
   expect(evaluateFilter(graph, filter(['/r/deleted.md'])).missing).toEqual(['/r/deleted.md']);
-  // Browser storage can be unavailable (including when evaluated outside a browser).
   expect(readFilters()).toEqual([]);
-  // A filter saved with a `conventions` field loads without it; one without the field too.
   const storage = new Map<string, string>();
   const withStorage = <T>(run: () => T) => {
     const own = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -208,7 +205,6 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
   expect(saved([{ ...old, conventions: true }])).toEqual([old]);
   expect(saved([{ ...old, conventions: false }])).toEqual([old]);
   expect(saved([old])).toEqual([old]);
-  // Readers that still check `conventions` drop a filter where it is not a boolean and save the list again without it; this is why `conventions: false` is written.
   const earlier = (filter: Record<string, unknown>) =>
     typeof filter.id === 'string' &&
     typeof filter.name === 'string' &&
@@ -236,9 +232,7 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
     false,
   ]);
   expect(written.filter(earlier)).toHaveLength(2);
-  // And back: read here again, the same filters.
   expect(withStorage(readFilters)).toEqual(ours);
-  // A filter saved with a `conventions` field, opened here and saved, goes back with `conventions: false`.
   expect(saved([{ ...old, conventions: true }])).toEqual([old]);
   withStorage(() => writeFilters(readFilters()));
   expect(JSON.parse(storage.get('aae-map-filters')!).filter(earlier)).toEqual([
@@ -249,7 +243,6 @@ test('manual filters: complete long paths, explicit limits, missing files and ex
 test('directory map: immediate children, current directory excluded, nested scopes and limits explicit', () => {
   const graph = model(['/r', '/r/CLAUDE.md', '/r/child', '/r/child/CLAUDE.md'], []);
   graph.nodes[0].kind = graph.nodes[2].kind = 'directory';
-  // The map of a folder is its items (src/folderMap.ts): the direct children, never the folder itself.
   const content = folderSums(graph, '/r');
   expect(content.items.map((item) => item.id)).toEqual(['/r/child', '/r/CLAUDE.md']);
   expect(content.items.some((item) => item.id === '/r')).toBe(false);
@@ -281,16 +274,13 @@ test('map first: directory identity, manual highlight, independent views, themes
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByLabel('Caminho da pasta').fill(root);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-  // Opening selects no file: the view lists the folder; the file is chosen next.
   await expect(page.getByRole('region', { name: 'Estrutura de large-house' })).toBeVisible();
   await expect(page.locator('.bottom-panel')).toHaveCount(0);
-  // The file chosen in the tree keeps the Estrutura; its map is one switch away.
   await page.locator(`.tree-item[title="${root}/CLAUDE.md"]`).click();
   await showFileMap(page);
   const canvas = page.locator('.map-workspace .canvas-wrap');
   const initialBox = (await canvas.boundingBox())!;
   expect(initialBox.y).toBeLessThanOrEqual(125);
-  // The persistent view/tool dock takes space from the canvas.
   expect(initialBox.height).toBeGreaterThanOrEqual(page.viewportSize()!.height * 0.75);
   await expect(page.locator('.file-tile.directory')).toContainText('Esta pasta (.)');
   await expect(page.locator('.file-tile.directory')).toContainText('Referência à pasta atual');
@@ -298,12 +288,9 @@ test('map first: directory identity, manual highlight, independent views, themes
   await expect(page.locator('.map-workspace .react-flow__node-root')).toHaveCount(0);
   await page.locator('.file-tile.directory').click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('large-house');
-  // The folder tile of a map opens the map of its direct children (the view keeps its mode); its
-  // structure is one click away, and back.
   await expect(
     page.getByRole('button', { name: 'Mapa de large-house', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
-  // The map of the folder (its line has no title: the trail says the folder).
   await expect(page.locator('.folder-map')).toBeVisible();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('large-house');
   await page.getByRole('button', { name: 'Estrutura de large-house', exact: true }).click();
@@ -316,13 +303,11 @@ test('map first: directory identity, manual highlight, independent views, themes
     .evaluateAll((elements) => elements.map((element) => element.getAttribute('title')));
   expect(paths).not.toContain(root);
   expect(paths).not.toContain(join(root, 'child/deep.md'));
-  // `child` references only inside itself: an item without arrows, its card apart; nothing under the map.
   expect(paths).toContain(join(root, 'child'));
   await expect(
     page.locator('.map-workspace .react-flow__node-file.folder-loose', { hasText: 'child' }),
   ).toHaveCount(1);
   await expect(page.locator('.map-workspace .folder-strip')).toHaveCount(0);
-  // The reference of CLAUDE.md to the folder itself keeps its identity, outside the items.
   await expect(page.locator('.map-workspace .outside-group[data-kind="self"]')).toContainText(
     'Esta pasta (.)',
   );
@@ -342,7 +327,6 @@ test('map first: directory identity, manual highlight, independent views, themes
   await page.screenshot({ path: test.info().outputPath('map-filter-highlight.png') });
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByRole('button', { name: 'Abrir vista', exact: true }).click();
-  // The filter opened as a view takes the place of its highlight.
   const pane = page.locator('.map-workspace .filter-pane');
   await expect(pane).toHaveCount(1);
   await expect(pane.locator('.react-flow__edge.filter-dimmed')).toHaveCount(0);
@@ -362,19 +346,16 @@ test('map first: directory identity, manual highlight, independent views, themes
   await runMoreAction(page, 'Recolher inspetor');
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
   await page.getByRole('button', { name: 'Novo filtro', exact: true }).click();
-  // A new filter starts with the selected file. Replace it with explicit endpoints.
   for (const button of await page.locator('.filter-files button').all()) await button.click();
   await page.getByLabel('Nome do filtro', { exact: true }).fill('Caminhos escolhidos');
   await page.getByLabel('Tipo de filtro').selectOption('paths');
   for (const name of ['CLAUDE.md', 'end.md', 'isolated.md']) {
     await page.getByLabel('Buscar arquivo para filtro').fill(name);
-    // A candidate is written relative to its project; the absolute path is its tooltip.
     const candidate = page.locator(`.filter-candidates button[title="${root}/${name}"]`);
     await expect(candidate.locator('.path-tail')).not.toHaveText(/^\//);
     await candidate.click();
   }
   await expect(page.locator('.filter-files > div')).toHaveCount(3);
-  // The files of the filter too: relative, ending in the file, the absolute path in the tooltip.
   const listed = page.locator('.filter-files code');
   await expect(listed).toHaveCount(3);
   await expect(listed.first()).toHaveText(/(^|\/)CLAUDE\.md$/);
@@ -391,8 +372,6 @@ test('map first: directory identity, manual highlight, independent views, themes
   await pathsPane.locator('.filter-summary > summary').click();
   await expect(pathsPane.locator('.filter-summary')).toContainText('Sem caminho:');
   await pathsPane.locator('.filter-summary > summary').click();
-  // One filter view at a time: Caminhos escolhidos took the place of CLAUDE principal, in front of the
-  // highlight.
   await expect(page.locator('.map-workspace > *')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Fechar vista CLAUDE principal' })).toHaveCount(0);
   await runMoreAction(page, 'Recolher painéis');
@@ -419,7 +398,6 @@ test('map first: directory identity, manual highlight, independent views, themes
   );
   await expect(pathsPane.locator('.file-tile').first()).toBeInViewport({ ratio: 0.5 });
   await page.screenshot({ path: test.info().outputPath('map-filter-compact-light.png') });
-  // Its × gives the highlight back, and the highlight's × the view of the project.
   await pathsPane.getByRole('button', { name: 'Fechar vista Caminhos escolhidos' }).click();
   const back = page.getByRole('region', { name: 'Vista do filtro CLAUDE principal', exact: true });
   await expect(back.locator('.react-flow__edge.filter-dimmed')).not.toHaveCount(0);
@@ -438,7 +416,6 @@ test('map first: directory identity, manual highlight, independent views, themes
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   for (const [name, body] of Object.entries(files))
     expect(readFileSync(join(root, name), 'utf8')).toBe(body);
-  // A file removed externally is reported after refresh; a saved path isn't silently replaced.
   unlinkSync(join(root, 'isolated.md'));
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await page.getByRole('button', { name: /^Filtros do mapa(?: · \d+)?$/ }).click();
@@ -452,7 +429,6 @@ test('map first: directory identity, manual highlight, independent views, themes
   expect(errors).toEqual([]);
 });
 
-// At 1512×671 the list of files found gives way first, so every field stays whole; past its least height, the editor scrolls (an open "targets not found" list, or a lower window).
 test('filter dialog: at 1512×671 the last field stays whole; the list of files found gives way first', async ({
   page,
 }) => {
@@ -490,7 +466,6 @@ test('filter dialog: at 1512×671 the last field stays whole; the list of files 
   expect(closed.overflow).toBeLessThanOrEqual(0);
   expect(closed.lastInside).toBe(true);
   expect(closed.list).toBeGreaterThanOrEqual(80);
-  // Negative: the list never goes below its least height; the editor scrolls instead.
   await dialog.locator('.filter-unresolved summary').click();
   await page.setViewportSize({ width: 1512, height: 520 });
   const open = await room();

@@ -1,4 +1,3 @@
-"""Review of the persistent reference: what a real root produces must load back, and the delta must say why it differs."""
 import gzip
 import hashlib
 import json
@@ -32,8 +31,6 @@ class ReferenceReviewTests(unittest.TestCase):
         return self.state / 'references' / (hashlib.sha256(str(self.root).encode()).hexdigest() + '.json.gz')
 
     def test_manifest_relationship_with_outside_source_and_non_text_type_survives_a_restart(self):
-        # A declared relationship names a source outside the root, the next one a numeric type
-        # (refused with a manifest finding, never an edge): the reading must load back.
         manifest = {'version': 1, 'relationships': [{'source': '../fora.md', 'target': 'a.md', 'type': 'reads'},
                                                     {'source': '.', 'target': 'a.md', 'type': 5}]}
         self.files({'AGENTS.md': '# A\n[m](agent-architecture.json)\n[a](a.md)\n', 'a.md': '# a\n',
@@ -77,11 +74,9 @@ class ReferenceReviewTests(unittest.TestCase):
             self.saved().write_bytes(gzip.compress(json.dumps(document).encode()))
             workspace = Workspace(self.state)
             delta = workspace.snapshot()['delta']
-            # The saved reference still holds: file hashes compare the disk; the warning explains relations and findings.
             self.assertEqual(delta['roots'][0]['referenceOrigin'], 'persisted')
             self.assertEqual([item['code'] for item in delta['warnings']], ['reference-reader-changed'])
             self.assertIn('another version of the app', delta['warnings'][0]['message'])
-        # Adopting the current reading saves it with this reader: the warning goes away, also after a restart.
         self.assertEqual(workspace.adopt_reference()['delta']['warnings'], [])
         self.assertEqual(Workspace(self.state).snapshot()['delta']['warnings'], [])
 
@@ -95,7 +90,7 @@ class ReferenceReviewTests(unittest.TestCase):
             workspace.open(root)
         workspace.adopt_reference()
         a, b, c, d = roots
-        for root in (a, b, d):  # c keeps a baseline of this version
+        for root in (a, b, d):
             document = json.loads(gzip.decompress(saved[root].read_bytes()))
             document['reference']['reader'] = '0' * 16
             saved[root].write_bytes(gzip.compress(json.dumps(document).encode()))
@@ -106,7 +101,6 @@ class ReferenceReviewTests(unittest.TestCase):
         self.assertTrue(message.endswith('To compare only scans of this version, use “Save current scan”.'))
         self.assertEqual(portuguese(message).split(':')[0], 'As leituras salvas de 3 projetos foram lidas por outra versão do aplicativo')
         self.assertTrue(portuguese(message).endswith('Para comparar só leituras desta versão, use “Salvar a leitura atual”.'))
-        # One project: the sentence about one baseline, which the screen names after its project like any warning of one root.
         for root in (a, d):
             saved[root].unlink()
         delta = Workspace(self.state).snapshot()['delta']

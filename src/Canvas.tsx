@@ -99,14 +99,11 @@ type FileData = {
   outside: boolean;
   dimmed: boolean;
   matched: boolean;
-  /** In the map of a folder: the item this card stands for (its sums), drawn by ItemCard. */
   item?: FolderItem;
-  /** In the map of a folder without arrows between its items: the card has no ↙ and ↗. */
   grid?: boolean;
 };
 type BundleData = { bundle: RelationBundle; inspect: () => void };
-/** A skill's card is named by the skill (its declared name, else its folder), as in the Skills list; its
-    SKILL.md stays in the path line. */
+
 function skillName(node: FileNode) {
   if (node.kind !== 'skill' || node.name !== 'SKILL.md') return node.name;
   return node.declaredName || node.relative.split('/').at(-2) || node.name;
@@ -114,13 +111,11 @@ function skillName(node: FileNode) {
 function FileTile({ data }: NodeProps<Node<FileData>>) {
   const n = data.file;
   const badge = useContext(ItemDecorationsContext).badge?.(n);
-  // The selected tile offers the inspector while it is closed; clicking the tile does the same.
   const inspector = useContext(InspectorContext);
   const offer = data.focused && !!inspector && !inspector.open && n.kind !== 'directory';
   const { t, plural, formatNumber } = useI18n();
   if (data.item)
     return <ItemCard item={data.item} badge={badge} between={!data.grid} marked={data.focused} />;
-  // An ordinary file and a card outside the folder have no word: the class of a special file does.
   const kind = data.currentDirectory
     ? t('Reference to the current folder')
     : data.rootReference
@@ -171,7 +166,6 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
         </div>
       )}
       <div className="tile-foot">
-        {/* Inside the card, left of the counts: nothing hangs from its edge nor covers its footer. */}
         {offer && (
           <button
             className="tile-inspect nodrag"
@@ -218,7 +212,6 @@ function RootTile({ data }: NodeProps) {
       <Handle type="target" position={Position.Top} />
       <div className="root-title">
         <Folder size={15} />
-        {/* The project by its name, as the rest of the map and the Trace; its absolute path in the tooltip. */}
         <strong title={data.path ? String(data.path) : undefined}>{String(data.name)}</strong>
       </div>
       {(data.lanes as string[]).length > 0 && (
@@ -316,41 +309,22 @@ const NO_GRAPH: ReturnType<typeof contextualGraph> = {
 };
 
 const HIDE_CREDIT = { hideAttribution: true };
-/** Below this zoom the text of a tile stops being readable. */
 const READABLE_ZOOM = 0.45;
-/**
- * A double click on a tile is the second click of a pair the system counts as one (`detail` 2, its own
- * time and distance), at most this long (ms) after the click that selected the tile.
- */
 const DOUBLE_CLICK_MS = 800;
 const FIT_PADDING = 0.2;
-/**
- * The sentence of a folder map without arrows between its items: over its grid of cards, or alone in the
- * area when the folder has no items.
- */
+
 function noArrowsSentence(t: Translator['t'], sums: FolderSums) {
   if (!sums.items.length) return t('This folder has no items in this scan.');
   return t('No references between the items of this folder.');
 }
 
-/** The map of a folder is framed closer to the edges: its lanes ask for width, not its margins. */
 const FOLDER_FIT_PADDING = 0.08;
-/**
- * The least zoom of the first framing of a folder map: the smallest card text (11 px) stays at 11 px of
- * the screen (principle 3 of docs/visual-criteria.md), never above 100%. Read when the map
- * frames, so a page zoom (which resizes the pane) frames with the new ratio. What does not fit is
- * reached by dragging; the zoom buttons and "Enquadrar" may go below it.
- */
 const CARD_SMALLEST_TEXT = 11;
 const LEAST_TEXT = 11;
 const folderReadableZoom = () =>
   Math.min(1, LEAST_TEXT / (CARD_SMALLEST_TEXT * (window.devicePixelRatio || 1)));
 const fileReadableZoom = () => READABLE_ZOOM;
-/**
- * Frames the given nodes, the first one always included, without cutting columns on the right: the zoom
- * first fits every column (down to a readable minimum; a graph wider than that keeps its leftmost
- * columns, the start of a path), then only the rows that fit at that zoom are framed.
- */
+
 function fitReadable(
   flow: Pick<ReactFlowInstance, 'getInternalNode' | 'getNodes' | 'getNodesBounds' | 'setViewport'>,
   ids: string[],
@@ -361,7 +335,6 @@ function fitReadable(
   everyColumn = false,
   least = READABLE_ZOOM,
 ) {
-  // The band of the corners stays free of cards: the framing is that of the area under it.
   const height = Math.max(1, fullHeight - CORNER_ROOM);
   const boxes = ids
     .map((id) => flow.getInternalNode(id))
@@ -388,7 +361,6 @@ function fitReadable(
       );
     return;
   }
-  // Same usable area as React Flow's numeric padding.
   const usableWidth = width / (1 + padding),
     usableHeight = height / (1 + padding);
   const left = Math.min(...boxes.map((box) => box.x));
@@ -409,9 +381,6 @@ function fitReadable(
     top = nextTop;
     bottom = nextBottom;
   }
-  // Set at once: fitView waits for the next render, when the user may already have panned or zoomed.
-  // `everyColumn`: the framing keeps the width of all the columns that fit, also when the rows framed
-  // lie in the first ones only (a second column whose first card is far down); else that of the rows.
   const x = everyColumn ? left : Math.min(...framed.map((box) => box.x));
   const bounds = {
     x,
@@ -422,7 +391,6 @@ function fitReadable(
         : Math.max(...framed.map((box) => box.x + box.width))) - x,
     height: bottom - top,
   };
-  // Every card of the map, for the framing to leave none half under the corners or across an edge.
   const cards = flow
     .getNodes()
     .filter((node) => !node.hidden && CARDS.has(node.type ?? ''))
@@ -439,15 +407,10 @@ function fitReadable(
     framed,
   });
 }
-/** The nodes that are cards (a file, an item of a folder, the boxes outside), not groups or lanes. */
+
 const CARDS = new Set(['file', 'outside', 'inbound']);
 type Box = { x: number; y: number; width: number; height: number };
-/**
- * The least move of the map, along one axis, that leaves no card across one of the `edges` (on the screen,
- * before the move: the top of the area, the bottom of the band of the corners, whose cards they cover, and
- * the bottom; or the left and right edges), with the framed cards still whole between `low` and `high`.
- * Null when no move does it.
- */
+
 function clearShift(
   cards: [number, number][],
   framed: [number, number][],
@@ -460,7 +423,6 @@ function clearShift(
     [-Infinity, Infinity],
   );
   if (least > most) return 0;
-  // A move inside one of these intervals leaves a card across an edge.
   const across = cards.flatMap(([start, end]) =>
     edges.map((edge): [number, number] => [edge - end, edge - start]),
   );
@@ -471,11 +433,7 @@ function clearShift(
   const candidates = [0, least, most, ...across.flat()].filter(Number.isFinite);
   return candidates.filter(free).sort((a, b) => Math.abs(a) - Math.abs(b))[0] ?? null;
 }
-/**
- * Frames `bounds` in the area of the map under the band of its corners. With `clear`, it then moves the map
- * as little as it can so that no card is half under the band of the corners or across an edge of the area,
- * the framed cards kept whole.
- */
+
 function frameBounds(
   flow: Pick<ReactFlowInstance, 'setViewport'>,
   bounds: { x: number; y: number; width: number; height: number },
@@ -506,8 +464,6 @@ function frameBounds(
       });
     const [cardsY, framedY] = [on(clear.cards, 'y'), on(clear.framed, 'y')];
     x += clearShift(on(clear.cards, 'x'), on(clear.framed, 'x'), [0, width], 0, width) ?? 0;
-    // Clear of the bottom too when a move does it; else at least no card under the corners (a row that
-    // does not fit stays below, within reach of a drag).
     y +=
       clearShift(cardsY, framedY, [0, CORNER_ROOM, height], CORNER_ROOM, height) ??
       clearShift(cardsY, framedY, [0, CORNER_ROOM], CORNER_ROOM, height) ??
@@ -517,13 +473,6 @@ function frameBounds(
 }
 const glideDuration = () => (reducedMotion() ? 0 : MAP_GLIDE_MS);
 
-/**
- * Frames the map when it mounts and when its size or focus changes, until the person pans or zooms it.
- * `glide`: the map mounted on the viewport of the previous selection, so the first framing moves there
- * instead of jumping. A framing asked again while it moves ends at the same moment. When the glide ends
- * the framing of the latest state is set again, so a glide interrupted or asked with stale sizes never
- * leaves the map off its selection.
- */
 function AutoFocus({
   ids,
   compact,
@@ -540,9 +489,7 @@ function AutoFocus({
   glide: boolean;
   padding: number;
   everyColumn: boolean;
-  /** The least zoom of the framing, read each time the map frames. */
   least: () => number;
-  /** Changes when the same nodes take other places (the map of a folder in a narrower pane). */
   shape: string;
 }) {
   const ready = useNodesInitialized();
@@ -557,7 +504,6 @@ function AutoFocus({
   const settle = useRef(0);
   useEffect(() => () => clearTimeout(settle.current), []);
   useLayoutEffect(() => {
-    // Nodes measured by the previous map count as ready before this one knows its own size.
     if (!ready || !width || !height || manualViewport.current) return;
     const now = performance.now();
     if (first.current && glide) glideEnd.current = now + glideDuration();
@@ -575,7 +521,6 @@ function AutoFocus({
   return null;
 }
 
-/** Hands the zoom of the map to its corner, which says it in the tooltips of "−" and "+". */
 function ZoomWatch({ zoom }: { zoom: ZoomStore }) {
   const value = useStore((state) => state.transform[2]);
   useEffect(() => zoom.set(value), [value, zoom]);
@@ -600,7 +545,6 @@ export default function Canvas({
   pathsOnly = false,
 }: {
   contextPath?: string;
-  /** The whole reading, when `model` is cut to a view: the map of a folder sums over all of it. */
   fullModel?: Model;
   filter?: FilterResult;
   isolate?: boolean;
@@ -609,7 +553,6 @@ export default function Canvas({
   theme: 'dark' | 'light';
   model: Model;
   selected: string;
-  /** In the map of a folder: the file selected in it, whose card is marked (a click on it shows its map). */
   marked?: string;
   trace: Trace | null;
   onSelect: (id: string) => void;
@@ -619,15 +562,12 @@ export default function Canvas({
   const inspector = useContext(InspectorContext);
   const manualViewport = useRef(false);
   const lastViewport = useRef<Viewport | null>(null);
-  // The tile selected by the last click: it moves on that click, so a double click counts wherever it lands.
   const lastSelection = useRef<{ id: string; at: number } | null>(null);
   const secondClick = (event: { detail: number; timeStamp: number }) => {
     const last = lastSelection.current;
     return last && event.detail >= 2 && event.timeStamp - last.at <= DOUBLE_CLICK_MS ? last : null;
   };
-  // A tile selected by the keyboard keeps the focus on the new map, so Enter again opens the inspector.
   const refocus = useRef(false);
-  /** The selected tile asked for detail: it stays the selection and the inspector opens on it. */
   const inspectTile = (id: string) => {
     onSelect(id);
     inspector?.show();
@@ -644,14 +584,11 @@ export default function Canvas({
   const containerRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
-  // The map of a folder narrows its cards and corridors below this width (the columns stay).
   const [narrow, setNarrow] = useState(false);
-  // The width of the map, where the block of the items without arrows of a folder map goes by.
   const [mapWidth, setMapWidth] = useState(0);
   useLayoutEffect(() => {
     const element = containerRef.current;
     if (!element) return;
-    // Measured before the first paint too, so the first framing has the places of this width.
     const measure = (width: number) => {
       setCompact(width < 650);
       setNarrow(width < 1000);
@@ -664,7 +601,6 @@ export default function Canvas({
   }, []);
   const [looseShown, setLooseShown] = useLooseShown();
   const { t, plural: pluralOf } = useI18n();
-  // A folder with nothing selected in it: its items and the references between them, summed.
   const sumsModel = fullModel ?? model;
   const folder = useMemo(() => {
     if (!overviewPath || selected || trace || filter) return null;
@@ -673,15 +609,10 @@ export default function Canvas({
       layout: folderLayout(sumsModel, overviewPath, narrow ? NARROW : WIDE),
     };
   }, [sumsModel, overviewPath, selected, trace, filter, narrow]);
-  // The block of the items without arrows: at the right of the drawing when the two fit the width of the
-  // map at the zoom it opens with, else under the drawing.
   const place = folder?.layout.blocks
     ? loosePlace(folder.layout, mapWidth, folderReadableZoom())
     : null;
   const [evidence, setEvidence] = useState<FolderEvidence | null>(null);
-  // The card or the arrow of a folder map under the pointer, and the card with the keyboard focus. The
-  // pointer wins while it is on one; out of it, the card with the keyboard focus is the focus again. The
-  // arrows of the focus stay and the others fade.
   const [lit, setLit] = useState({ card: '', arrow: '' });
   const [keyed, setKeyed] = useState('');
   const active = lit.card || lit.arrow ? lit : { card: keyed, arrow: '' };
@@ -705,7 +636,6 @@ export default function Canvas({
     if (bundle.relations.length === 1) onEdgeRef.current(bundle.relations[0].id);
     else setBundleId(bundle.id);
   }, []);
-  // An arrow of a folder map: one reference opens its evidence; more open their list.
   const openArrow = useCallback(
     (arrow: FolderArrow) => {
       if (arrow.relations.length === 1) return onEdgeRef.current(arrow.relations[0].id);
@@ -757,7 +687,6 @@ export default function Canvas({
     const { cardWidth } = placed.geometry;
     const fixed = { draggable: false, selectable: false, focusable: false };
     const nodes: Node[] = [];
-    // The lanes that run outside the columns count for the framing: a node without content each.
     const first = placed.columns[0]?.x ?? 0,
       last = (placed.columns.at(-1)?.x ?? 0) + cardWidth;
     for (const [id, x, width] of [
@@ -773,7 +702,6 @@ export default function Canvas({
           data: {},
           ...fixed,
         });
-    // Without arrows between the items, the sentence that says so is the title of the grid.
     if (placed.grid)
       nodes.push({
         id: 'lane:0',
@@ -838,7 +766,6 @@ export default function Canvas({
           open: openGroup,
         },
       });
-    // The items without arrows, after the drawing (Tab reaches them last), hidden by "Linked".
     const block = place && placed.blocks?.[place];
     if (block) {
       nodes.push({
@@ -859,8 +786,6 @@ export default function Canvas({
     const { sums, layout: placed } = folder;
     const items = new Map(sums.items.map((item) => [item.id, item]));
     const color = 'var(--edge-color, #648ca7)';
-    // In focus, every arrow of the card (those not drawn at rest included) or the arrow under the
-    // pointer, each with its number in a free place; the others stay where they are, faded.
     const inFocus = active.card
       ? folderFocus(placed, active.card)
       : active.arrow
@@ -899,7 +824,6 @@ export default function Canvas({
     });
   }, [folder, pluralOf, openArrow, active.card, active.arrow, head]);
   const fileLayout = useMemo(() => {
-    // ↙ and ↗ of a card: distinct files, over the whole scan, as the Structure counts them.
     const tallies = fileTallies(sumsModel);
     const ends = (file: FileNode) =>
       file.kind === 'directory'
@@ -919,14 +843,11 @@ export default function Canvas({
         )
       : undefined;
     const rootGroupIds = new Map<string, string>();
-    // The files outside the projects that the harnesses read (`model.external`) go under their base,
-    // named as in the explorer, and not with the references outside the context.
     const bases = new Set((model.external ?? []).map((base) => base.path));
     const groupOf = (n: FileNode) =>
       n.listRoot && bases.has(n.listRoot) ? n.listRoot : n.root || '';
     const groups = [
       ...model.roots.map((r) => ({ key: r.path, name: r.name })),
-      // Its path, like a project's, only in the tooltip of the name.
       ...(model.external ?? []).map((base) => ({
         key: base.path,
         name: externalLabel(base),
@@ -939,9 +860,6 @@ export default function Canvas({
       const groupId = `root:${group.key}`;
       rootGroupIds.set(group.key, groupId);
       const placed = positionFiles(files, graphFocus, graph.allowed, trace, compact, layers);
-      // Column labels only around a selection: a path filter describes its purpose in the pane header, the
-      // overview of the entry points has its caption, the cards of the trace stand in its order, and the
-      // references outside the context are not columns of the selection.
       const lanes =
         pathsOnly || (!trace?.found && !selected) || !group.key
           ? []
@@ -1110,7 +1028,6 @@ export default function Canvas({
   useEffect(
     () =>
       setNodes((previous) => {
-        // The cards of a folder map are never dragged: their places are always those of its layout.
         if (!manualViewport.current || folderNodes) return layout.nodes;
         const positions = new Map(previous.map((node) => [node.id, node]));
         return layout.nodes.map((node) => {
@@ -1133,17 +1050,11 @@ export default function Canvas({
             .flatMap((bundle) => [bundle.source, bundle.target]),
         ].filter((id, i, ids) => ids.indexOf(id) === i)
       : [];
-  // A minimum readable zoom cannot frame distant groups in a small pane: anchor
-  // on an actual file, so the initial viewport never centers on empty space.
   const compactAnchor =
     selected ||
     (trace?.found ? trace.nodes[0] : '') ||
     graph.files.find((file) => file.kind === 'entry')?.id ||
     graph.files[0]?.id;
-  // From the top of the folder map: the sentence of a map without arrows and the first row of cards;
-  // then the box from outside above them, which joins only when the view has room for it with that row
-  // (a short view keeps the cards, and Fit shows the whole map); then the other rows; then the block of
-  // the items without arrows, when shown.
   const rows = folder ? [...folder.layout.cards].sort((a, b) => a.y - b.y || a.x - b.x) : [];
   const firstRow = rows.filter((card) => card.y < (rows[0]?.y ?? 0) + (rows[0]?.height ?? 0));
   const looseFramed =
@@ -1166,7 +1077,6 @@ export default function Canvas({
       : focusIds.length
         ? focusIds
         : graph.files.map((file) => file.id);
-  // A block at the right that fits the map only without the margins of the framing takes them.
   const looseRight = folder && place === 'right' && looseShown ? folder.layout.blocks!.right : null;
   const fitPadding = looseRight
     ? Math.min(
@@ -1190,7 +1100,6 @@ export default function Canvas({
   }
   useEffect(() => {
     if (!refocus.current) return;
-    // The tiles of the new map are hidden until measured: try again on each change of the nodes.
     const tile = [
       ...(containerRef.current?.querySelectorAll<HTMLElement>('.react-flow__node-file') ?? []),
     ].find((element) => element.dataset.id === selected);
@@ -1199,15 +1108,11 @@ export default function Canvas({
       tile.focus({ preventScroll: true });
     }
   }, [selected, nodes]);
-  // On the whole map: double click and Enter on a tile (see the comments inside).
-  /** The card of a folder map an event happened on, by its node element. */
   const cardOf = (target: EventTarget) => {
     const tile = (target as HTMLElement).closest?.<HTMLElement>('.react-flow__node-file');
     return (folder && tile?.dataset.id) || '';
   };
   const tileEvents = {
-    // The keyboard focus on a card of a folder map shows its arrows, as the pointer over it does, and
-    // stays the focus of the map while the pointer is elsewhere.
     onFocus: (event: FocusEvent) => {
       const card = cardOf(event.target);
       if (card) setKeyed(card);
@@ -1215,9 +1120,7 @@ export default function Canvas({
     onBlur: (event: FocusEvent) => {
       if (cardOf(event.target)) setKeyed('');
     },
-    // The second click of a double click on a tile just selected opens the inspector on it, wherever
-    // the tile went; it never reaches what is now under the pointer. Its press does not either: on
-    // the canvas, it would start a pan and stop the map gliding to the tile.
+    // The first click can move the tile. Route the second click to the original target.
     onMouseDownCapture: (event: ReactMouseEvent) => {
       if (secondClick(event)) event.stopPropagation();
     },
@@ -1229,7 +1132,6 @@ export default function Canvas({
       event.preventDefault();
       inspectTile(last.id);
     },
-    // Enter on a tile does what a click does: selects it, or opens the inspector when it is selected.
     onKeyDown: (event: KeyboardEvent) => {
       const tile = event.target as HTMLElement;
       if (event.key !== 'Enter' || !tile.classList.contains('react-flow__node-file')) return;
@@ -1252,8 +1154,6 @@ export default function Canvas({
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
-      // Only a move made by the person (a pan, a zoom) keeps the map where they left it. A press on the
-      // canvas starts a pan without moving anything: it does not count.
       onMove={(event) => {
         if (event) manualViewport.current = true;
       }}
@@ -1261,15 +1161,12 @@ export default function Canvas({
       onNodeDragStart={() => {
         manualViewport.current = true;
       }}
-      // A click on a tile changes one thing: another tile becomes the selection (the map moves to it);
-      // the selected one opens the inspector.
       onNodeClick={(event, n) => {
         if (n.type !== 'file') return;
         if (n.id === selected) return inspectTile(n.id);
         lastSelection.current = { id: n.id, at: event.timeStamp };
         onSelect(n.id);
       }}
-      // A double click belongs to the tiles (see onClickCapture), never to the zoom.
       zoomOnDoubleClick={false}
       onEdgeClick={(_, e) => {
         if (e.type === 'summed')
@@ -1293,7 +1190,6 @@ export default function Canvas({
       deleteKeyCode={null}
       minZoom={MIN_ZOOM}
       maxZoom={MAX_ZOOM}
-      // Nothing with text over the map: the MIT license of the library does not require its badge.
       proOptions={HIDE_CREDIT}
       onInit={(instance) => {
         instanceRef.current = instance;
@@ -1319,12 +1215,10 @@ export default function Canvas({
       <ZoomWatch zoom={zoom} />
     </ReactFlow>
   );
-  // A zoom or a framing chosen by the person keeps the map where they left it, as a pan does.
   const zoomBy = (closer: boolean) => {
     manualViewport.current = true;
     void (closer ? instanceRef.current?.zoomIn() : instanceRef.current?.zoomOut());
   };
-  /** "Fit": the whole map in the view, smaller, under the band of the corners. */
   const fitAll = () => {
     const flow = instanceRef.current;
     if (!flow) return;
@@ -1377,10 +1271,6 @@ export default function Canvas({
   );
   if (folder) {
     const { sums, layout: placed } = folder;
-    // The counts of the folder are in the Summary; the corner only says what the map leaves out by its limit
-    // of cards, whole in its text (the tooltip repeats it, for a note cut by a narrow map). A partial scan is
-    // said once, by the bottom bar. The arrows and the numbers that wait for the focus on one of their cards
-    // are said by the legend. The items without arrows hidden by "Linked" are not over the limit.
     const out = placed.omitted.length + (looseShown ? placed.looseOmitted.length : 0);
     const omitted = pluralOf(
       out,
@@ -1389,8 +1279,6 @@ export default function Canvas({
       { limit: FOLDER_MAP_LIMIT },
     );
     const notes: MapNote[] = out ? [{ key: 'omitted', text: omitted, title: omitted }] : [];
-    // "All | Linked": only with items both with and without arrows. "Linked" keeps the map where it is;
-    // "All" too, unless a card of the block would be out of the view: then the map frames as it opens.
     const block = place ? placed.blocks?.[place] : null;
     const blockInView = () => {
       const flow = instanceRef.current,
@@ -1441,7 +1329,6 @@ export default function Canvas({
               {flow}
             </>
           ) : (
-            // A folder without items: the sentence alone, and what reaches the folder itself.
             <div className="folder-map-empty">
               <p>{noArrowsSentence(t, sums)}</p>
               {sums.inbound.length > 0 && (
@@ -1478,7 +1365,6 @@ export default function Canvas({
                 {
                   key: 'inspector',
                   text: t('+{count} in the inspector', { count: graph.hidden }),
-                  // The items of a folder or the relations of the file: what the inspector lists.
                   title:
                     overviewPath && !selected && !trace
                       ? t('+{count} not on the map: items of this folder in the inspector', {

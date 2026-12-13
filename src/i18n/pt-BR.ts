@@ -1,16 +1,7 @@
-// Portuguese pack: each English phrase, exactly as the code writes it, and its Portuguese.
-//
-// - The code is written in English; nobody has to add a phrase here. What is missing shows in
-//   English, and an entry the code does not use is ignored. `npm run i18n:check` lists both.
-// - Keep each `{parameter}` and `<tag>` of the English phrase (a test checks it).
-// - A plural is one entry, each pair joined by ' | '. For plural(n, '{count} file', '{count} files'):
-//     '{count} file | {count} files': '{count} arquivo | {count} arquivos',
-// - A phrase with a context, t('Open', { context: 'state' }), is written '[state] Open'.
-// - Use the glossary in CONTRIBUTING.md. Group the entries by area, as the code is.
 import type { Pack } from './translate';
 
 export const ptBR: Pack = {
-  // Top bar › More menu (src/App.tsx)
+  // Top bar
   'More': 'Mais',
   'Show inspector': 'Mostrar inspetor',
   'Hide inspector': 'Recolher inspetor',
@@ -26,7 +17,7 @@ export const ptBR: Pack = {
   'Quick tour': 'Tour rápido',
   'Available with a project on screen': 'Disponível com um projeto na tela',
   'Help': 'Ajuda',
-  // First-run tour (src/Tour.tsx)
+  // Tour
   '<b>Structure</b> lists folders and files; <b>Map</b> draws the references between them; <b>Context</b>, what each harness loads.':
     '<b>Estrutura</b> lista pastas e arquivos; <b>Mapa</b> desenha as referências entre eles; <b>Contexto</b>, o que cada harness carrega.',
   '<b>Trace</b>: a path between two files. <b>Audit</b>: the observations. <b>Changes</b>: since the saved scan. <b>Filters</b>: files on the map.':
@@ -40,12 +31,11 @@ export const ptBR: Pack = {
   'Previous': 'Anterior',
   'Next': 'Próximo',
   'Done': 'Concluir',
-  // Top bar › explorer button (src/App.tsx)
   'Explorer': 'Explorador',
   'Explorer shown · Ctrl+B hides it': 'Explorador aberto · Ctrl+B recolhe',
   'Explorer hidden · Ctrl+B shows it': 'Explorador recolhido · Ctrl+B mostra',
 
-  // Labels of the model: file classes, relations, statuses, resolution steps, scope kinds (src/types.ts)
+  // Model
   'Instructions': 'Instruções',
   'Skill': 'Skill',
   'Manifest': 'Manifesto',
@@ -115,7 +105,7 @@ export const ptBR: Pack = {
   'in excluded folder': 'em pasta excluída',
   'unverified': 'não verificado',
 
-  // Observation dictionary, diagnosis sentences, inventory limit and signals (src/observations.ts)
+  // Observations
   'Broken reference': 'Referência ausente',
   'The referenced file does not exist at the written path or in the other places the reader looks.':
     'O arquivo citado não existe no caminho escrito nem nos outros lugares onde o leitor procura.',
@@ -327,7 +317,7 @@ export const ptBR: Pack = {
   'Followed the references from {count} starting point of the project and did not get here. | Followed the references from {count} starting points of the project and did not get here.':
     'Seguiu as referências a partir de {count} ponto de partida do projeto e não chegou aqui. | Seguiu as referências a partir de {count} pontos de partida do projeto e não chegou aqui.',
 
-  // Partial scan (src/partialReading.ts)
+  // Partial scans
   'item limit': 'limite de itens',
   'text limit': 'limite de texto',
   'unreadable file': 'arquivo ilegível',
@@ -354,7 +344,7 @@ export const ptBR: Pack = {
   'limit of {max} relations': 'limite de {max} relações',
   'at least': 'pelo menos',
 
-  // Marking observations as expected (src/ExpectedMark.tsx)
+  // Expected observations
   'Mark as expected: {subject}': 'Marcar como esperada: {subject}',
   'Mark as expected': 'Marcar como esperada',
   'Reason (optional)': 'Motivo (opcional)',
@@ -370,7 +360,7 @@ export const ptBR: Pack = {
   '{date} (no reason)': '{date} (sem motivo)',
   '{action}: {subject}': '{action}: {subject}',
 
-  // Diagnosis and the observations of a file (src/Diagnosis.tsx)
+  // Diagnosis
   '{words}. View diagnosis': '{words}. Ver diagnóstico',
   '{words}. Open in the Audit': '{words}. Abrir na Auditoria',
   '{listed} of {total} candidates:': '{listed} de {total} candidatos:',
@@ -430,7 +420,7 @@ export const ptBR: Pack = {
   'Show {count} more<span> · {left} left</span>':
     'Mostrar mais {count}<span> · faltam {left}</span>',
 
-  // Audit tool (src/AuditPanel.tsx)
+  // Audit
   'Problems': 'Problemas',
   'Warnings': 'Avisos',
   '[tab] Info': 'Informativos',
@@ -509,7 +499,7 @@ export const ptBR: Pack = {
     '{count} marcada como esperada fica abaixo. | {count} marcadas como esperadas ficam abaixo.',
   '{subject}, {note}': '{subject}, {note}',
 
-  // Changes tool (src/ChangesPanel.tsx)
+  // Changes
   '{count} relation | {count} relations': '{count} relação | {count} relações',
   '{count} observation | {count} observations': '{count} observação | {count} observações',
   '{count} file not compared, with {others} | {count} files not compared, with {others}':
@@ -610,7 +600,6 @@ export const ptBR: Pack = {
   '{count} resolved | {count} resolved': '{count} resolvida | {count} resolvidas',
   '{count} unchanged': '{count} sem mudança',
 
-  // Area: dialogs, explorer, structure and filters
   // Dialogs
   'Close dialog': 'Fechar diálogo',
   'Add folder': 'Adicionar pasta',
@@ -620,7 +609,6 @@ export const ptBR: Pack = {
   'No subfolders.': 'Nenhuma subpasta.',
   '[button] Scanning…': 'Lendo…',
   'Open this folder': 'Abrir esta pasta',
-  // Forgetting a project (“Excluir” in Portuguese): the × of the rows and of the root views, and its dialog
   'Forget project {name}…': 'Excluir o projeto {name} do aplicativo…',
   'Forget…': 'Excluir do aplicativo…',
   'Forget {name}?': 'Excluir {name} do aplicativo?',
@@ -691,7 +679,7 @@ export const ptBR: Pack = {
   'Back': 'Voltar',
   'Create and open': 'Criar e abrir',
   'Review files': 'Revisar arquivos',
-  // MapFilters
+  // Map filters
   'Map filters': 'Filtros do mapa',
   'Map filters · {count}': 'Filtros do mapa · {count}',
   'Saved filters': 'Filtros salvos',
@@ -748,7 +736,6 @@ export const ptBR: Pack = {
   'Filter view {name}': 'Vista do filtro {name}',
   'Close view {name}': 'Fechar vista {name}',
   'Close highlight {name}': 'Fechar destaque {name}',
-  // fileClasses
   'Skills': 'Skills',
   'Agents': 'Agentes',
   'Manifests': 'Manifestos',
@@ -792,7 +779,7 @@ export const ptBR: Pack = {
   'Move down': 'Mover para baixo',
   'Close': 'Fechar',
   'Close {name}': 'Fechar {name}',
-  // Home: the list of projects
+  // Home
   'Home': 'Início',
   'Projects': 'Projetos',
   'Folder': 'Pasta',
@@ -814,7 +801,7 @@ export const ptBR: Pack = {
     'Solte para colocar {name} na posição {position} de {count} · Esc cancela',
   'Drag {name} above or below another project · Esc cancels':
     'Arraste {name} acima ou abaixo de outro projeto · Esc cancela',
-  // StructureView
+  // Structure
   'not followed': 'não seguido',
   'partly read': 'lido em parte',
   'Text partly read: the limits are in the Audit.':
@@ -883,7 +870,7 @@ export const ptBR: Pack = {
   'Folder {label}. {details}': 'Pasta {label}. {details}',
   'Empty folder.': 'Pasta vazia.',
 
-  // Corners of a map and the selected card (src/MapCorners.tsx, src/Canvas.tsx)
+  // Maps
   '+{count} in the inspector': '+{count} no inspetor',
   '+{count} not on the map: items of this folder in the inspector':
     '+{count} fora do mapa: itens desta pasta no inspetor',
@@ -911,7 +898,6 @@ export const ptBR: Pack = {
   'Text, relations and evidence of this file in the inspector (Enter on the card)':
     'Texto, relações e evidências deste arquivo no inspetor (Enter no cartão)',
 
-  // Map of a folder (src/Canvas.tsx, src/FolderMap.tsx, src/ScopeWorkspace.tsx)
   'Map: the references between the items of this folder, summed':
     'Mapa: as referências entre os itens desta pasta, somadas',
   '{count} inside | {count} inside': '{count} dentro | {count} dentro',
@@ -953,37 +939,32 @@ export const ptBR: Pack = {
   'No references between the items of this folder.':
     'Nenhuma referência entre os itens desta pasta.',
 
-  // Estrutura › folder rows (src/StructureView.tsx)
   'references {count} file outside the folder | references {count} files outside the folder':
     'aponta para {count} arquivo fora da pasta | aponta para {count} arquivos fora da pasta',
   'referenced by {count} file outside the folder | referenced by {count} files outside the folder':
     'citado por {count} arquivo fora da pasta | citado por {count} arquivos fora da pasta',
 
-  // Help › Atalhos (src/Help.tsx)
   'Ctrl+O opens a saved project · Ctrl+K searches files · Ctrl+B shows or hides the explorer · Alt+←/→ goes back and forward. The dividers accept dragging and arrow keys; double-click restores the size.':
     'Ctrl+O abre um projeto salvo · Ctrl+K busca arquivos · Ctrl+B mostra ou recolhe o explorador · Alt+←/→ volta e avança. As divisórias aceitam arraste e as setas; clique duplo restaura o tamanho.',
 
-  // Help › Estrutura e Mapa (src/Help.tsx)
   'The <b>Structure</b> lists folders and files with their class, how many files each one points to, how many reference it and the observations. A click on a file opens the inspector.':
     'A <b>Estrutura</b> lista pastas e arquivos com a classe, quantos arquivos cada um cita, quantos o citam e as observações. Um clique num arquivo abre o inspetor.',
   'The <b>Map</b> of a folder sums the references between its items; the number on an arrow opens the list. On a card, ↙ and ↗ are the numbers of the Structure, and “inside” counts the references between its own files. With a file selected, the Map shows its folder with the file marked (a file without a card there, its own map): a click on the file shows its relations, and another opens the inspector.':
     'O <b>Mapa</b> de uma pasta soma as referências entre os itens dela; o número na seta abre a lista. Num cartão, ↙ e ↗ são os números da Estrutura, e “dentro” conta as referências entre os arquivos dele. Com um arquivo selecionado, o Mapa mostra a pasta dele com o arquivo marcado (um arquivo sem cartão nela, o mapa dele): um clique no arquivo mostra as relações dele, e outro abre o inspetor.',
   '<b>Close</b>, in the tree, closes a project; <b>×</b>, on Home or in Open project, forgets it.':
     '<b>Fechar</b>, na árvore, fecha um projeto; <b>×</b>, no Início ou em Abrir projeto, o exclui do aplicativo.',
-  // Top bar › Reler (src/App.tsx)
   'Reads the files on disk again': 'Lê de novo os arquivos do disco',
 
-  // Help (src/Help.tsx)
+  // Help
   '<b>Edit</b> makes a Markdown or JSON settings file editable, after turning editing on in the project; in JSON, Esc then Tab leaves the text. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.':
     '<b>Editar</b> torna editável um arquivo Markdown ou JSON de configuração, depois de ligar a edição no projeto; no JSON, Esc e depois Tab saem do texto. <b>Gravar</b> (Ctrl+S) nunca grava por cima de um arquivo mudado no disco; <b>Desfazer</b> volta a última gravação.',
 
-  // Window: top bar, strip, notices, bottom bar and its tools (src/App.tsx)
   'Trace between files': 'Caminho entre arquivos',
   'Audit of references': 'Auditoria de referências',
   'Changes between scans': 'Alterações entre leituras',
   'Dismiss notice': 'Dispensar aviso',
   '{count} notice | {count} notices': '{count} aviso | {count} avisos',
-  // The Summary: its tabs, the scan, what the harnesses load, the references (src/SummaryPanel.tsx)
+  // Summary
   'Summary': 'Resumo',
   'Summary · {project}': 'Resumo · {project}',
   'Summary · all projects': 'Resumo · todos os projetos',
@@ -1056,7 +1037,7 @@ export const ptBR: Pack = {
   'No change since the saved scan': 'Nenhuma alteração desde a leitura salva',
   'Scanning…': 'Lendo arquivos…',
 
-  // Trace: the fields A and B, the result (src/App.tsx)
+  // Trace
   'Source file A': 'Arquivo de origem A',
   'Target file B': 'Arquivo de destino B',
   'Source: path of the file': 'Origem: caminho do arquivo',
@@ -1072,7 +1053,7 @@ export const ptBR: Pack = {
   'No trace found between these files in the open projects.':
     'Nenhum caminho encontrado entre estes arquivos nos projetos abertos.',
 
-  // Inspector: a folder, a file, its tabs (src/App.tsx)
+  // Inspector
   'Only the lines shown are on the page: the browser search (Ctrl+F) and copying do not reach the others.':
     'Só as linhas mostradas estão na página: a busca do navegador (Ctrl+F) e o copiar não alcançam as demais.',
   'Line {line} does not exist in the version of the file on disk, which ends at line {last}: it changed after the scan.':
@@ -1159,7 +1140,6 @@ export const ptBR: Pack = {
   'Select a file in the tree, the Structure or the map.':
     'Selecione um arquivo na árvore, na Estrutura ou no mapa.',
 
-  // Help: other sections (src/Help.tsx)
   'Open a project': 'Abrir um projeto',
   'In the <b>Projects</b> menu, <b>Add folder</b> saves a folder as a project and opens it; <b>Open project</b> lists the saved projects.':
     'No menu <b>Projetos</b>, <b>Adicionar pasta</b> salva uma pasta como projeto e a abre; <b>Abrir projeto</b> lista os projetos salvos.',
@@ -1197,7 +1177,7 @@ export const ptBR: Pack = {
   'Excluded folders in {project}: {folders}.': 'Pastas excluídas em {project}: {folders}.',
   'Excluded folder': 'Pasta excluída',
 
-  // Header of a view, Structure | Map, the view opened by the scope rule (src/ScopeWorkspace.tsx)
+  // Scope
   'View mode of {name}': 'Modo da vista {name}',
   'Structure: folders and files as they are on disk':
     'Estrutura: pastas e arquivos como estão no disco',
@@ -1208,11 +1188,9 @@ export const ptBR: Pack = {
   'Folder panel: {path}': 'Painel da pasta {path}',
   'View the evidence of the reference {id}': 'Ver evidência da referência {id}',
 
-  // The centre: the trace that takes the place of the view (src/MapWorkspace.tsx)
   'Trace': 'Caminho',
   'Clear trace': 'Limpar caminho',
 
-  // Map of a file: cards, arrows, columns and the evidence of an arrow (src/Canvas.tsx)
   'Reference to the current folder': 'Referência à pasta atual',
   'Reference to the open project': 'Referência ao projeto aberto',
   '{name} (project)': '{name} (projeto)',
@@ -1243,7 +1221,7 @@ export const ptBR: Pack = {
   'hooks': 'hooks',
   'MCP servers': 'servidores MCP',
   'permissions': 'permissões',
-  // Context view (src/ContextView.tsx, src/context.ts) and linked roots (src/LinkedRoots.tsx)
+  // Context
   'masked by {by}': 'mascarado por {by}',
   'masked': 'mascarado',
   'below the opened folder': 'abaixo da pasta aberta',
@@ -1346,7 +1324,7 @@ export const ptBR: Pack = {
   'Close the evidence of the arrow': 'Fechar evidências da seta',
   '{relation} · line {line}': '{relation} · linha {line}',
 
-  // Editing a document (src/FileEditor.tsx; the bottom bar in src/App.tsx)
+  // Editor
   'Edit': 'Editar',
   '{extension} is not editable here: the app edits Markdown and some JSON':
     '{extension} ainda não é editável aqui: o app edita Markdown e alguns JSON',
@@ -1372,7 +1350,7 @@ export const ptBR: Pack = {
   'Up to {count} Markdown or JSON file, which may hold instructions, commands, skills or hooks: what is saved in it applies to the agents and can make them run commands. | Up to {count} Markdown or JSON files, and some are instructions, commands, skills or hooks: what is saved in them applies to the agents and can make them run commands.':
     'Até {count} arquivo Markdown ou JSON, que pode ter instruções, comandos, skills ou hooks: o que for gravado nele passa a valer para os agentes e pode fazê-los executar comandos. | Até {count} arquivos Markdown ou JSON, e alguns são instruções, comandos, skills ou hooks: o que for gravado neles passa a valer para os agentes e pode fazê-los executar comandos.',
 
-  // Editing › refusals of the server, by code: the Portuguese is the server's text for each code
+  // Edit refusals
   'Editing cannot be turned on in the system root, the home folder or a folder above it: it would reach the documents and agent settings of every project.':
     'A edição não pode ser ligada na raiz do sistema, na pasta pessoal nem numa pasta acima dela: ela alcançaria os documentos e as configurações de agentes de todos os projetos.',
   'Editing is not on in the open project that contains this file.':
@@ -1507,7 +1485,7 @@ export const ptBR: Pack = {
   '{count} unsaved document | {count} unsaved documents':
     '{count} documento não gravado | {count} documentos não gravados',
 
-  // Editing › the state line at the foot of the editor: short sentences (the long ones in the tooltip)
+  // Editor status
   'Saved': 'Gravado',
   'Save undone': 'Gravação desfeita',
   'Nothing new to save': 'Nada novo a gravar',
@@ -1553,11 +1531,9 @@ export const ptBR: Pack = {
   'The file on disk is not strict JSON (a comment or a trailing comma, say), so the app saves it without checking its syntax.':
     'O arquivo no disco não é JSON estrito (um comentário ou uma vírgula no fim, por exemplo), e o app o grava sem conferir a sintaxe.',
 
-  // Editing › the conflict, as a dialog
   'The file changed on disk': 'O arquivo mudou no disco',
   'Decide later': 'Decidir depois',
 
-  // Editing › what is above the text keeps its place while the file is edited
   'refresh list': 'atualizar lista',
   '{count} new observation since the editor opened | {count} new observations since the editor opened':
     '{count} observação nova desde que o editor abriu | {count} observações novas desde que o editor abriu',
@@ -1567,7 +1543,6 @@ export const ptBR: Pack = {
   'Back to the file': 'Voltar ao arquivo',
   'Clear highlight': 'Limpar destaque',
 
-  // Editing › "Ver mudanças": the text with its changes
   'Show changes': 'Ver mudanças',
   'Resolve the conflict first': 'Resolva o conflito antes',
   'Nothing changed yet: type or save first': 'Nada mudou ainda: digite ou grave antes',
@@ -1580,32 +1555,18 @@ export const ptBR: Pack = {
   '{count} line replaced as one block | {count} lines replaced as one block':
     '{count} linha substituída em bloco | {count} linhas substituídas em bloco',
 
-  // Editing › a discard in the conflict is undone from the state line
   'Your text was discarded': 'Seu texto foi descartado',
   'The editor took the version on disk; Undo gives your text back.':
     'O editor ficou com a versão do disco; Desfazer devolve o seu texto.',
   'Give your text back': 'Devolver o seu texto',
 
-  // Server answers › the client's own words for a refusal without a sentence (src/api.ts)
   'The operation could not be completed.': 'Não foi possível concluir a operação.',
-  // Changes › a text budget saved before the server wrote English, in English (src/observations.ts)
   '{count} text file listed but not analyzed ({bytes} bytes) | {count} text files listed but not analyzed ({bytes} bytes)':
     '{count} arquivo de texto listado, mas não analisado ({bytes} bytes) | {count} arquivos de texto listados, mas não analisados ({bytes} bytes)',
 };
 
-// ─── Server texts ───────────────────────────────────────────────────────────────────────────────
-// Portuguese of the sentences the server writes (server/texts.py): each English phrase, exactly as the
-// server writes it, and its Portuguese. The server sends English and, next to a sentence made with
-// parameters, its phrase; src/serverText.ts looks the phrase up here and then in `ptBR`, above. What is
-// in neither shows in English.
-// - A sentence `ptBR` already has with the same Portuguese (the refusals of editing, which the screen
-//   also says by itself) is not repeated here.
-// - Keep each `{parameter}` of the English phrase. A number is written as the server sends it.
-// - Two forms by number are two entries (the server chooses the phrase).
-// - tests/test_server_texts.py checks this block against the server: an entry the server no longer
-//   writes, a phrase without an entry or a translation with other parameters fails `npm test`.
 export const ptBRServer: Pack = {
-  // Reader: observations, signals and refusals (server/scanner.py)
+  // Scanner
   'Target not found: {raw}': 'Destino não encontrado: {raw}',
   'Hook only in .claude/settings.local.json, a file kept out of version control: {command}':
     'Hook só em .claude/settings.local.json, arquivo mantido fora do controle de versão: {command}',
@@ -1738,7 +1699,7 @@ export const ptBRServer: Pack = {
     '{finding} Não conclusivo: a leitura é parcial, e o que a marcação cobre pode estar no que não foi lido.',
   'Select two files of the workspace.': 'Selecione dois arquivos do workspace.',
   'Invalid direction.': 'Direção inválida.',
-  // Scope declaration (server/scope.py)
+  // Scope
   '{kind}: each pattern must be a text of 1 to {max} characters.':
     '{kind}: cada padrão deve ser um texto de 1 a {max} caracteres.',
   '{kind}: a pattern with a backslash, a control character or a text direction mark is not accepted.':
@@ -1764,7 +1725,7 @@ export const ptBRServer: Pack = {
   'The scope declaration takes at most {max} patterns in all.':
     'A declaração de escopo admite no máximo {max} padrões no total.',
   '{kind}: repeated pattern.': '{kind}: padrão repetido.',
-  // Project marks: the expected list of agent-architecture.json (server/project_marks.py)
+  // Project marks
   'a mark must be a JSON object.': 'uma marcação deve ser um objeto JSON.',
   'unknown field {sample}; a mark has code, in, to and reason.':
     'campo desconhecido {sample}; uma marcação tem code, in, to e reason.',
@@ -1780,7 +1741,7 @@ export const ptBRServer: Pack = {
     '{field}: texto com caractere que não é UTF-8 válido (escape de JSON como \\udcff) não é aceito.',
   'reason is required: a text of 1 to {max} characters.':
     'reason é obrigatório: um texto de 1 a {max} caracteres.',
-  // Audit findings and comparison notes shown in Changes (server/audit.py)
+  // Audit
   './ mention that does not exist from the folder of the file, resolved from the opened root; write the path without ./ if it is relative to the root, or fix it from the file.':
     'Menção ./ que não existe a partir da pasta do arquivo, resolvida a partir da raiz aberta; escreva o caminho sem ./ se ele é relativo à raiz, ou corrija-o a partir do arquivo.',
   '../ mention that does not exist from the folder of the file, resolved from an opened root that holds it, as from a working directory; write the path from the file so as not to depend on where the agent runs.':
@@ -1810,7 +1771,7 @@ export const ptBRServer: Pack = {
   'Partial or inconclusive audit in {sides}: missing findings do not prove resolution.':
     'Auditoria parcial ou inconclusiva em {sides}: achados ausentes não comprovam resolução.',
   '{before} and {after}': '{before} e {after}',
-  // Changes: warnings about the saved scan and reasons a saved scan is not used (server/delta.py)
+  // Saved scans
   'The saved scan was read by another version of the app: relations and observations may show as changed with no change in the files, because of the reading rules. The Files section compares the content and stays valid. To compare only scans of this version, use “Save current scan”.':
     'A leitura salva foi lida por outra versão do aplicativo: relações e observações podem aparecer como alteradas sem mudança nos arquivos, por causa das regras de leitura. A seção Arquivos compara o conteúdo e continua válida. Para comparar só leituras desta versão, use “Salvar a leitura atual”.',
   'The saved scans of {count} projects were read by another version of the app: relations and observations may show as changed with no change in the files, because of the reading rules. The Files section compares the content and stays valid. To compare only scans of this version, use “Save current scan”.':
@@ -1856,7 +1817,7 @@ export const ptBRServer: Pack = {
   'failed to prepare the references folder ({cause})':
     'falha ao preparar a pasta de referências ({cause})',
   'write failure ({cause})': 'falha de gravação ({cause})',
-  // Observations marked as expected (server/expected.py)
+  // Expected observations
   'An invalid mark of an expected observation in the saved state was ignored.':
     'Uma marcação de observação esperada inválida no estado salvo foi ignorada.',
   '{count} invalid marks of expected observations in the saved state were ignored.':
@@ -1879,7 +1840,7 @@ export const ptBRServer: Pack = {
     'O motivo deve ser um texto de até {max} caracteres.',
   'The reason cannot have control characters or text direction marks; only line breaks are accepted.':
     'O motivo não pode ter caracteres de controle nem marcas de direção do texto; só quebras de linha são aceitas.',
-  // Editing: refusals (server/editing.py)
+  // Editing
   'The file system of this folder does not allow reserving it (flock), and without that two saves could overlap; editing is not available here. Nothing was saved.':
     'O sistema de arquivos desta pasta não permite reservá-la (flock), e sem isso duas gravações poderiam se sobrepor; a edição não está disponível aqui. Nada foi gravado.',
   'The folder of the document is reserved (flock) by another program or by another save. Try again. Nothing was saved.':
@@ -1952,7 +1913,7 @@ export const ptBRServer: Pack = {
     'A pasta deste projeto não existe mais neste caminho. Releia os projetos.',
   'This file belongs to the open project {root}, which does not have editing on; editing turned on in {outer} does not apply to a project opened inside it.':
     'Este arquivo é do projeto aberto {root}, que não tem a edição ligada; a edição ligada em {outer} não vale para um projeto aberto dentro dele.',
-  // Protected paths (server/protected.py)
+  // Protected paths
   'This path is protected by {environment} or by {file}.':
     'Este caminho está protegido por {environment} ou por {file}.',
   'a control or invisible character (U+{code})': 'caractere de controle ou invisível (U+{code})',
@@ -1983,7 +1944,7 @@ export const ptBRServer: Pack = {
     'Não foi possível determinar o diretório de estado padrão.',
   '{source} (entry {number})': '{source} (entrada {number})',
   '{file} ({path}, line {number})': '{file} ({path}, linha {number})',
-  // App state, projects, notes, baseline warnings and creation (server/workspace.py)
+  // Workspace
   'the directory does not exist': 'o diretório não existe',
   'write failure': 'falha de gravação',
   'Could not write to the state directory of the app ({directory}): {reason}.':
@@ -2007,7 +1968,6 @@ export const ptBRServer: Pack = {
   'Give the path of a project.': 'Informe o caminho de um projeto.',
   'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.':
     'A última atualização desta leitura salva não foi gravada no diretório de estado do aplicativo ({directory}): {reason}. A comparação usa a leitura salva antes dela; este aviso sai quando uma leitura for salva de novo.',
-  // The reason of a refusal kept by a version that wrote Portuguese: the interface shows that reason instead.
   'reason recorded by an earlier version of the app':
     'motivo registrado por uma versão anterior do aplicativo',
   'Saved scan ignored: {reason}. This scan was saved in its place.':
@@ -2080,8 +2040,7 @@ export const ptBRServer: Pack = {
   'The target stopped being empty during creation.':
     'O destino deixou de estar vazio durante a criação.',
   'The parent folder changed during creation.': 'A pasta pai mudou durante a criação.',
-  // Context: the fixed notes of a harness table (server/harness.py); what the files left unknown and
-  // the refusals (server/context.py)
+  // Context
   'The order is the documented one, seen in one tree only; where the auto memory falls against the rules and CLAUDE.local.md was not observed.':
     'A ordem é a documentada, vista numa árvore só; não foi observado onde a memória automática fica em relação às regras e ao CLAUDE.local.md.',
   'AGENTS.md comes in through a built-in plugin, which may be turned off.':
@@ -2145,7 +2104,6 @@ export const ptBRServer: Pack = {
     'Uma pasta de fora do projeto não foi lida ({reason}).',
   'A config.toml of Codex was not fully understood: what depends on the keys left out is not known.':
     'Um config.toml do Codex não foi entendido por inteiro: não se sabe o que depende das chaves que ficaram de fora.',
-  // Context: what a line whose condition is unknown depends on (server/context.py, UNSURE)
   'Whether claudeMdExcludes leaves it out is not known.':
     'Não se sabe se o claudeMdExcludes o deixa de fora.',
   'Its frontmatter was not read: whether it sets paths is not known.':
@@ -2202,7 +2160,7 @@ export const ptBRServer: Pack = {
   'The harness conventions are turned off in this scan.':
     'As convenções dos harnesses estão desligadas nesta leitura.',
   'Not a folder of an open project: {path}': 'Não é uma pasta de um projeto aberto: {path}',
-  // API: refusals and errors (server/main.py)
+  // API
   'The path given does not exist.': 'O caminho informado não existe.',
   'A file or folder with that name already exists. Choose another name.':
     'Já existe um arquivo ou pasta com esse nome. Escolha outro nome.',

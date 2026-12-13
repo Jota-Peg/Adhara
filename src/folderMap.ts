@@ -1,34 +1,10 @@
-/**
- * The map of a folder, computed in the client from the model already loaded. Three pure steps:
- *
- * 1. `folderSums`: sums by item the references written in the folder's files. An arrow from A to B adds
- *    the references from the files of A (at any depth) to the files of B. A reference inside one item
- *    is "internal"; one that leaves the folder or reaches something that is not an item (a missing
- *    file, an unread or excluded folder, the folder itself) goes to the group "outside this folder". The three
- *    parts add up to the total. References written outside the folder that reach it are summed apart,
- *    by where they are written (the box "from outside this folder").
- * 2. `folderLayers`: the column of each linked item. The instructions of the folder and the items that
- *    reference without being referenced start on the left; the others follow by distance. Items of a
- *    cycle share a column, so every arrow goes to a column on its right or stays in its own.
- * 3. `folderLayout`: positions and routes. A folder without arrows between its items is a grid of cards
- *    (`gridLayout`). Otherwise the order of the cards comes from every arrow, so which arrows are drawn
- *    never moves a card. At rest the arrows come in from the most references to the fewest (a tie: the
- *    shortest first) while their corridors have a lane left; each has its own ports and lane. No route
- *    crosses a card, and no two drawn at rest share a line. `folderFocus` draws every arrow of a card
- *    in focus. The items without arrows are a block of cards apart, at the right of the drawing or
- *    under it (`loosePlace` chooses, by the width of the view).
- *
- * Results are kept per model, so moving around the map never computes them again.
- */
 import type { ExternalRoot, FileNode, Model, Relation } from './types';
 import { outsideInventory } from './types';
 import { dirname } from './scopeNavigation';
 import { writtenPath } from './tracePath';
 
-/** Cards in the grid of a folder map; the rest is counted. */
 export const FOLDER_MAP_LIMIT = 24;
 
-/** What a reference that does not reach another item of the folder reaches, in the order shown. */
 export type OutsideKind =
   | 'self'
   | 'project'
@@ -65,28 +41,16 @@ export type FolderItem = {
   id: string;
   node: FileNode;
   folder: boolean;
-  /** Inventoried files inside a folder, at any depth, without symbolic links (0 for a file). */
   files: number;
-  /** Of `files`, those whose text was read for references. */
   read: number;
-  /** AGENTS.md / CLAUDE.md directly inside a folder item. */
   ownEntries: string[];
-  /** References from files of this item to files of this item (a file to itself included). */
   internal: number;
-  /** Of `internal`, a file referencing itself. */
   selfReferences: number;
-  /** References arriving from other items and leaving to other items (the sums of its arrows). */
   incoming: number;
   outgoing: number;
-  /**
-   * Distinct files outside the item that reference it, and that its files reference: the ↙ and ↗ of its
-   * card, the same numbers as the Referenced by and Points to columns of the Structure.
-   */
   referencedBy: number;
   pointsTo: number;
-  /** References from files of this item to the box "outside this folder". */
   outside: number;
-  /** References from files outside the folder to files of this item (the box "from outside"). */
   inbound: number;
 };
 export type FolderArrow = {
@@ -97,64 +61,50 @@ export type FolderArrow = {
 };
 export type OutsideTarget = {
   id: string;
-  /** The destination as the list of an arrow writes it (`writtenPath`): relative to its project. */
   label: string;
   relations: number;
 };
 export type OutsideGroup = {
   kind: OutsideKind;
-  /** For `listed`: the base outside the projects that lists the files reached (`model.external`). */
   base?: ExternalRoot;
   relations: Relation[];
   targets: OutsideTarget[];
-  /** Items of the folder whose files write these references. */
   sources: string[];
-  /** For `other-project`: the projects reached. */
   projects: string[];
 };
-/** Where the file that writes a reference into the folder is; `self`: it reaches the folder itself. */
+
 export type InboundKind = 'self' | 'project' | 'other-project' | 'outside';
 export const INBOUND_ORDER: InboundKind[] = ['self', 'project', 'other-project', 'outside'];
 export type InboundSource = {
   id: string;
-  /** The file that writes the references, as the list of an arrow writes it (`writtenPath`). */
   label: string;
   relations: number;
 };
 export type InboundGroup = {
   kind: InboundKind;
   relations: Relation[];
-  /** From the file with the most references to the fewest (as many: by label). */
   sources: InboundSource[];
-  /** Items of the folder reached, from the most references (none for `self`). */
   targets: string[];
-  /** The projects of the files that write them, when another open project. */
   projects: string[];
 };
 export type FolderSums = {
   folder: string;
-  /** The opened project the folder belongs to (the most specific one). */
   project: string | null;
-  /** Every inventoried child, in the order of the Structure (folders first, then by name). */
   items: FolderItem[];
   arrows: FolderArrow[];
   internal: Map<string, Relation[]>;
   outside: OutsideGroup[];
-  /** References written in files outside the folder that reach it, by where those files are. */
   inbound: InboundGroup[];
   totals: {
-    /** References written in files of the folder: between + outside + internal. */
     written: number;
     between: number;
     outside: number;
     internal: number;
     selfReferences: number;
-    /** References written in files outside the folder to it or to its items (not part of `written`). */
     inbound: number;
   };
 };
 
-/** A real item of the reading (file, folder or symlink), never a reference placeholder. */
 export const inventoried = (node: FileNode) =>
   node.kind !== 'unresolved' && !outsideInventory.has(node.status);
 
@@ -166,7 +116,6 @@ function nodeById(model: Model) {
 }
 const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) || path;
 
-/** The most specific opened project that holds `path`. */
 function projectOf(model: Model, path: string) {
   let best: string | null = null;
   for (const root of model.roots)
@@ -188,7 +137,6 @@ function cached<T>(cache: Cache<T>, model: Model, key: string, compute: () => T)
 }
 const sumsCache: Cache<FolderSums> = new WeakMap();
 
-/** The items of `folder` and the references written in its files, summed by item (see the top). */
 export function folderSums(model: Model, folder: string): FolderSums {
   return cached(sumsCache, model, folder, () => computeSums(model, folder));
 }
@@ -196,7 +144,6 @@ export function folderSums(model: Model, folder: string): FolderSums {
 function computeSums(model: Model, folder: string): FolderSums {
   const byId = nodeById(model);
   const prefix = folder.endsWith('/') ? folder : folder + '/';
-  /** The child of the folder a path lies in (the path itself for a child), or null outside it. */
   const itemOf = (path: string) => {
     if (!path.startsWith(prefix)) return null;
     const slash = path.indexOf('/', prefix.length);
@@ -239,7 +186,6 @@ function computeSums(model: Model, folder: string): FolderSums {
   const project = projectOf(model, folder);
   const pairs = new Map<string, FolderArrow>();
   const internal = new Map<string, Relation[]>();
-  // By kind, and by base for the files outside the projects.
   const outside = new Map<string, OutsideGroup>();
   const outsideTargets = new Map<string, OutsideTarget>();
   const totals = {
@@ -250,7 +196,6 @@ function computeSums(model: Model, folder: string): FolderSums {
     selfReferences: 0,
     inbound: 0,
   };
-  // `label` null: the group says it all (the folder itself), no destination is listed.
   const away = (
     kind: OutsideKind,
     edge: Relation,
@@ -290,15 +235,10 @@ function computeSums(model: Model, folder: string): FolderSums {
   const inbound = new Map<InboundKind, InboundGroup>();
   const inboundSources = new Map<string, InboundSource>();
   const inboundTargets = new Map<string, number>();
-  /**
-   * A reference written outside the folder: kept when a real file writes it to the folder itself or to
-   * a real file or folder of one of its items (a missing destination is not in the folder).
-   */
   const into = (edge: Relation) => {
     const from = byId.get(edge.source),
       to = byId.get(edge.target);
     if (!from || !to || !inventoried(from) || !inventoried(to)) return;
-    // A file outside the projects is not part of their scan: what it writes is not summed here.
     if (from.listRoot) return;
     let target: FolderItem | null = null;
     if (edge.target !== folder) {
@@ -318,7 +258,6 @@ function computeSums(model: Model, folder: string): FolderSums {
     if (!group)
       inbound.set(kind, (group = { kind, relations: [], sources: [], targets: [], projects: [] }));
     group.relations.push(edge);
-    // A file of another open project is written from that project, as the box outside writes it.
     const elsewhere = other && other !== project ? other : null;
     if (elsewhere && !group.projects.includes(basename(elsewhere)))
       group.projects.push(basename(elsewhere));
@@ -368,7 +307,6 @@ function computeSums(model: Model, folder: string): FolderSums {
     if (targetItem !== null) {
       const target = items.get(targetItem);
       if (!target) {
-        // Inside the folder but under no inventoried child: only a reading that lost a folder.
         away('unread', edge, source.id, writtenPath(model, edge.target));
         continue;
       }
@@ -406,7 +344,6 @@ function computeSums(model: Model, folder: string): FolderSums {
       ? model.external?.find((item) => item.path === node.listRoot)
       : undefined;
     if (base) {
-      // By its path in the base, as the explorer lists it under the base's name.
       away('listed', edge, source.id, node.relative, undefined, base);
       continue;
     }
@@ -454,12 +391,6 @@ function computeSums(model: Model, folder: string): FolderSums {
   };
 }
 
-/**
- * Columns of the linked items. Column 0 holds the instructions of the folder (AGENTS.md, CLAUDE.md), the
- * items that reference without being referenced here, and whatever leads back to them; the others take
- * their distance in steps from column 0, pushed right when an item of a later column references them.
- * The items of a cycle share a column (strongly connected components), so no arrow goes left.
- */
 export function folderLayers(
   ids: string[],
   arrows: { source: string; target: string }[],
@@ -472,7 +403,6 @@ export function folderLayers(
       b = index.get(arrow.target);
     if (a !== undefined && b !== undefined && a !== b) next[a].push(b);
   }
-  // Tarjan's strongly connected components, iterative.
   const component = new Array<number>(ids.length).fill(-1);
   const low = new Array<number>(ids.length).fill(0);
   const order = new Array<number>(ids.length).fill(-1);
@@ -526,7 +456,6 @@ export function folderLayers(
       }
     }),
   );
-  // Column 0: components with an entry or with nothing pointing at them, and every ancestor of those.
   const first = new Set<number>();
   for (let c = 0; c < components; c++) if (!backward[c].size) first.add(c);
   ids.forEach((id, i) => entries.has(id) && first.add(component[i]));
@@ -537,7 +466,6 @@ export function folderLayers(
         first.add(up);
         queue.push(up);
       }
-  // Distance from column 0, then pushed right by any component pointing at it (topological order).
   const distance = new Array<number>(components).fill(Infinity);
   const bfs = [...first];
   bfs.forEach((c) => (distance[c] = 0));
@@ -563,22 +491,10 @@ export function folderLayers(
 
 export type Geometry = {
   cardWidth: number;
-  /** Height of a card; one with more arrows on a side than fit there grows by one port at a time. */
   cardHeight: number;
-  /** Least space between two columns; it grows with the lanes of the arrows that run in it. */
   corridor: number;
-  /** Vertical space between two cards of a column. */
   gap: number;
-  /**
-   * Arrows a corridor draws at rest. They come in from the most references to the fewest (a tie: the
-   * shortest first, then by the names of their two items) while every corridor they run in has one
-   * left; the others are drawn for the card in focus.
-   */
   lanes: number;
-  /**
-   * Room, in a corridor, for its lanes when some carry their number (a lane with a number is as wide as
-   * it). Numbers come in the same order while it lasts; the others wait for the focus.
-   */
   numbered: number;
 };
 export const WIDE: Geometry = {
@@ -597,12 +513,10 @@ export const NARROW: Geometry = {
   lanes: 12,
   numbered: 200,
 };
-/** Height of the slot an arrow takes in a column it only crosses, and of the label of a group. */
+
 const PASS = 8;
-/** How far down (in rows) the instructions of a folder may sit, centred on what they reference. */
 const ENTRY_ROWS = 4;
 const LABEL = 24;
-/** Rows of the box "outside this folder" (the CSS gives them these heights). */
 export const OUTSIDE_BOX = { pad: 10, title: 24, kind: 20, target: 17, more: 16, from: 18, gap: 6 };
 export const OUTSIDE_TARGETS_SHOWN = 2;
 export function outsideBoxHeight(groups: OutsideGroup[]) {
@@ -623,11 +537,6 @@ export function outsideBoxHeight(groups: OutsideGroup[]) {
   );
 }
 
-/**
- * Rows of the box "from outside this folder" (the rows of the box outside: the same CSS): each group
- * has its kind, up to OUTSIDE_TARGETS_SHOWN files that write the references, a line with how many
- * more, and the items they reach (not for the folder itself).
- */
 export function inboundBoxHeight(groups: InboundGroup[]) {
   const { pad, title, kind, target, more, from, gap } = OUTSIDE_BOX;
   return (
@@ -645,20 +554,11 @@ export function inboundBoxHeight(groups: InboundGroup[]) {
     )
   );
 }
-/**
- * From the bottom of the box "from outside this folder" to the top of the first card: the band over
- * the columns where no number goes (32 px above the cards) and a gap.
- */
+
 const INBOUND_ABOVE = 48;
-/** Cards in a column of the grid of a folder without arrows, and of the block of the items without arrows. */
 export const GRID_ROWS = 6;
-/** From the drawing to the block of the items without arrows (less than a corridor), its line in the middle. */
 const LOOSE_GAP = 60;
 
-/**
- * Column and row of each of `count` cards in columns of up to GRID_ROWS, as many columns as that takes,
- * each as full as the others: the first `count % columns` take one card more (13 cards: 5, 4 and 4).
- */
 function gridCells(count: number): [number, number][] {
   const columns = Math.ceil(count / GRID_ROWS);
   const rows = columns ? Math.ceil(count / columns) : 0;
@@ -670,48 +570,22 @@ function gridCells(count: number): [number, number][] {
   );
 }
 
-/*
- * The room of the arrows, in px of the map. An arrow leaves a card at a port of its own, runs
- * straight to a lane of its own in the corridor, follows it up or down and runs straight to its port
- * on the other card: two arrows drawn at rest never share a line.
- */
-/** From the top and the bottom of a card to its first and last ports. */
 const PORT_PAD = 10;
-/** Least distance between two ports of a side; with more ports than fit, the card grows. */
 const PORT_PITCH = 6;
-/** Distance between the ports of a side when they are few. */
 const PORT_SPREAD = 20;
-/** A number fits beside a port whose neighbours are this far; closer than that, it goes on the lane. */
 const STUB_ROOM = 11;
-/** From this distance on, the numbers beside neighbouring ports share one x; under it they alternate. */
 const STUB_ALONE = 19;
-/** Width of a lane without a number; one with a number is as wide as it. */
 const TRACK = 8;
-/** From a card to the first lane of a corridor. */
 const EDGE = 12;
-/** Length of the head of an arrow (the CSS marker has this size). */
 export const ARROW_HEAD = 7;
-/** Least distance between two parallel stretches of different arrows. */
 const TOUCH = 5;
 const RADIUS = 8;
-/**
- * Two stretches that come from the two edges of a corridor this close in height have their rounded
- * corners near each other: the order of their lanes keeps the corners apart.
- */
 const FACING = TOUCH + RADIUS;
-/** Beyond the last lane of a corridor outside the columns. */
 const OUTER = 6;
-/**
- * The two lines of the arrows drawn only in focus meet a card this far from its top (the arrows that
- * reach it) and from its bottom (those that leave it): apart from its ports (PORT_PAD).
- */
 const BUS_INSET = 4;
-/** A corridor grows in steps of this width: one lane more seldom moves the columns at its right. */
 const STEP = 16;
-/** Height of the number of an arrow; its width follows its digits (the CSS takes both from here). */
 export const NUMBER_HEIGHT = 16;
 export const numberWidth = (count: number) => 10 + Math.ceil(6.5 * String(count).length);
-/** Width of the line of an arrow: 1 reference 1.2 px, 10 about 2.4, 100 or more 3.5. */
 export const arrowStroke = (count: number) =>
   Math.round(Math.min(3.5, 1.2 + 1.15 * Math.log10(Math.max(1, count))) * 10) / 10;
 
@@ -721,48 +595,36 @@ export type CardPlace = {
   x: number;
   y: number;
   height: number;
-  /**
-   * `entry`: instructions of the folder; `source`: others in column 0; `cited`: the rest; `loose`: an item
-   * without arrows, in the block apart (its `column` is that of the block).
-   */
   group: 'entry' | 'source' | 'cited' | 'loose';
 };
-/** The block of the items without arrows, with the line that sets it apart from the drawing. */
+
 export type LooseBlock = {
   cards: CardPlace[];
-  /** The line, 1 px wide (at the right of the drawing) or high (under it). */
   rule: { x: number; y: number; width: number; height: number };
-  /** The drawing and the block together, as `left`, `top`, `width` and `height` of the layout. */
   left: number;
   top: number;
   width: number;
   height: number;
 };
-/** A column of the map: its index and its left edge. */
+
 export type ColumnPlace = { column: number; x: number };
-/** The box of the number of an arrow, by its centre. */
+
 export type NumberBox = {
   x: number;
   y: number;
   width: number;
   height: number;
-  /** No place free of the lines of other arrows at rest: shown only while the arrow is in focus. */
   quiet: boolean;
 };
 export type Route = {
   arrow: FolderArrow;
-  /** SVG path, in map coordinates; it ends where the head of the arrow starts. */
   d: string;
-  /** The corners of the line before they are rounded, from the card it leaves to the head. */
   points: [number, number][];
-  /** Where the number goes (null with one reference). */
   label: NumberBox | null;
-  /** Width of the line, by the number of references. */
   stroke: number;
   shape: 'next' | 'skip' | 'same';
   sourceColumn: number;
   targetColumn: number;
-  /** Not drawn at rest: drawn for one of its cards in focus, on the lines of that card it shares. */
   waits?: boolean;
 };
 export type FolderLayout = {
@@ -771,46 +633,22 @@ export type FolderLayout = {
   columns: ColumnPlace[];
   routes: Route[];
   outsideBox: { x: number; y: number; width: number; height: number } | null;
-  /** The box of the references from outside: above the first column. */
   inboundBox: { x: number; y: number; width: number; height: number } | null;
-  /**
-   * The whole drawing, lanes outside the columns included: what a framing has to fit. The first column
-   * starts at x 0, so the lanes at its left start at `left` (0 or less); the cards start at y 0, so the
-   * box from outside above them starts at `top` (0 or less). `height` runs from `top`.
-   */
   left: number;
   top: number;
   width: number;
   height: number;
-  /** No arrow between the items: the cards in a grid, without ports or arrows. */
   grid: boolean;
-  /**
-   * Items with at least one arrow; those with a card in the drawing (in the grid, every card); those left
-   * out by the limit; those without arrows.
-   */
   linked: string[];
   shown: string[];
   omitted: string[];
   unlinked: string[];
-  /**
-   * The items without arrows with a card in the block, the instructions first, then in the order of the
-   * Structure; those the limit leaves out (the cards of the drawing come first, so the instructions are
-   * the last to go).
-   */
   loose: string[];
   looseOmitted: string[];
-  /** The block of `loose` at the right of the drawing and under it; null without one. */
   blocks: { right: LooseBlock; below: LooseBlock } | null;
-  /** References of the arrows that touch an item left out by the limit (not drawn). */
   hidden: number;
-  /**
-   * Arrows between two cards of the map that are not drawn at rest: their corridor had no lane left
-   * for them, or their line would have run along another one. `folderFocus` draws those of one card.
-   */
   undrawn: FolderArrow[];
-  /** Numbers of arrows drawn at rest without a place free of other arrows (shown in focus). */
   quiet: number;
-  /** Pairs of arrows that cross between two neighbouring columns. */
   crossings: number;
 };
 
@@ -820,12 +658,11 @@ type Slot = {
   column: number;
   height: number;
   y: number;
-  /** Slots of the previous and of the next column it is joined to. */
   up: Slot[];
   down: Slot[];
   weight: number;
 };
-/** One end of a stretch of an arrow in a corridor: on its left edge (`L`) or on its right edge. */
+
 type End = {
   slot: Slot;
   edge: 'L' | 'R';
@@ -833,21 +670,18 @@ type End = {
   net: Net;
   hop: Hop;
   other: End;
-  /** Position among the ports of its side of the card, and the distance to the nearest of them. */
   index: number;
   room: number;
 };
-/** The stretch of an arrow in one corridor: between two columns, or a loop on one side of a column. */
+
 type Hop = { channel: number; from: End; to: End; loop: boolean; track: number; x: number };
 type Net = {
   arrow: FolderArrow;
-  /** Place among the arrows by references (0: the most). */
   rank: number;
   shape: Route['shape'];
   hops: Hop[];
   count: number;
   width: number;
-  /** The number goes beside this port, or on the lane of this stretch, at this height. */
   stub: End | null;
   lane: Hop | null;
   laneY: number;
@@ -859,19 +693,14 @@ type Channel = {
   marginLeft: number;
   marginRight: number;
   tracks: number[];
-  /** Widest number beside a port of each edge, and how many of them alternate there. */
   zone: { L: number; R: number };
   turns: { L: number; R: number };
-  /**
-   * x of the lines of the arrows drawn only in focus, by the edge they keep beside and by the card in
-   * focus (`out`: they leave it; `into`: they reach it).
-   */
   lines: Partial<Record<Line, number>>;
   busRoom: number;
 };
 
 const layoutCache: Cache<FolderLayout> = new WeakMap();
-/** Positions and routes of a folder map; kept per model, folder and geometry. */
+
 export function folderLayout(
   model: Model,
   folder: string,
@@ -883,20 +712,11 @@ export function folderLayout(
   );
 }
 
-/**
- * Whether the map of `folder` draws a card for the item `id`, the block of the items without arrows
- * counted when it is shown (`loose`); which items have a card is the same at any geometry.
- */
 export function hasFolderCard(model: Model, folder: string, id: string, loose = true) {
   const layout = folderLayout(model, folder);
   return layout.shown.includes(id) || (loose && layout.loose.includes(id));
 }
 
-/**
- * Where the block of the items without arrows goes in a view `width` px wide: at the right of the drawing
- * when the two fit side by side at the zoom the map opens with (as close to 100% as fits, never below
- * `least`); else under the drawing, from its first column.
- */
 export function loosePlace(layout: FolderLayout, width: number, least: number): 'right' | 'below' {
   if (!layout.blocks) return 'right';
   const whole = layout.blocks.right.width;
@@ -906,21 +726,15 @@ export function loosePlace(layout: FolderLayout, width: number, least: number): 
 
 type Focus = { card: (id: string) => Route[]; arrow: (id: string) => Route | null };
 const focusCache = new WeakMap<FolderLayout, Focus>();
-/**
- * Every arrow of one card, for while it is in focus: those drawn at rest stay where they are, and
- * those that wait (`undrawn`) run on two lines of each corridor, one for the arrows that leave the card
- * and one for those that reach it, which they share. The number of each one goes on its own line where
- * no other line of the card, no number and no card is.
- */
+
 export function folderFocus(layout: FolderLayout, id: string): Route[] {
   return focusCache.get(layout)?.card(id) ?? [];
 }
-/** One arrow drawn at rest, in focus (the pointer on it): its number shown, also one that waits. */
+
 export function folderArrowFocus(layout: FolderLayout, id: string): Route | null {
   return focusCache.get(layout)?.arrow(id) ?? null;
 }
 
-/** Weighted isotonic regression with minimum separations: tops as close as possible to the wishes. */
 function place(
   slots: Slot[],
   wish: (slot: Slot) => number,
@@ -952,7 +766,7 @@ function place(
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
-/** A line through the points, each corner rounded as far as its two stretches allow. */
+
 function corners(points: [number, number][]) {
   const kept: [number, number][] = [];
   for (const point of points) {
@@ -960,7 +774,6 @@ function corners(points: [number, number][]) {
     if (last && Math.abs(last[0] - point[0]) < 0.01 && Math.abs(last[1] - point[1]) < 0.01)
       continue;
     const before = kept[kept.length - 2];
-    // A point on the line of the two before it only extends that line.
     if (
       before &&
       ((Math.abs(before[0] - last[0]) < 0.01 && Math.abs(last[0] - point[0]) < 0.01) ||
@@ -1000,9 +813,8 @@ const meets = (a: Box, b: Box) =>
   b.left < a.right - 0.5 &&
   a.top < b.bottom - 0.5 &&
   b.top < a.bottom - 0.5;
-/** A stretch of a line, `pad` thick on each side of its middle. */
 type Segment = { x1: number; y1: number; x2: number; y2: number; pad: number };
-/** Whether the stretch passes inside the box (clipped as Liang and Barsky do). */
+
 function crosses(box: Box, s: Segment) {
   const left = box.left + 0.5 - s.pad,
     right = box.right - 0.5 + s.pad,
@@ -1033,7 +845,7 @@ function crosses(box: Box, s: Segment) {
   }
   return true;
 }
-/** The stretches of a route as drawn: its straight parts, the chord of each rounded corner, its head. */
+
 function segmentsOf(route: Route): Segment[] {
   const kept = corners(route.points);
   const pad = route.stroke / 2;
@@ -1068,20 +880,12 @@ function segmentsOf(route: Route): Segment[] {
   return segments;
 }
 
-/** The box from outside above the first column (at x 0), or null without references from outside. */
 function inboundPlace(sums: FolderSums, cardWidth: number) {
   if (!sums.inbound.length) return null;
   const height = inboundBoxHeight(sums.inbound);
   return { x: 0, y: -INBOUND_ABOVE - height, width: cardWidth, height };
 }
 
-/**
- * A folder without arrows between its items: its items as cards, in the order of the Structure, in
- * columns of up to GRID_ROWS (as many columns as that takes, each as full as the others), one
- * corridor apart. Over the limit, the items with the most references (inside them, to outside and
- * from outside) stay; the rest is counted. The box from outside above the first column, the box
- * outside at the end of the last one.
- */
 function gridLayout(sums: FolderSums, geometry: Geometry, limit: number): FolderLayout {
   const { cardWidth, cardHeight, corridor, gap } = geometry;
   let chosen = sums.items;
@@ -1160,8 +964,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   const linked = sums.items.filter((item) => linkedSet.has(item.id)).map((item) => item.id);
   const unlinked = sums.items.filter((item) => !linkedSet.has(item.id)).map((item) => item.id);
   const entries = new Set(linked.filter((id) => byItem.get(id)!.node.kind === 'entry'));
-  // Over the limit: the instructions first, then the items with the most references (so the cards
-  // drawn keep their arrows), then the nearest columns.
   let shown = linked;
   if (linked.length > limit) {
     const layers = folderLayers(linked, sums.arrows, entries);
@@ -1182,7 +984,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   }
   const shownSet = new Set(shown);
   const omitted = linked.filter((id) => !shownSet.has(id));
-  // The items without arrows take the cards the drawing leaves of the limit: the instructions first.
   const entry = (id: string) => byItem.get(id)!.node.kind === 'entry';
   const looseOrder = [...unlinked.filter(entry), ...unlinked.filter((id) => !entry(id))];
   const room = Math.max(0, limit - shown.length);
@@ -1199,11 +1000,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   const nameOf = (id: string) => byItem.get(id)?.node.name ?? id;
   const name = (s: Slot) => nameOf(s.id);
   const middle = (s: Slot) => s.y + s.height / 2;
-  // Corridor `c + 1` lies at the right of column `c`; corridor 0, at the left of the first column.
-  // The loops of a column run on its side with fewer arrows to other columns (on the right when
-  // both have as many): at the left of the first column when there are others, at the right of the
-  // last one, and never in the way of the arrows of a column in the middle when the other side is
-  // freer.
   const crossing = Array.from({ length: columnCount + 1 }, () => 0);
   for (const arrow of arrows)
     for (let c = layers.get(arrow.source)! + 1; c <= layers.get(arrow.target)!; c++) crossing[c]++;
@@ -1217,8 +1013,7 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       : Array.from({ length: to - from }, (_, i) => from + 1 + i);
   };
 
-  // 1. Order of each column, from every arrow between the cards (so the arrows drawn at rest never move
-  //    a card). Slots: the cards, and a passage in each column an arrow crosses.
+  // Order cards using every edge so revealing hidden arrows cannot move the cards.
   const columns: Slot[][] = Array.from({ length: columnCount }, () => []);
   const slots = new Map<string, Slot>();
   const slot = (id: string, kind: Slot['kind'], column: number, height: number, weight: number) => {
@@ -1243,7 +1038,7 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     }
     chains.set(arrow.id, chain);
   }
-  // Order inside each column: barycentres, sweeping right and left, keeping the fewest crossings.
+  // Keep the best ordering because later barycentric sweeps can add crossings.
   const rankInGroup = (s: Slot) =>
     s.kind === 'card' ? ['entry', 'source', 'cited'].indexOf(group(s.id)) : 2;
   columns.forEach((column) =>
@@ -1326,7 +1121,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     index();
   }
   index();
-  // A slot above the first item of column 0 that is not an instruction: it sets the instructions apart.
   let othersLabel: Slot | null = null;
   if (columns.length) {
     const first = columns[0].findIndex((s) => s.kind === 'card' && group(s.id) === 'source');
@@ -1345,7 +1139,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     }
   }
 
-  // Heights (step 4): the tallest column stacks from the top; the others follow their neighbours.
   const separation = (a: Slot, b: Slot) =>
     a.kind === 'card' && b.kind === 'card' ? gap : a.kind === 'label' || b.kind === 'label' ? 6 : 8;
   const stack = (column: Slot[]) =>
@@ -1378,8 +1171,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
               ? near.reduce((sum, n) => sum + middle(n), 0) / near.length - s.height / 2
               : s.y,
           );
-          // The instructions, where reading starts, stay within the first rows: centred on twenty
-          // targets they would open out of view.
           if (s.kind === 'card' && entries.has(s.id))
             wishes.set(s, Math.min(wishes.get(s)!, ENTRY_ROWS * (cardHeight + gap)));
         }
@@ -1394,11 +1185,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     for (const column of columns) for (const s of column) s.y -= top;
   };
 
-  // 2. The arrows at rest: from the most references to the fewest; as many, the shortest first, then
-  //    by the names of the two items. Each comes in while every corridor it runs in has a lane left;
-  //    the rest waits for the focus. The length of an arrow is the way between its two cards where
-  //    they stand before any card grows for its ports: the height between their middles, plus the
-  //    corridors and the columns between them.
   heights();
   const lengthOf = new Map(
     arrows.map((arrow) => {
@@ -1426,7 +1212,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     atRest.add(arrow);
   }
 
-  // 3. Each arrow at rest as stretches, one per corridor.
   const nets: Net[] = [];
   const sides = new Map<string, End[]>();
   const sideOf = (e: End) => sides.get(`${e.edge}\n${e.slot.id}`)!;
@@ -1476,18 +1261,13 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
         hop(net, chain[i - 1].column + 1, chain[i - 1], chain[i], false);
     nets.push(net);
   }
-  // A card with more arrows on a side than ports fit there grows.
   for (const list of sides.values()) {
     const s = list[0].slot;
     s.height = Math.max(s.height, 2 * PORT_PAD + (list.length - 1) * PORT_PITCH);
   }
 
-  // 4. Heights again, with the cards that grew.
   heights();
 
-  // 5. Ports. On a side, from the top: the loops to cards above (the nearest first), the arrows to
-  //    the other column by the height of their other end, the loops to cards below (the nearest
-  //    last): arrows of one card do not cross each other on their way out.
   for (const list of sides.values()) {
     const s = list[0].slot;
     const here = middle(s);
@@ -1516,8 +1296,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       channelHops[h.channel].push(h);
       for (const e of [h.from, h.to]) if (e.slot.kind !== 'card') e.y = middle(e.slot);
     }
-  // An arrow alone on a side of a card leaves or arrives at the height of its other end, straight,
-  // when no other arrow of the corridor comes near that height (a straight line crosses all of it).
   const within = (e: End, y: number) =>
     y >= e.slot.y + PORT_PAD && y <= e.slot.y + e.slot.height - PORT_PAD;
   const alone = (e: End) => e.slot.kind === 'card' && sideOf(e).length === 1;
@@ -1534,9 +1312,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       else if (alone(h.from) && within(h.from, h.to.y) && clear(h, h.to.y)) h.from.y = h.to.y;
     }
   const straight = (h: Hop) => !h.loop && Math.abs(h.from.y - h.to.y) <= 0.5;
-  // A port on the right edge of a corridor at the height of a port of another arrow on its left edge
-  // moves to the nearest free height of its card, when it has one (else the order of the lanes keeps
-  // the two lines apart, below).
   for (const hops of channelHops) {
     const ends = hops.flatMap((h) => [h.from, h.to]);
     const left = ends.filter((e) => e.edge === 'L');
@@ -1572,12 +1347,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       );
     });
 
-  // 6. Lanes. In each corridor, the stretches that go up or down are put in order from its left edge
-  //    so that the fewest of them cross, then packed: two that do not meet in height share a lane.
-  //    Two ends of different arrows on the two edges nearer than FACING fix the order: the stretch
-  //    from the left edge turns first, so the one to the right edge starts after it and the two never
-  //    run along each other, nor their corners. When the order cannot hold, or two ends nearer than
-  //    TOUCH would share a line anyway, the arrow with fewer references waits for the focus.
   const waiting = new Set<Net>();
   const lanes: number[] = Array.from({ length: columnCount + 1 }, () => 0);
   const worse = (a: Net, b: Net) => (a.rank > b.rank ? a : b);
@@ -1609,7 +1378,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
         left: [h.from, h.to].filter((e) => e.edge === 'L').map((e) => e.y),
         right: [h.from, h.to].filter((e) => e.edge === 'R').map((e) => e.y),
       }));
-    // Crossings when `a` runs on a lane at the left of the lane of `b`.
     const inside = (y: number, item: Item) => y > item.low + 0.5 && y < item.high - 0.5;
     const cost = (a: Item, b: Item) =>
       a.right.filter((y) => inside(y, b)).length + b.left.filter((y) => inside(y, a)).length;
@@ -1634,8 +1402,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
         )
           next = i;
       if (next < 0) {
-        // Every stretch left waits for another: a cycle. Its arrow with the fewest references waits
-        // for the focus.
         let at = items[pending.values().next().value!].hop;
         const seen = new Set<Hop>();
         while (!seen.has(at)) {
@@ -1670,10 +1436,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   const live = nets.filter((net) => !waiting.has(net));
   const liveHops = channelHops.map((hops) => hops.filter((h) => !waiting.has(h.from.net)));
 
-  // 7. Numbers, from the arrow with the most references: beside its port on the card it reaches, or on
-  //    the one it leaves, when the ports there are apart enough (a place free by construction); else
-  //    on its lane, at a height no other arrow crosses, the lane as wide as the number, while the lanes
-  //    of the corridor keep within its room. The others wait for the focus.
   const widths = lanes.map((count) => Array.from({ length: count }, () => TRACK));
   for (const net of [...live].sort((a, b) => a.rank - b.rank)) {
     if (net.count < 2) continue;
@@ -1719,19 +1481,12 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     net.lane = lane;
     net.laneY = y;
   }
-  /** A number that waits for the focus: neither beside a port nor on a lane at rest. */
   const waits = (net: Net) => net.count > 1 && !net.stub && !net.lane;
 
-  // 8. The width of each corridor, and the columns from the left. The arrows that wait take lines in
-  //    every corridor they run in, and their numbers a place beside the cards at their ends. A line
-  //    keeps beside the cards at the far end from the card in focus: those of a loop beside its column;
-  //    between two columns, the line of the arrows that leave the card in focus beside the right edge,
-  //    and the line of those that reach it beside the left one. The stretch that crosses the corridor
-  //    is then the one at the card in focus, which its arrows share.
+  // Reserve lanes for hidden arrows now so focus never shifts a column.
   const drawn = new Set(live.map((net) => net.arrow));
   const undrawn = arrows.filter((arrow) => !drawn.has(arrow));
   const busOf = new Map<number, { edges: Set<'L' | 'R'>; lines: Set<Line>; width: number }>();
-  /** The edge a line of `arrow` keeps beside in a corridor, by the role of the card in focus. */
   const lineOf = (arrow: FolderArrow, role: 'out' | 'into'): Line => {
     const column = layers.get(arrow.source)!;
     if (column === layers.get(arrow.target)) return `${loopsLeft(column) ? 'R' : 'L'}:${role}`;
@@ -1756,7 +1511,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   const channels: Channel[] = channelHops.map((_, channel) => {
     const hops = liveHops[channel];
     const tracks = widths[channel];
-    // The margins: room for the head of an arrow and for the numbers beside the ports.
     const zone = { L: 0, R: 0 };
     const turns = { L: 0, R: 0 };
     const heads = { L: false, R: false };
@@ -1770,8 +1524,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
           zone[e.edge] = Math.max(zone[e.edge], net.width);
           turns[e.edge] = Math.max(turns[e.edge], e.room >= STUB_ALONE ? 1 : 2);
         } else if (waits(net) && (e === first || e === last)) {
-          // In focus, the numbers of a card line up beside the cards at the other end of its
-          // arrows: room for them there, in two turns.
           zone[e.edge] = Math.max(zone[e.edge], net.width);
           turns[e.edge] = 2;
         }
@@ -1792,7 +1544,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     const outside = channel === 0 || channel === columnCount;
     let marginLeft = channel === 0 ? OUTER : margin('L'),
       marginRight = channel === columnCount ? OUTER : margin('R');
-    // The lines of the arrows drawn only in focus.
     const busRoom = (bus?.lines.size ?? 0) * (TRACK + 2);
     const inner = marginLeft + marginRight + busRoom + tracks.reduce((sum, w) => sum + w, 0);
     const stepped = Math.ceil(inner / STEP) * STEP;
@@ -1814,7 +1565,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   const width = columnCount ? x - drawingLeft : 0;
   channels.forEach((channel, i) => {
     const lines = busOf.get(i)?.lines ?? new Set<Line>();
-    // From the left edge: its lines in focus, the lanes, the lines in focus of the right edge.
     let at = channel.left + channel.marginLeft;
     for (const line of ['L:out', 'L:into'] as const)
       if (lines.has(line)) {
@@ -1836,13 +1586,11 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     const channel = channels[e.hop.channel];
     return e.edge === 'L' ? channel.left : channel.left + channel.width;
   };
-  /** The centre of a number beside a port: after the head of the arrow, in the slot of the port. */
   const beside = (edge: 'L' | 'R', x: number, zone: number, slotIndex: number) => {
     const offset = ARROW_HEAD + 4 + slotIndex * (zone + 4) + zone / 2;
     return edge === 'L' ? x + offset : x - offset;
   };
 
-  // 9. The routes drawn at rest.
   const routes: Route[] = live.map((net) => {
     const points: [number, number][] = [];
     for (const h of net.hops) {
@@ -1918,26 +1666,16 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   const inboundBox = columns.length ? inboundPlace(sums, cardWidth) : null;
   const top = inboundBox?.y ?? 0;
 
-  // 10. Focus. The arrows of a card that wait run on two lines of each corridor: one leaves the card
-  //     and branches to each card it references, through the passage of each column it crosses;
-  //     another gathers, from each card that references it, into it. A line meets a card at its top
-  //     or its bottom, apart from its ports, at the first of the two clear of the lines in focus.
   const placeOf = new Map(cards.map((card) => [card.id, card]));
   const atRestRoute = new Map(routes.map((route) => [route.arrow.id, route]));
-  /** A straight stretch across a corridor, held at one of its edges (`L`, `R`) or at both. */
   type Flat = {
     channel: number;
     anchor: 'L' | 'R' | 'LR';
     a: number;
     b: number;
     y: number;
-    /** The stretches the waiting arrows of the card in focus share on purpose. */
     shared?: string;
   };
-  /**
-   * Two stretches that would run along each other: nearer than TOUCH where they overlap, or, held at
-   * the two edges, nearer than FACING with their rounded corners a short overlap apart.
-   */
   const touches = (f: Flat, g: Flat) => {
     if (f.channel !== g.channel || (f.shared && f.shared === g.shared)) return false;
     const overlap = Math.min(f.b, g.b) - Math.max(f.a, g.a);
@@ -1977,11 +1715,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
         }));
       }),
     );
-  /**
-   * The line of an arrow that waits, with `focused` (one of its cards) in focus. `taken`: the stretches
-   * in focus so far; `stubs`: where the lines of the card in focus already meet it; `homes`: the lines
-   * (`channel:line`) the waiting arrows of the card in focus keep to.
-   */
   const busRoute = (
     arrow: FolderArrow,
     focused: string,
@@ -1993,9 +1726,7 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       target = placeOf.get(arrow.target)!;
     const role = arrow.source === focused ? 'out' : 'into';
     const flats: Flat[] = [];
-    /** Every stretch placed so far keeps clear of the lines in focus. */
     let clean = true;
-    /** Where the stretch from `line` to the edge `anchor` of `channel` meets `card`. */
     const meet = (
       channel: number,
       anchor: 'L' | 'R',
@@ -2030,7 +1761,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       flats.push(flat(y));
       return y;
     };
-    /** A stretch at a fixed height: the passage of a column. */
     const pass = (channel: number, anchor: 'L' | 'R', line: number, y: number) => {
       const corridor = channels[channel];
       const edge = anchor === 'L' ? corridor.left : corridor.left + corridor.width;
@@ -2062,9 +1792,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
         [edge + (anchor === 'L' ? ARROW_HEAD - 1 : -(ARROW_HEAD - 1)), to],
       );
     } else {
-      // In each corridor, the line of its role; when a stretch at a fixed height (the passage of a
-      // column) would run along a line in focus there, the line of the other edge, if the arrows of
-      // the card in focus do not keep to it.
       const first = source.column + 1,
         last = target.column;
       const home = lineOf(arrow, role),
@@ -2118,9 +1845,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       waits: true,
     };
   };
-  // Where a number may not go: cards, the boxes outside, the band over each column and the slot between
-  // the instructions and the other items of column 0. (In focus the numbers of the other arrows are not
-  // shown.)
   const solid: Box[] = [
     ...cards.map((card) => ({
       left: card.x,
@@ -2156,11 +1880,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     right: x + w / 2,
     bottom: y + NUMBER_HEIGHT / 2,
   });
-  /**
-   * The numbers of the arrows in focus, from the one with the most references: where it is at rest
-   * when that place is still free, else on its own line from the card at its far end on, at the first
-   * place clear of the other lines in focus, of the numbers placed and of every card.
-   */
   const placeNumbers = (lit: Route[], far: (route: Route) => 'end' | 'start') => {
     const taken: Box[] = [];
     const lines = lit.map((route) => {
@@ -2300,11 +2019,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   return layout;
 }
 
-/**
- * The cards of the items without arrows in columns of up to GRID_ROWS, side by side `gap` apart, and the
- * line that sets them apart: at the right of the drawing (`left`, `top`, `width`, `height`), from the top
- * of its cards, or under it, from its first column, LOOSE_GAP away.
- */
 function looseBlocks(
   items: FolderItem[],
   { cardWidth, cardHeight, gap }: Geometry,
@@ -2353,15 +2067,10 @@ function looseBlocks(
   };
 }
 
-/**
- * For each file, the distinct files on the other end of its relations, as the Structure and the inspector
- * count them: what it references and what references it, self-references apart.
- */
 const talliesCache: Cache<{
   outgoing: Map<string, Set<string>>;
   incoming: Map<string, Set<string>>;
 }> = new WeakMap();
-/** The files of the bases outside the projects (`model.external`). */
 const listedFiles = (model: Model) =>
   new Set(model.nodes.filter((node) => node.listRoot).map((node) => node.id));
 
@@ -2374,7 +2083,6 @@ export function fileTallies(model: Model) {
       if (set) set.add(value);
       else map.set(key, new Set([value]));
     };
-    // What a file outside the projects writes never counts for a file of a project (`listRoot`).
     const listed = listedFiles(model);
     for (const edge of model.edges) {
       if (edge.source === edge.target || edge.kind === 'scope') continue;
@@ -2386,11 +2094,6 @@ export function fileTallies(model: Model) {
   });
 }
 
-/**
- * The edges of each folder with the rest of the reading, for the columns of the Structure: distinct files
- * outside the folder that its files reference, and distinct files outside it that reference something in
- * it. One pass over the relations per reading, then a lookup per folder.
- */
 const boundaryCache: Cache<Map<string, { out: Set<string>; into: Set<string> }>> = new WeakMap();
 export function folderBoundary(model: Model, folder: string) {
   const index = cached(boundaryCache, model, '', () => {

@@ -1,6 +1,3 @@
-// The facts and reasons of the Context view (src/context.ts): what the settings decide of the servers of a
-// .mcp.json, the servers turned off, the hooks of events a harness does not run, and why a memory topic on
-// demand is not led to by MEMORY.md.
 import { expect, test } from '@playwright/test';
 import { factsText, reasonText } from '../../src/context';
 import { getLanguage, setLanguage } from '../../src/i18n';

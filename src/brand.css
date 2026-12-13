@@ -1,9 +1,7 @@
-/* Brand palette: ink, accent and paper; the other tokens derive from them. */
 :root {
   --brand-ink: #00081b;
   --brand-accent: #014a94;
   --brand-paper: #f6fafd;
-  /* The hound of the logo, in the logo's own navy. */
   --brand-mark: #131f35;
   --surface: #fff;
   --text: #172b45;
@@ -19,13 +17,9 @@
   --scope-muted: var(--muted);
   --scope-accent: var(--accent);
   --scope-soft: #e7f0fa;
-  /* The plain button (Cancel of the dialogs, Edit of the inspector): border, plate and text. */
   --button-border: #d9dfe5;
   --button-plate: #fff;
   --button-text: #3d4a59;
-  /* The colours of the text of a file: its plain text, and by syntax role the marks of the syntax, names
-     (keys and headings) and literal text (strings, code, paths). Cool hues from the brand's, at least 4.5:1 on every background of the
-     text; the warm tones stay for alerts and changes. */
   --syntax-text: var(--text);
   --syntax-mark: #526780;
   --syntax-name: #4a4695;
@@ -35,7 +29,6 @@
 }
 :root[data-theme='dark'] {
   --brand-mark: var(--brand-paper);
-  /* The text of a file, a step under the paper white of the interface, read and edited alike. */
   --syntax-text: #d8e8f8;
   --syntax-mark: #8fa0b4;
   --syntax-name: #b5bbfb;

@@ -1,20 +1,3 @@
-"""An app state saved while the server wrote its sentences in Portuguese is read by this server without loss.
-
-`state_before_english.json` is what the earlier server wrote for the synthetic projects
-`build` makes: `workspace.json` (notes, observations marked as expected) and the saved baseline of each
-project, with the observations of that reading as the interface received them. The paths in it are written
-from a placeholder base, so the test puts the same trees and that state in a temporary folder and reads
-them with the server of this repository.
-
-The sentences of the reader are in English now, and the id the reader gives an observation is made of its
-sentence, so every such id changed. Nothing the app saves holds that id: a note is kept by the path of its
-file, a mark by the key of the observation (code, file, destination, ordinal), a baseline by the ids of
-`aae audit` and the relations as written. These tests state it on a state of the earlier server: no mark is
-orphaned, no note is detached, and Changes reports only what really changed on disk.
-
-The fixtures are frozen recordings of the format saved before the server wrote in English;
-they are not regenerated.
-"""
 import gzip
 import hashlib
 import json
@@ -27,14 +10,12 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 FIXTURE = HERE / 'state_before_english.json'
-BASE = '/aae-state-before-english'  # the placeholder of the temporary base in the recorded paths
+BASE = '/aae-state-before-english'
 NOTE = 'Anotação feita antes do inglês: conferir o contrato.'
 REASON = 'esperada antes do inglês'
 
 
 def build(base):
-    """Two projects under `base` (a repository: `.git` above them) whose reading has observations of many
-    kinds, signals and relations. Returns their paths, `projeto` first."""
     base = Path(base)
 
     def write(path, text):
@@ -81,14 +62,12 @@ def build(base):
 
 
 def observations(snapshot, base):
-    """The observations and signals of a snapshot, as the interface received them, with paths from the placeholder."""
     return [{'kind': kind, 'id': item['id'], 'key': item.get('key'), 'code': item['code'], 'message': item['message'].replace(base, BASE),
              'node': item['node'].replace(base, BASE) if item.get('node') else None, 'line': item.get('line'), 'target': item.get('target')}
             for kind in ('issues', 'signals') for item in snapshot[kind]]
 
 
 def record(server):
-    """The state the server at `server` (a folder with the earlier `server/`) writes for the projects of `build`."""
     with tempfile.TemporaryDirectory(prefix='aae-record-') as temporary:
         home = Path(temporary) / 'home'
         home.mkdir()
@@ -112,7 +91,6 @@ def record(server):
                 workspace.expect(owner, item['key'], True, REASON)
         for name in ('AGENTS.md', 'docs/b.md'):
             workspace.note(f'{roots[0]}/{name}', NOTE)
-        # The baseline of the readings of both projects together, as "Atualizar referência" saves it.
         workspace.adopt_reference()
         references = {}
         for root in roots:
@@ -148,11 +126,9 @@ class StateBeforeEnglishTests(unittest.TestCase):
         self.put(self.state, self.roots)
 
     def here(self, value):
-        """A recorded value with its paths in the temporary base of this test."""
         return json.loads(json.dumps(value).replace(BASE, self.base))
 
     def put(self, state, roots):
-        """The recorded state in `state`: workspace.json and the saved baseline of each of `roots`."""
         (state / 'references').mkdir(parents=True)
         (state / 'workspace.json').write_text(json.dumps(self.here(self.recorded['workspace'])), encoding='utf-8')
         for root in roots:
@@ -174,15 +150,12 @@ class StateBeforeEnglishTests(unittest.TestCase):
     def test_the_recorded_state_is_of_the_portuguese_server_and_holds_no_reader_id(self):
         before = self.before()
         codes = {item['code'] for item in before}
-        # The state was written by the earlier server: its sentences are the Portuguese ones.
         self.assertIn('Destino não encontrado: docs/falta.md', [item['message'] for item in before])
         self.assertGreaterEqual(codes, {'broken', 'unresolved-name', 'ambiguous', 'outside-root', 'unreadable', 'symlink', 'manifest',
                                         'manifest-mismatch', 'unreachable', 'scope-unused-pattern', 'repeated-reference', 'cycle', 'high-fanout'})
         saved = json.dumps([self.recorded['workspace'], self.recorded['references']], ensure_ascii=False)
-        self.assertTrue('Destino não encontrado: docs/falta.md' in saved)  # the baseline keeps the sentence of each finding
-        # The id the reader gives an observation (made of its sentence) is in nothing the app saved.
+        self.assertTrue('Destino não encontrado: docs/falta.md' in saved)
         self.assertEqual([item['id'] for item in before if item['id'] in saved], [])
-        # What it does hold: the key of each marked observation and the notes by path.
         marked = {key for marks in self.recorded['workspace']['expected'].values() for key in marks}
         self.assertEqual(marked, {item['key'] for item in before if item['key']})
         self.assertEqual(len(marked), len([item for item in before if item['key']]))
@@ -192,7 +165,6 @@ class StateBeforeEnglishTests(unittest.TestCase):
         before, now = self.before(), self.now(snapshot)
         self.assertEqual([self.place(item) for item in now], [self.place(item) for item in before])
         self.assertEqual([item.get('key') for item in now], [item['key'] for item in before])
-        # The sentences are other (English), and so is every id made of them.
         self.assertTrue(all(new['message'] != old['message'] and new['id'] != old['id'] for new, old in zip(now, before)))
 
     def test_no_mark_is_orphaned_and_no_note_is_detached(self):
@@ -207,7 +179,6 @@ class StateBeforeEnglishTests(unittest.TestCase):
         expected = snapshot['expected']
         self.assertEqual(set(expected), set(self.roots))
         for root in self.roots:
-            # Every mark of the earlier state is the mark of an observation of this reading, and none is missing.
             self.assertEqual(set(expected[root]), keys[root])
             self.assertTrue(all(mark['reason'] == REASON for mark in expected[root].values()))
         self.assertEqual(sum(len(marks) for marks in expected.values()), len([item for item in self.before() if item['key']]))
@@ -221,21 +192,17 @@ class StateBeforeEnglishTests(unittest.TestCase):
         self.assertEqual([(root['path'], root['referenceOrigin'], root['context']) for root in delta['roots']],
                          [(self.project, 'persisted', 'same'), (self.neighbour, 'persisted', 'same')])
         self.assertEqual(delta['files']['totals'], {'added': 0, 'removed': 0, 'changed': 0})
-        # One file is compared by nothing: the symbolic link, which has neither hash nor size in either reading.
         self.assertEqual((delta['files']['unverified'], delta['files']['uncompared']), (1, 0))
         self.assertEqual(delta['relations']['totals'], {'added': 0, 'removed': 0})
         self.assertEqual((delta['relations']['uncompared'], delta['relations']['unanalysed']), (0, 0))
         findings = delta['findings']
         self.assertEqual((findings['totals'], findings['uncompared'], findings['unanalysed']), ({'new': 0, 'resolved': 0}, 0, 0))
-        # The project has a file that cannot be read, in both readings: the comparison says it is partial, as before.
         self.assertEqual((findings['status'], [(note['code'], note['root'], note['sides']) for note in findings['context']]),
                          ('inconclusive', [('comparison-incomplete', self.project, ['before', 'after'])]))
         self.assertNotIn('error', findings)
-        # Every finding of the baseline is found again: the ids of `aae audit` have no sentence in them.
         stored = sum(len(reference['reference']['audit']['findings']) for reference in self.recorded['references'].values())
         self.assertEqual(findings['persisting'], stored)
         self.assertEqual(stored, 20)
-        # The only warning is the one any change of the reader gives, said once for both projects.
         self.assertEqual([(warning['roots'], warning['code']) for warning in delta['warnings']],
                          [([self.project, self.neighbour], 'reference-reader-changed')])
 
@@ -250,9 +217,6 @@ class StateBeforeEnglishTests(unittest.TestCase):
         new, resolved = delta['findings']['new'], delta['findings']['resolved']
         self.assertEqual([(item['code'], item['target']) for item in new], [('broken', 'docs/outra-falta.md')])
         self.assertEqual([(item['code'], item['target']) for item in resolved], [('broken', 'docs/falta.md')])
-        # The new finding has the English sentence and its phrase; the resolved one is as the earlier server
-        # saved it, in Portuguese and without a phrase, and says so (`earlier`): the interface never reads its
-        # message, shown as it came in Portuguese only (tests/ui/server-text.spec.ts).
         self.assertEqual((new[0]['message'], new[0]['messagePhrase']),
                          ('Target not found: docs/outra-falta.md', {'phrase': 'Target not found: {raw}', 'params': {'raw': 'docs/outra-falta.md'}}))
         self.assertNotIn('earlier', new[0])
@@ -260,13 +224,11 @@ class StateBeforeEnglishTests(unittest.TestCase):
         self.assertNotIn('messagePhrase', resolved[0])
 
     def test_a_state_with_marks_and_baselines_of_both_servers_is_read_without_loss(self):
-        # The baseline of the neighbour is not there: this server makes and saves one, next to the earlier one.
         os.unlink(self.state / 'references' / (hashlib.sha256(self.neighbour.encode()).hexdigest() + '.json.gz'))
         workspace = Workspace(self.state)
         snapshot = workspace.snapshot()
         self.assertEqual([(root['path'], root['referenceOrigin'], root['referenceSaved']) for root in snapshot['delta']['roots']],
                          [(self.project, 'persisted', True), (self.neighbour, 'first-reading', True)])
-        # A mark is taken off and put back by this server, and a new observation is marked by it.
         old = snapshot['expected']
         entry = Path(self.neighbour) / 'AGENTS.md'
         entry.write_text(entry.read_text(encoding='utf-8') + '[outra](tambem-sumiu.md)\n', encoding='utf-8')
@@ -277,7 +239,7 @@ class StateBeforeEnglishTests(unittest.TestCase):
         workspace.expect(self.project, again['key'], False)
         workspace.expect(self.project, again['key'], True, 'marked again')
         workspace.note(f'{self.neighbour}/nota.md', 'a note of this server')
-        workspace.adopt_reference()  # the baselines of both projects are of this server now, with phrases
+        workspace.adopt_reference()
 
         restarted = Workspace(self.state)
         snapshot = restarted.snapshot()
@@ -299,17 +261,13 @@ class StateBeforeEnglishTests(unittest.TestCase):
         workspace.adopt_reference()
         saved = self.state / 'references' / (hashlib.sha256(self.project.encode()).hexdigest() + '.json.gz')
         reference = json.loads(gzip.decompress(saved.read_bytes()))['reference']
-        # It says that its messages are sentences of this server: none of its findings is `earlier`.
         self.assertIs(reference[readings.PHRASES], True)
         findings = reference['audit']['findings']
         broken = next(item for item in findings if item.get('target') == 'docs/falta.md')
         self.assertEqual((broken['message'], json.loads(broken[readings.PHRASE])), ('Target not found: docs/falta.md', {'phrase': 'Target not found: {raw}', 'params': {'raw': 'docs/falta.md'}}))
         self.assertTrue(all(type(item['message']) is str for item in findings))
-        # A finding stays a flat record of scalars (the phrase is JSON text): the rule by which a server of an
-        # earlier version validates a saved baseline, so going back to it keeps the baseline.
         self.assertTrue(all(readings._detail(value) for item in findings for value in item.values()))
         self.assertTrue(all(type(item.get(readings.PHRASE, '')) is str for item in findings))
-        # Read back, a resolved finding still has its phrase: the interface words it in its language.
         entry = Path(self.project) / 'AGENTS.md'
         entry.write_text(entry.read_text(encoding='utf-8').replace('[quebrado](docs/falta.md)', 'nada'), encoding='utf-8')
         resolved = Workspace(self.state).snapshot()['delta']['findings']['resolved']
@@ -319,8 +277,6 @@ class StateBeforeEnglishTests(unittest.TestCase):
         self.assertFalse(any('earlier' in item for item in resolved))
 
     def test_only_a_baseline_that_says_so_has_messages_of_this_server(self):
-        # `phrases` is true or the baseline is of an earlier server: anything else in its place, and its resolved
-        # findings are `earlier`, whose message the interface never reads.
         workspace = Workspace(self.state)
         workspace.adopt_reference()
         saved = self.state / 'references' / (hashlib.sha256(self.project.encode()).hexdigest() + '.json.gz')
@@ -353,21 +309,15 @@ class StateBeforeEnglishTests(unittest.TestCase):
         resolved = [item for item in delta['findings']['resolved'] if item['code'] in ('broken', 'unresolved-name')]
         self.assertEqual(len(resolved), 3)
         self.assertTrue(all(readings.PHRASE not in item and re.match(r'Target not found: |A name written without a folder ', item['message']) for item in resolved))
-        # Control: a finding whose phrase was left alone still has it.
         self.assertTrue(any(readings.PHRASE in item for item in delta['findings']['resolved']))
 
 
-
 class FindingsBeforeEnglishTests(unittest.TestCase):
-    """The findings a baseline of the earlier server keeps (tests/findings_before_english.py), found again now."""
-
     def test_each_finding_of_a_baseline_of_the_earlier_server_is_found_again_by_its_id(self):
         from tests import findings_before_english
         from tests.server_pack import portuguese
         pairs = findings_before_english.pairs()
         self.assertEqual(len(pairs), 110)
-        # Only the candidates of a skill under `.claude/skills/` (and its support file) are gone: the Claude Code convention starts the reading there.
-        # So is the invalid version of `{"version": 2}`, a valid scope declaration.
         self.assertEqual({(pair['before']['code'], pair['before']['path'], pair['root']) for pair in pairs if pair['now'] is None},
                          {('unreachable', '.claude/skills/uma/SKILL.md', f'{findings_before_english.BASE}/principal'),
                           ('unreachable', '.claude/skills/uma/fundo/apoio.md', f'{findings_before_english.BASE}/principal'),
@@ -375,8 +325,6 @@ class FindingsBeforeEnglishTests(unittest.TestCase):
         pairs = [pair for pair in pairs if pair['now'] is not None]
         self.assertGreaterEqual({pair['before']['code'] for pair in pairs}, {
             'limit', 'unreadable', 'manifest', 'manifest-unchecked', 'analysis-partial', 'unverified', 'ambiguous', 'scope-unused-pattern'})
-        # Saved in Portuguese, without a phrase; said now in English, with its phrase when it has parameters, and the
-        # Portuguese pack gives back, word for word, what the earlier server saved.
         self.assertEqual([pair['before']['message'] for pair in pairs if 'messagePhrase' in pair['before'] or pair['before']['message'] == pair['now']['message']], [])
         self.assertEqual([(pair['before']['message'], pair['now']['message']) for pair in pairs
                           if portuguese(pair['now']['message'], pair['now'].get('messagePhrase')) != pair['before']['message']], [])

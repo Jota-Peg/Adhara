@@ -1,20 +1,4 @@
-"""What one harness loads in a session started at a folder of an opened project, from a scanned model.
-
-`resolve(model, harness, cwd)` applies the rules of one table of `harness.TABLES` to the working folder and
-answers a `SessionContext`: the files that come in at the start, in the order the harness assembles them and with
-what a limit cuts; those that come in as a description, on demand or as configuration; those that never do, each
-with its reason; and what the answer cannot tell (`unknown`, which depends on the files, and `notes`, fixed per
-harness). The answer is a pure function of the model: no file is opened and the disk is never consulted. What
-lies outside the opened projects comes from the model too (the list nodes and `stats.conventions.facts`, which
-`external.collect` gave the scanner); a system folder gives presence and size only.
-
-A file takes the first rule of the table whose patterns name it and whose conditions hold. A condition has a
-state: `met`, `unmet` or `unknown`. Unknown never bars a rule: the file stays where the rule puts it, with the
-state said and its sentence (UNSURE), and the section stops being complete. A rule whose load no source gives puts
-its file where the rule that would name it does, with the case as an unknown condition (`_would_be`). Every file a
-notice of `unknown` names is a line with the notice's code as a condition, and a note of the table about a kind of
-file is a condition of the lines of those files (harness.NOTE_RULES).
-"""
+"""Resolve from the scan alone. Reading the disk here could mix two versions of the project."""
 from __future__ import annotations
 
 import bisect
@@ -34,29 +18,24 @@ except ImportError:
     from texts import say
 
 VERSION = 1
-# The harnesses a session can be asked for, in the order of the interface's tabs; a plugin is no session.
 HARNESSES = ('claude-code', 'codex', 'cursor', 'antigravity', 'agents-md')
 SECTIONS = ('start', 'description', 'demand', 'config', 'never')
 COUNTED = ('start', 'description', 'demand')
-# The code of each refusal and the HTTP status the API answers it with.
 STATUS = {'unknown-harness': 400, 'not-a-folder': 400, 'outside-workspace': 404, 'conventions-off': 409}
 WILDCARD = re.compile(r'[*?\[]')
-MAX_GLOBSTARS = 8  # `**` of one `claudeMdExcludes` pattern: past them it is not evaluated
-# Conditions on what happens in the session, which no file tells: unknown, and they never bar a rule.
+MAX_GLOBSTARS = 8
 SESSION = harness.UNSEEN_CONDITIONS | {'folder-scope'}
-# What an unmet condition does to the file. One that is not here leaves the file to the next rule of the table.
 NEVER = {'not-excluded': 'excluded', 'claude-fallback': 'claude-memory-present', 'no-claude-memory-here': 'claude-memory-present',
          'memory-enabled': 'disabled', 'selected-style': 'not-selected', 'has-name-description': 'no-description',
          'has-description': 'no-description', 'unique-name': 'masked', 'one-per-folder': 'masked', 'first-non-empty': 'masked',
          'not-untrusted': 'untrusted', 'trusted': 'untrusted'}
-INVOKED = 'model-invocable'  # unmet: the file loads when the person invokes it
-RANKING = frozenset({'selected-style', 'unique-name'})  # conditions decided against the other files of a name
-DROPPED = frozenset({'not-system'})  # unmet: the file is left out of every list
+INVOKED = 'model-invocable'
+RANKING = frozenset({'selected-style', 'unique-name'})
+DROPPED = frozenset({'not-system'})
 CLAUDE_FAMILY = harness.CLAUDE_MEMORY
 CLAUDE_SETTINGS = ('managed-settings.json', 'managed-settings.d/*.json')
 CODEX_MANAGED = ('config.toml', 'requirements.toml')
 CODEX_USER_KEYS = ('user', 'managed')
-# Rules whose files are instructions though their name says another kind, and those of no kind for the harness.
 INSTRUCTIONS = harness.INSTRUCTION_RULES
 FOREIGN = frozenset({'never-agents', 'never-foreign'})
 KIND_WORDS = (('output-style', 'output-style'), ('skill', 'skill'), ('memory', 'memory'), ('rules', 'rule'), ('agents', 'agent'),
@@ -64,10 +43,8 @@ KIND_WORDS = (('output-style', 'output-style'), ('skill', 'skill'), ('memory', '
               ('ignore', 'permissions'), ('settings', 'settings'), ('config', 'settings'))
 INVOKED_KINDS = frozenset({'skill', 'agent', 'command'})
 LOCAL = re.compile(r'(?:^|/)(?:CLAUDE\.local\.md|settings\.local\.json)$|/agent-memory-local/')
-# An `@` import: the imported file comes in right after the one that imports it.
 IMPORT = {'id': 'import', 'grade': 'observed', 'source': harness.T2}
 HOOK_OUTPUT = {'id': 'session-start-hook', 'grade': 'documented', 'source': harness.SOURCES['cc-hooks-context']}
-# What the files outside the projects left unknown (`external.collect`), by its code.
 EXTERNAL = {
     'memory-slug-hash': ('The path of the project is too long for its memory folder to be named: past 200 characters the harness '
                          'adds a hash that is not reproduced. The memory was not read.'),
@@ -79,20 +56,12 @@ EXTERNAL = {
     'external-refused': 'A folder outside the project was not read ({reason}).',
     'codex-config-unparsed': 'A config.toml of Codex was not fully understood: what depends on the keys left out is not known.',
 }
-# Which harnesses a code of EXTERNAL without a base is about.
 EXTERNAL_HARNESSES = {'memory-slug-hash': ('claude-code',), 'memory-worktree-unverified': ('claude-code',),
                       'home-repository': ('claude-code', 'codex', 'antigravity'), 'codex-config-unparsed': ('codex',)}
-# The codes of the rules that give no load. A file one of them names stands where the rule that would name it puts it,
-# with the code as an unknown condition, and stays out of the totals.
 MAYBE = frozenset(rule['unknown'] for table in harness.TABLES.values() for rule in table['rules'] if rule['load'] == 'unknown')
-# Where that rule is looked for: the anchors of the working folder and the folders above it.
 WORKING = frozenset({'cwd', 'repo', 'repo-cwd', 'disk-cwd', 'root'})
-# The configuration folders of a project the tables name (`.claude`, `.cursor`…): a file in one is of the folder that holds it.
 CONFIG_FOLDERS = frozenset(pattern.split('/')[0] for table in harness.TABLES.values() for rule in table['rules'] if rule['anchor'] in WORKING
                            for pattern in rule['patterns'] if '/' in pattern)
-# What a line whose condition is unknown depends on, by the code of the condition: a short sentence for a person.
-# The codes of the tables whose state can be unknown; those `resolve` adds; the notices of `unknown` whose paths
-# can be a file; the notes of NOTE_RULES.
 UNSURE = {
     'not-excluded': 'Whether claudeMdExcludes leaves it out is not known.',
     'no-paths': 'Its frontmatter was not read: whether it sets paths is not known.',
@@ -140,31 +109,20 @@ UNSURE = {
 
 
 class Refused(ValueError):
-    """A session the calculation does not answer, with the code of the API (STATUS)."""
-
     def __init__(self, code, message):
         super().__init__(message)
         self.code = code
 
 
 def resolve(model, name, cwd, home=None):
-    """The `SessionContext` of the harness `name` for a session started at the folder `cwd`.
-
-    `model`: a scan, with or without what lies outside the projects; without it, the rules anchored there name
-    nothing and what depends on the user's configuration is unknown. `cwd`: the id of a resolved folder node of an
-    opened root. `home`: the home folder the answer carries for the interface to shorten paths; by default the
-    server's. Raises `Refused` for an unknown harness, a path that is no such folder or a scan without conventions.
-    """
     return _Session(model, name, cwd, home).answer()
 
 
 def undocumented(entry):
-    """Whether an entry of an answer stands where the rule that would name its file puts it, as no source gives its load."""
     return any(item['code'] in MAYBE for item in entry.get('conditions', ()))
 
 
 def kind(rule):
-    """What the files of a rule are for the harness, from the rule's id."""
     if rule in INSTRUCTIONS:
         return 'instructions'
     if rule in FOREIGN:
@@ -179,11 +137,7 @@ def _compiled(pattern):
 
 @functools.lru_cache(maxsize=256)
 def _glob(pattern):
-    """A `claudeMdExcludes` pattern as (segments, reach), matched one name of the path at a time, as a regex of the
-    whole path backtracks without end on a run of `**`: each segment None for `**` or the compiled glob of one name
-    (`scope._segment`, linear), and reach[i] the bits of the positions reached on reaching i (a `**` before another
-    segment may take no name). None for a pattern that is not evaluated: braces, a character class, a negation, or
-    more than MAX_GLOBSTARS `**` once a run of them counts as one."""
+    """Match one path segment at a time to avoid exponential backtracking on repeated globstars."""
     if not pattern or pattern.startswith('!') or any(char in pattern for char in '{}[]\\'):
         return None
     segments = []
@@ -194,15 +148,12 @@ def _glob(pattern):
             segments.append(None)
     if segments.count(None) > MAX_GLOBSTARS:
         return None
-    # A final `**` takes one name or more, so `dir/**` never matches `dir` itself, as in `scope.pattern_regex`.
     reach = tuple(1 << index | (1 << index + 1 if index < len(segments) - 1 and segments[index] is None else 0)
                   for index in range(len(segments) + 1))
     return tuple(segments), reach
 
 
 def _glob_step(glob, bits, name):
-    """The positions of `glob` reached after one more name of a path, from those of `bits`: a `**` takes the name
-    and stays, any other segment takes it when the name matches. A step costs the length of the pattern."""
     segments, reach = glob
     reached = 0
     while bits:
@@ -218,7 +169,6 @@ def _glob_step(glob, bits, name):
 
 
 def _chain(top, bottom):
-    """The folders from `top` down to `bottom`, which is `top` or below it."""
     folders = [bottom]
     while folders[-1] != top and folders[-1] != '/':
         folders.append(posixpath.dirname(folders[-1]))
@@ -226,23 +176,17 @@ def _chain(top, bottom):
 
 
 def _hook(hook):
-    """A hook as the answer gives it: event, matcher, program and, when the file was of a project, the command."""
     found = {'event': hook.get('event') or '', 'matcher': hook.get('matcher') or '', 'program': hook.get('program') or ''}
     if hook.get('command'):
         found['command'] = hook['command']
     return found
 
 
-# A hook matcher Claude Code takes as exact names (cc-hooks, "Matcher patterns"): only these characters. With any
-# other it is a JavaScript regular expression.
 MATCHER_NAMES = re.compile(r'[A-Za-z0-9_\- ,|]+')
 
 
 def _at_startup(matcher):
-    """Whether a SessionStart matcher holds for a new session (`startup`): True for none, `*`, or a list of exact
-    names (separated by `|` or `,`) with `startup` in it; False for a list without it; None for a regular
-    expression, which is not evaluated. A text that came from a file is never compiled as a pattern: its cost has
-    no bound, and a match holds every thread of the server."""
+    """Never compile a project's matcher as a regex. Unbounded backtracking can stall the server."""
     if not matcher or matcher == '*':
         return True
     if not isinstance(matcher, str) or not MATCHER_NAMES.fullmatch(matcher):
@@ -251,8 +195,6 @@ def _at_startup(matcher):
 
 
 def _foreign(facts, keys, events):
-    """The facts another harness reads of a file: its `keys`, and of the hooks those of `events` (None: all), with
-    how many were left out (`hooksLeftOut`, {count, events})."""
     facts = {key: value for key, value in facts.items() if key in keys}
     if events is not None and facts.get('hooks'):
         left = [hook for hook in facts['hooks'] if hook['event'] not in events]
@@ -265,7 +207,6 @@ def _foreign(facts, keys, events):
 
 
 def _depth(file):
-    """How deep the folder of a file of the project is: the nearer to the working folder, the deeper."""
     return (file['holder'] or file['folder']).count('/')
 
 
@@ -293,7 +234,6 @@ class _Session:
         self.root = max(inside, key=len)
         self.home = os.path.expanduser('~') if home is None else home
         self.facts = conventions.get('facts') or {}
-        # Without `bases`, the scan did not look outside the projects.
         self.outside = 'bases' in self.facts
         self.bases = self.facts.get('bases') or {}
         self.managed = {item['name']: item for item in self.facts.get('managed') or ()}
@@ -302,8 +242,6 @@ class _Session:
                             if record['kind'] not in {'directory', 'unresolved'} and record['status'] in {'resolved', 'skipped'})
         self.present = set(self.paths)
         self.lists = {item['path']: item for item in model.get('external') or ()}
-        # The nearest repository the walk saw, at the working folder or above; above the opened root, the one
-        # the look outside the projects found.
         about = (self.facts.get('repository') or {}).get(self.root) or {}
 
         def nearest(folder):
@@ -313,21 +251,15 @@ class _Session:
         self.repository = found['path'] if found else about.get('root')
         self.worktree = found.get('git') == 'file' if found else bool(self.repository and about.get('worktree'))
         self.repository_unknown = list(about.get('unknown') or ())
-        # Claude Code names the memory after the repository of the session, or outside one after "the project
-        # root" (code.claude.com/docs/en/memory, "Storage location"); the memory was found for the opened root. In
-        # another repository, or in a subfolder outside any, which memory comes in is not known.
         at_root = nearest(self.root)
         root_repository = at_root['path'] if at_root else about.get('root')
         self.memory_elsewhere = self.repository != root_repository or self.repository is None and cwd != self.root
-        # A file of a folder of the user is the user's, also when the walk up from the working folder passes it.
         self.user_folders = [self.bases[base] for base in sorted({rule['anchor'].partition(':')[2] for rule in self.table['rules']
                                                                   if rule['anchor'].startswith('user:')}) if base in self.bases]
         self.memories = [item for item in self.facts.get('memory') or () if self.root in item.get('linkedTo', ()) and item.get('folder')]
         self.partial = dict.fromkeys(COUNTED, False)
         self.reported = {}
         self.cache = {}
-
-    # The files a rule names.
 
     def _under(self, folder):
         prefix = folder.rstrip('/') + '/'
@@ -337,7 +269,6 @@ class _Session:
         return path in self.present or path in self.unread
 
     def _find(self, folder, pattern):
-        """The files `pattern` names below `folder`, by path. One of a folder that is not read counts by its name."""
         prefix = folder.rstrip('/') + '/'
         if not WILDCARD.search(pattern):
             return [prefix + pattern] if self._exists(prefix + pattern) else []
@@ -350,7 +281,6 @@ class _Session:
         return [path for path in self._under(prefix + '/'.join(fixed) if fixed else folder) if regex.fullmatch('/' + path[len(prefix):])]
 
     def _below(self, folder, pattern):
-        """[(path, holder)] of a `**/rest` pattern strictly below `folder`: the holder is the folder `rest` is relative to."""
         rest = pattern[3:] if pattern.startswith('**/') else pattern
         whole, tail, last = _compiled(pattern), _compiled(rest), rest.rsplit('/', 1)[-1]
         prefix = folder.rstrip('/') + '/'
@@ -383,7 +313,6 @@ class _Session:
         return [base] if base else []
 
     def _matches(self, rule):
-        """The files of a rule, each once: by folder of its anchor from the top, then by pattern, then by path."""
         key = rule['id']
         if key in self.cache:
             return self.cache[key]
@@ -445,7 +374,6 @@ class _Session:
         return file['node'].get('bytes') if file['node'] is not None and file['node']['status'] == 'resolved' else None
 
     def _blank(self, file):
-        """Whether the trimmed text of a file is empty: True, False, or None when that is not known."""
         size = self._size(file)
         if size == 0:
             return True
@@ -455,13 +383,10 @@ class _Session:
         return bool(node.get('blank'))
 
     def _frontmatter(self, file):
-        """The frontmatter fields of a file that was read ({} without any), or None when its text was not read."""
         node = file['node']
         if node is None or node.get('analysis') != 'parsed':
             return None
         return node.get('frontmatter') or {}
-
-    # The configuration the conditions depend on.
 
     def _has_managed(self, base, patterns):
         listed = self.managed.get(base)
@@ -471,10 +396,7 @@ class _Session:
         return any(item.get('code') == 'external-refused' and (item.get('detail') or {}).get('base') == base for item in self.facts.get('unknown') or ())
 
     def _user_file(self, base, relative, records):
-        """(record, known) of a file of the user that gives facts: None and known when it is not there."""
         if not self.outside:
-            # A model without what lies outside the projects: the user settings count as the default, which
-            # they may not be.
             self._report('user-settings-default')
             self.partial['start'] = True
             return None, True
@@ -490,7 +412,6 @@ class _Session:
         return None, path not in self.nodes
 
     def _claude_layers(self):
-        """[(layer, record, known)] of the settings a session at the working folder reads, the strongest first."""
         if 'claude-layers' not in self.cache:
             settings = self.facts.get('settings') or {}
             places = [('local', posixpath.join(self.cwd, harness.LOCAL_SETTINGS))]
@@ -509,8 +430,6 @@ class _Session:
         return self.cache['claude-layers']
 
     def _setting(self, key, layers=None):
-        """(value, layer, known) of a key of the Claude Code settings: the value of the strongest file that sets it.
-        Not known when a file that could set it was not read, or a system file, which is never read, exists."""
         if self._has_managed('claude-managed', CLAUDE_SETTINGS):
             return None, None, False
         for layer, record, known in self._claude_layers():
@@ -523,7 +442,6 @@ class _Session:
         return None, None, True
 
     def _excludes(self):
-        """(patterns, known) of `claudeMdExcludes`, which the settings files add up."""
         if 'excludes' not in self.cache:
             patterns, known = [], not self._has_managed('claude-managed', CLAUDE_SETTINGS)
             for _, record, read in self._claude_layers():
@@ -533,9 +451,8 @@ class _Session:
         return self.cache['excludes']
 
     def _excluded(self, path):
-        """Whether `claudeMdExcludes` leaves `path` out: True, False or None when not known."""
         patterns, known = self._excludes()
-        patterns = list(dict.fromkeys(patterns))  # the same pattern in two settings files is matched once
+        patterns = list(dict.fromkeys(patterns))
         globs = [glob for glob in map(_glob, patterns) if glob is not None]
         if globs:
             folder, _, name = path.rpartition('/')
@@ -544,8 +461,6 @@ class _Session:
         return False if known and len(globs) == len(patterns) else None
 
     def _glob_bits(self, folder, globs):
-        """The positions each of `globs` reaches after the names of the absolute `folder` (`/a` is the names `` and
-        `a`), kept per folder: the files of a chain of folders cost one step per folder, not one per name of each."""
         memo = self.cache.setdefault('globs', {})
         pending = []
         while folder not in memo and folder:
@@ -560,13 +475,10 @@ class _Session:
         return bits
 
     def _derived(self, file, key, layer):
-        """Only the hooks of the local settings were confirmed in a run: what another key of them decides is
-        inferred."""
         if key not in harness.SETTINGS_OBSERVED_KEYS and layer in {'local', 'repo-local'}:
             file['inferred'] = True
 
     def _codex_files(self, key):
-        """The config.toml files a key of CODEX_CONFIG_LAYERS counts from, the strongest first: [(record, known)]."""
         layers = harness.CODEX_CONFIG_LAYERS.get(key, CODEX_USER_KEYS)
         records = self.facts.get('codex') or {}
         found = []
@@ -585,7 +497,6 @@ class _Session:
         return found
 
     def _codex(self, key):
-        """(value, known) of a key of Codex's configuration; a system file, never read, may set it when no other does."""
         for record, present in self._codex_files(key):
             if not present or record.get('state') != 'read' or key in record.get('unknown', ()):
                 return None, False
@@ -594,8 +505,6 @@ class _Session:
         return None, not ('managed' in harness.CODEX_CONFIG_LAYERS.get(key, CODEX_USER_KEYS) and self._has_managed('codex-managed', CODEX_MANAGED))
 
     def _trust(self):
-        """(trust, by) of the working folder in the user's config.toml: `trusted`, `untrusted`, None without a
-        decision or `unknown`; `by` is `repo` when only the repository root is marked."""
         if 'trust' not in self.cache:
             record, known = self._user_file('codex', 'config.toml', self.facts.get('codex') or {})
             if not known or record is not None and 'projects' in record.get('unknown', ()):
@@ -617,8 +526,6 @@ class _Session:
         return external.fallback_names(names) if known and names else ()
 
     def _family(self):
-        """The files of the CLAUDE.md family in the chain from the disk root, in order, and whether one that is not
-        excluded exists: True, False, or None when only excluded ones do, which may or may not count."""
         if 'family' not in self.cache:
             found = [path for path in (posixpath.join(folder, name) for folder in self._folders('disk-cwd') for name in CLAUDE_FAMILY)
                      if self._exists(path) and not self._users(path)]
@@ -627,9 +534,6 @@ class _Session:
         return self.cache['family']
 
     def _names(self):
-        """[(path, name, documented)] of the files that must have a unique name, the preferred place first (`_ahead`);
-        None when the names are not all known. A file whose load no source gives ranks as the rule that would take
-        it, at its own folder (`_rivals`), ahead of a documented file of the same rank."""
         if 'names' not in self.cache:
             rules = [rule for rule in self.table['rules'] if 'unique-name' in rule['condition']]
             ranked = []
@@ -637,11 +541,10 @@ class _Session:
                     [(rule, file, False) for rule, file in self._rivals('unique-name')]:
                 fields = self._frontmatter(file)
                 if self.name == 'claude-code' and fields is not None and 'name' not in fields:
-                    continue  # no identity: Claude Code skips the file, which masks no other (cc-agent-project)
+                    continue
                 stem = posixpath.basename(file['path']).rsplit('.', 1)[0]
                 declared = stem if fields is None or 'name' not in fields else fields['name']
                 if self.name == 'claude-code':
-                    # Managed first, then the project from the working folder up, then the user.
                     rank = (0, 0) if file['listed'] is not None else (2, 0) if rule['anchor'].startswith('user:') else (1, -_depth(file))
                 else:
                     rank = (rules.index(rule), file['pattern'], documented)
@@ -651,9 +554,6 @@ class _Session:
         return self.cache['names']
 
     def _rivals(self, code):
-        """[(rule, file)] of the files that rules of unknown load name and that a rule with the condition `code` would
-        take if the harness read them (`_would_be`), with the file as that rule takes it; one that an earlier rule of
-        the table names is left out, as `_apply` leaves it."""
         key = ('rivals', code)
         if key not in self.cache:
             rules, found = self.table['rules'], []
@@ -672,7 +572,6 @@ class _Session:
         return self.cache[key]
 
     def _named_before(self, rules, path):
-        """Whether one of `rules` names the file `path` (`_apply`); a rule that ranks names (RANKING) names every file it matches."""
         for rule in rules:
             file = next((file for file in self._matches(rule) if file['path'] == path), None)
             if file is not None and (RANKING & set(rule['condition']) or self._decide(rule, file) is not None):
@@ -681,9 +580,6 @@ class _Session:
 
     @staticmethod
     def _ahead(ranked, path, same):
-        """How the files ranked before `path` that `same(name)` holds for leave it: the path of the first documented one
-        whose name is known, which masks it; 'unknown' when one whose load no source gives, or whose name is not known,
-        comes before; else 'met'."""
         unsure = False
         for other, name, documented in ranked:
             if other == path:
@@ -693,8 +589,6 @@ class _Session:
                     return 'unknown' if unsure else other
                 unsure = True
         return 'unknown' if unsure else 'met'
-
-    # The state of each condition, for a file a rule names.
 
     def _state(self, code, rule, file):
         if code in SESSION:
@@ -716,11 +610,9 @@ class _Session:
         return self._field(file, lambda fields: 'met' if 'paths' in fields else 'unmet')
 
     def _instruction_files(self):
-        """Whether `instructionFiles` lets AGENTS.md in: `fallback`, `always`, `never` or None when not known. It is
-        read from the user's settings only."""
         mode, _, known = self._setting('instructionFiles', layers=('user',))
         if not known or isinstance(mode, list):
-            return None  # two plugin ids with different values: which wins is not known
+            return None
         return {None: 'fallback', 'claude-md-or-agents-md': 'fallback', 'claude-md-and-agents-md': 'always', 'claude-md': 'never',
                 'managed-only': 'never'}.get(mode)
 
@@ -740,8 +632,6 @@ class _Session:
         return 'unmet'
 
     def _nearest(self, paths, folder):
-        """Of the files `paths` of the chain from the disk root, the one whose folder is nearest to `folder`: the
-        same folder, then the nearest above it, then the nearest below it."""
         chain = self._folders('disk-cwd')
         at = {place: index for index, place in enumerate(chain)}
         here = at.get(folder, len(chain))
@@ -796,9 +686,6 @@ class _Session:
         return fields.get('name', posixpath.basename(file['path']).rsplit('.', 1)[0])
 
     def _style_rank(self, selected):
-        """[(path, name, documented)] of the style files, the one that wins a name first (`_ahead`): the project's folder
-        nearest to the working one, then the user's, then the system's (cc-output-style-file: "closest wins on a name
-        clash; project beats user"). A file whose load no source gives ranks at its own folder (`_rivals`)."""
         key = ('style', selected)
         if key not in self.cache:
             ranked = [(rule, file, True) for rule in self.table['rules'] if 'selected-style' in rule['condition'] for file in self._matches(rule)]
@@ -831,7 +718,6 @@ class _Session:
     def _unique_name(self, rule, file):
         ranked = self._names()
         if ranked is None:
-            # A file whose name is not known may take the name of any other.
             return 'met' if file['listed'] is not None and self.name == 'claude-code' else 'unknown'
         declared = next((name for path, name, _ in ranked if path == file['path']), None)
         state = 'met' if declared is None else self._ahead(ranked, file['path'], lambda name: name == declared)
@@ -857,7 +743,6 @@ class _Session:
         trust, by = self._trust()
         file['inferred'] = file.get('inferred') or by == 'repo'
         if trust is None:
-            # No decision leaves the .codex/ layers off, as untrusted does, and the AGENTS.md on (not-untrusted).
             file['reason'] = 'undecided'
         return 'unknown' if trust == 'unknown' else 'met' if trust == 'trusted' else 'unmet'
 
@@ -914,8 +799,6 @@ class _Session:
     def _no_valid_trigger(self, rule, file):
         return self._triggered(file, 'none')
 
-    # The entries.
-
     def _origin(self, path, anchor=''):
         if anchor.startswith('managed:'):
             return 'managed'
@@ -931,7 +814,6 @@ class _Session:
         return 'local' if LOCAL.search(path) else 'project'
 
     def _entry(self, rule, file, load, states, owner=None):
-        """An entry of the rule `rule`; `owner`, the id of the rule that gives its kind, when another one does."""
         node = file['node']
         if owner is None:
             owner = rule['from'][file['pattern']] if rule.get('from') else rule['id']
@@ -955,9 +837,6 @@ class _Session:
         return {'kind': trigger}
 
     def _listed(self, folder):
-        """(sure, maybe, cited) of a memory folder: the files its MEMORY.md leads to from the lines that come in,
-        those it may lead to from lines a cut in bytes may keep out, and those it leads to from any line; None when
-        that is not known. A line past the cut never reaches the model, though the reference stays in the scan."""
         key = ('listed', folder)
         if key not in self.cache:
             index = self.nodes.get(posixpath.join(folder, 'MEMORY.md'))
@@ -988,8 +867,6 @@ class _Session:
         return self.cache[key]
 
     def _kept_lines(self, index):
-        """(kept, known) of the auto memory's index: the lines that may come in and those that surely do, past the
-        limits of its rule. Where a cut in bytes falls among the lines is not in the model."""
         rule = next(rule for rule in self.table['rules'] if rule['anchor'] == 'memory' and rule['load'] == 'start')
         lines, size = index.get('lines'), index.get('bytes')
         kept = lines if lines is not None else float('inf')
@@ -1002,14 +879,10 @@ class _Session:
         return kept, 0 if cut else kept
 
     def _line_bytes(self, entry, lines):
-        """Where line `lines` of an entry's file ends in bytes, when the scan says (`lineBytes`)."""
         node = self.nodes.get(entry['node']) if entry['node'] is not None else None
         return ((node or {}).get('lineBytes') or {}).get(str(lines))
 
     def _config_facts(self, path, rule):
-        """The facts of a configuration file, by allowed keys; of a hook, its event, matcher, program and, in a file
-        of a project, its command; of an MCP file, its servers by name, and for Claude Code's `.mcp.json` what the
-        settings decide of them."""
         record = (self.facts.get('settings') or {}).get(path)
         if record is not None and record.get('state') == 'read':
             raw = record['facts']
@@ -1025,7 +898,6 @@ class _Session:
             return facts
         record = (self.facts.get('codex') or {}).get(path)
         if record is not None and record.get('state') == 'read':
-            # Only what the file sets; of the projects the user marked, the decision on this one.
             facts = {key: value for key, value in record['facts'].items()
                      if key not in {'projects', 'mcp_servers'} and value != external.CODEX_EMPTY.get(key)}
             if record['facts'].get('mcp_servers'):
@@ -1036,10 +908,6 @@ class _Session:
         return None
 
     def _approvals(self, names):
-        """What the Claude Code settings decide of the servers of a `.mcp.json` (cc-mcp-approvals): rejected by a
-        `disabledMcpjsonServers` of any file; approved by the user's settings; approved by a file of the project,
-        which counts only once the folder is trusted; else pending, asked for at the start. Not known when a settings
-        file was not read or a system one exists."""
         rejected, own, shared = set(), set(), set()
         known = not self._has_managed('claude-managed', CLAUDE_SETTINGS)
         for layer, record, read in self._claude_layers():
@@ -1065,8 +933,6 @@ class _Session:
         self.reported[code] += [path for path in paths if path not in self.reported[code]]
 
     def _decide(self, rule, file):
-        """(states, unmet) of the conditions of a rule for a file, with the first unmet code; None when that code
-        leaves the file to the next rule of the table."""
         states = [(code, self._state(code, rule, file)) for code in rule['condition']]
         unmet = next((code for code, state in states if state == 'unmet'), None)
         if unmet is not None and unmet not in NEVER and unmet != INVOKED and unmet not in DROPPED:
@@ -1074,13 +940,6 @@ class _Session:
         return states, unmet
 
     def _would_be(self, rule, file):
-        """(rule, file, states, unmet, nested) for a file that a rule of unknown load names: the rule of the working
-        folder that would name it if the harness read it there, with the file as that rule takes it. The first rule
-        with the same pattern whose conditions keep the file; without one, the first rule with it and no condition,
-        as what decides between them is what is not known. Another rule of unknown load that keeps it adds its code
-        (a Cursor rule of unclear type above the working folder). `nested`: for a file in a folder below the working
-        one, the rule the table has for a file of the same kind in a folder below, which gives its section; a
-        configuration folder (`.claude/CLAUDE.md`) is of the folder that holds it. None when no rule has the pattern."""
         pattern = rule['patterns'][file['pattern']]
         if rule['anchor'] == 'below-start':
             pattern = pattern.removeprefix('**/')
@@ -1114,17 +973,14 @@ class _Session:
         return (*chosen, nested)
 
     def _noted(self, rule, file):
-        """The notes of the table about a file of `rule` (harness.NOTE_RULES), as unknown conditions."""
         found = []
         for note in self.table['notes']:
             patterns = harness.NOTE_RULES.get(note, {}).get(rule['id'], ())
-            # A fallback name (`one-per-folder`) is past the patterns of the rule.
             if patterns is None or file['pattern'] < len(rule['patterns']) and rule['patterns'][file['pattern']] in patterns:
                 found.append((note, 'unknown'))
         return found
 
     def _apply(self):
-        """The entries of every rule, by section, before the order, the imports and the cuts."""
         sections = {section: [] for section in SECTIONS}
         named = set()
         moved = self._memory_moved()
@@ -1139,7 +995,6 @@ class _Session:
                 (states, unmet), owner = decided, rule
                 nested = None
                 if rule['load'] == 'unknown':
-                    # No source gives its load: it stands where the rule that would name it puts it, with the code.
                     self._report(rule['unknown'], [file['path']])
                     found = self._would_be(rule, file)
                     if found is None:
@@ -1161,7 +1016,7 @@ class _Session:
                     load, reason, trigger = self._memory(owner, file, load, reason, trigger, states, moved)
                 entry = self._entry(rule, file, load, states, None if owner is rule else owner['id'])
                 if owner is not rule:
-                    entry['grade'] = 'inferred'  # the place of a file whose load no source gives
+                    entry['grade'] = 'inferred'
                 entry['_sort'] = (position, file['chain'], file['pattern'], file['path'])
                 entry['_file'] = file
                 if load == 'start':
@@ -1191,21 +1046,15 @@ class _Session:
         return sections
 
     def _memory_moved(self):
-        """Whether a settings file of the project sets `autoMemoryDirectory`: the harness, in a trusted project,
-        then reads another folder, which the app does not follow."""
         if self.name != 'claude-code':
             return False
         return any(record is not None and known and 'autoMemoryDirectory' in record['facts']
                    for layer, record, known in self._claude_layers() if layer != 'user')
 
     def _memory(self, rule, file, load, reason, trigger, states, moved):
-        """A file of the memory folder; the grade is that of how the folder was found. A topic is read on demand
-        (cc-memory-topics): led to by the lines of the index that come in, or chosen by the model, with the reason
-        the index does not lead to it."""
         about = next((item for item in self.memories if item['folder'] == file['folder']), {})
         if about.get('grade') == 'inferred':
             file['inferred'] = True
-        # A folder `autoMemoryDirectory` names is the same for every working folder.
         if moved or self.memory_elsewhere and about.get('via') != 'setting':
             states.append(('memory-location', 'unknown'))
         if load == 'demand' and rule['trigger'] == 'listed':
@@ -1219,8 +1068,6 @@ class _Session:
         return load, reason, trigger
 
     def _imports(self, sections):
-        """The start entries with the files their `@` imports bring, each right after the one that imports it. A file
-        an import of theirs names that the reader found by another step, and the harness does not, is in `never`."""
         start, never = sections['start'], sections['never']
         if self.name != 'claude-code':
             return start
@@ -1242,7 +1089,6 @@ class _Session:
         def follow(importer, hops, user):
             record = self.nodes.get(importer)
             if record is None or record.get('analysis') != 'parsed':
-                # Its imports are not known.
                 self.partial['start'] = True
                 return
             for _, target in sorted(targets.get(importer, ())):
@@ -1253,7 +1099,7 @@ class _Session:
                     continue
                 seen.add(target)
                 if found['status'] == 'missing':
-                    continue  # left out, as the harness leaves it
+                    continue
                 file = {'path': target, 'node': found, 'listed': None, 'folder': posixpath.dirname(target), 'chain': 0, 'pattern': 0, 'holder': None}
                 states = [] if user or _inside(target, self.cwd) else [('import-approval', 'unknown')]
                 entry = self._entry(IMPORT, file, 'start', states)
@@ -1261,8 +1107,6 @@ class _Session:
                 entry['_file'] = file
                 result.append(entry)
                 if found['status'] != 'resolved':
-                    # Outside the scan: it may be there, with a size and imports of its own that are not known. In a
-                    # folder the scope declaration leaves out, it is there and was not read: the answer says so.
                     self.partial['start'] = True
                     if found['status'] == 'excluded':
                         self._report('import-excluded', [target])
@@ -1287,10 +1131,6 @@ class _Session:
         return result
 
     def _hook_outputs(self):
-        """Claude Code's SessionStart hooks of the settings a session reads, whose output comes in before the first
-        prompt, each a start entry of unknown size (cc-hooks-context); one whose matcher is a regular expression is
-        a line with the unknown condition `hook-matcher`. The files with hooks whose output comes in later are named
-        in a notice. None when `disableAllHooks` is on."""
         if self.name != 'claude-code':
             return []
         off, _, known = self._setting('disableAllHooks')
@@ -1318,7 +1158,6 @@ class _Session:
         return entries
 
     def _chain_limit(self, rule):
-        """(limit, value, known) of the summed ceiling of a rule's chain, the value as the configuration sets it."""
         limit = next((item for item in rule['limit'] if item['scope'] == 'chain' and item['unit'] == 'bytes'), None)
         if limit is None:
             return None, None, True
@@ -1330,7 +1169,6 @@ class _Session:
         return limit, value, True
 
     def _cut(self, sections):
-        """Apply the limits to the start files: the summed ceiling of a chain, in order, and those of one file."""
         rules = {rule['id']: rule for rule in self.table['rules']}
         used, kept, never = {}, [], sections['never']
 
@@ -1356,7 +1194,6 @@ class _Session:
                     continue
                 spent = used.get(rule['id'], 0)
                 if not known or spent is None or size is None:
-                    # Past a file of unknown size, or under a ceiling that is not known, nothing is measured.
                     used[rule['id']] = None
                     self.partial['start'] = True
                 elif spent >= ceiling:
@@ -1372,11 +1209,10 @@ class _Session:
                     continue
                 measured = lines if limit['unit'] == 'lines' else size if limit['unit'] == 'bytes' else None
                 if limit['unit'] in {'lines', 'bytes'} and measured is None:
-                    continue  # counted as incomplete with the size that is missing
+                    continue
                 if limit['effect'] == 'skip' and measured is not None and measured > limit['value']:
                     skipped = True
                 elif limit['effect'] == 'cut' and limit['unit'] == 'lines' and measured > limit['value']:
-                    # The kept lines may still be over a limit in bytes; where they end in bytes, the scan may not say.
                     held = self._line_bytes(entry, limit['value'])
                     over = next((item for item in rule['limit'] if item['scope'] == 'file' and item['unit'] == 'bytes' and item['effect'] == 'cut'
                                  and held is not None and held > item['value']), None)
@@ -1387,7 +1223,6 @@ class _Session:
                 elif limit['effect'] == 'cut' and limit['unit'] == 'bytes' and measured > limit['value']:
                     cut(entry, 'bytes', limit, 'file', None, (limit['value'], None))
                 elif limit['effect'] != 'skip' and (measured is None or limit['effect'] is None and measured > limit['value']):
-                    # Characters and tokens are not counted, but never outnumber the bytes.
                     if size is None or size > limit['value']:
                         self.partial['start'] = True
             if skipped:
@@ -1400,7 +1235,6 @@ class _Session:
             self.partial['start'] = True
 
     def _budget(self):
-        """The ceiling of the whole start chain, from the first rule that has one."""
         for rule in self.table['rules']:
             for limit in rule['limit'] if rule['load'] == 'start' else ():
                 if limit['scope'] == 'chain' and limit['unit'] == 'bytes':
@@ -1419,12 +1253,10 @@ class _Session:
     def _totals(self, sections):
         cut_folders = [folder for folder in _chain(self.root, self.cwd) if (self.nodes[folder].get('listing') or 'complete') != 'complete']
         partial = bool(cut_folders) or self.root in (self.facts.get('truncated') or ())
-        # A list outside the project that stopped at its limit may lack a file of any section.
         partial = partial or any(item.get('truncated') and self.name in item['harness'] and self.root in item['linkedTo']
                                  for item in self.lists.values())
         for item in self.facts.get('unknown') or ():
             if item.get('code') in EXTERNAL and item['code'] != 'above-unread' and self._about(item, ()):
-                # A folder that was refused or cut may hold a file of any section; a memory that was not found, one of the start.
                 if item['code'] in {'external-refused', 'external-truncated'}:
                     partial = True
                 self.partial['start'] = True
@@ -1434,7 +1266,6 @@ class _Session:
             self.partial['demand'] = True
         totals = {}
         for section in COUNTED:
-            # A line the harness may or may not load, with an unknown condition, stays out: the total is then a floor.
             counted = [entry for entry in sections[section] if not any(item['state'] == 'unknown' for item in entry.get('conditions', ()))]
             size = 0
             complete = not partial and not self.partial[section] and len(counted) == len(sections[section])
@@ -1444,7 +1275,6 @@ class _Session:
                     complete = False
                 size += cut['keptBytes'] if cut is not None and cut['keptBytes'] is not None else entry['bytes'] or 0
                 complete = complete and entry['bytes'] is not None
-            # The output of a hook is no file, and its size is not known.
             totals[section] = {'files': sum('hook' not in entry for entry in counted), 'bytes': size, 'complete': complete}
         return totals
 
@@ -1452,13 +1282,10 @@ class _Session:
         prefix = self.cwd.rstrip('/') + '/'
         return [key for key, record in self.nodes.items() if record['kind'] == 'directory' and key.startswith(prefix)]
 
-    # What the answer cannot tell.
-
     def _own_bases(self):
         return {rule['anchor'].partition(':')[2] for rule in self.table['rules'] if rule['anchor'].startswith(('user:', 'managed:'))}
 
     def _about(self, item, above):
-        """Whether an unknown of `external.collect` is about this harness and this working folder."""
         code, paths, detail = item.get('code'), item.get('paths') or [], item.get('detail') or {}
         own = self._own_bases()
         if code == 'above-unread':
@@ -1477,7 +1304,6 @@ class _Session:
         chain = set(_chain('/', self.cwd))
         if any(path in folders or path in chain for path in paths):
             return True
-        # What is left is a memory folder: its own, or the one a setting names.
         return self.name == 'claude-code' and not any(path in self.bases.values() for path in paths) and not any(
             posixpath.dirname(path) in chain or path in chain for path in paths)
 
@@ -1503,7 +1329,6 @@ class _Session:
         return notices
 
     def _data_unknowns(self):
-        """The cases of `harness.UNKNOWNS` that follow from the repository and the configuration, not from one file."""
         codes = {rule['unknown'] for rule in self.table['rules'] if rule['unknown']}
         if 'worktree-main-checkout' in codes and self.worktree:
             self._report('worktree-main-checkout', [self.repository])
@@ -1520,7 +1345,6 @@ class _Session:
         basis = self._order_basis()
         start = sections['start']
         layers = sorted((entry for entry in start if 'layer' in entry), key=lambda entry: (harness.LAYERS.index(entry['layer']), entry['_sort']))
-        # A file whose load no source gives comes after the others, with no number.
         ordered = sorted((entry for entry in start if 'layer' not in entry),
                          key=lambda entry: (undocumented(entry), entry.get('_order') or (0, *entry['_sort'])))
         sections['start'] = layers + ordered
@@ -1545,10 +1369,6 @@ class _Session:
                 'unknown': unknown, 'notes': [{'code': code, 'message': harness.note(code)} for code in self.table['notes']]}
 
     def _mark(self, sections, unknown):
-        """Each file a notice names gets its code as an unknown condition, on every line of the file (a hook's output
-        is no file); then each unknown condition gets its sentence (UNSURE). A notice about a folder, or with no path,
-        marks no line. The code of a rule of unknown load is on the line that rule makes (`_apply`) only: the same
-        file may come in another way that a source gives, as an `@` import."""
         lines = {}
         for entries in sections.values():
             for entry in entries:

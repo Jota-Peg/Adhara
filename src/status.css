@@ -1,8 +1,3 @@
-/* The right side of the bottom bar (App.tsx), the state of the scan (StatusSummary.tsx) and the counts of the
-   tools of the bar and of the Structure's header. */
-
-/* What writes (the editor's line and column, "Editing on"), then the state of the scan, at the right end, in
-   the room the tools leave. Past it it runs off the window's edge, never back over the tools. */
 html[data-theme] .app-footer .status-bar {
   position: relative;
   flex: 1 1 0;
@@ -23,7 +18,7 @@ html[data-theme] .app-footer .status-bar {
 html .app-footer .status-bar > * {
   flex: none;
 }
-/* Out of the line (App.tsx, fitStatus): still measured, out of view and of the keyboard. */
+
 html .app-footer .status-bar > [data-hidden] {
   position: absolute;
   top: 0;
@@ -31,7 +26,7 @@ html .app-footer .status-bar > [data-hidden] {
   visibility: hidden;
   pointer-events: none;
 }
-/* Only the project's name gives way, with an ellipsis; the words around it stay whole. */
+
 html .app-footer .status-bar > .status-editing-slot {
   flex: 0 1 auto;
   min-width: 0;
@@ -59,7 +54,7 @@ html .app-footer .status-scanning {
   color: var(--text);
   font-size: var(--fs-ui);
 }
-/* "N unsaved", while no open project has editing on: a link of at least 24 px. */
+
 html .app-footer .status-bar .status-link {
   display: inline-flex;
   align-items: center;
@@ -70,9 +65,6 @@ html .app-footer .status-editing-slot {
   display: inline-flex;
 }
 
-/* "Partial scan" and "Editing on" have the shape of the top bar's menus: text, no frame, the frame of that
-   family on hover (frame.css) and a soft background while open. The pencil of "Editing on" is a state, in
-   the colour of the text. */
 html[data-theme] .app-footer :is(.status-partial, .status-editing.bar-menu) {
   display: inline-flex;
   align-items: center;
@@ -93,13 +85,12 @@ html[data-theme] .app-footer .status-editing.bar-menu.active {
   background: var(--scope-soft);
   color: var(--text);
 }
-/* A partial scan: the words in the warning colour, also on hover. */
+
 html[data-theme] .app-footer .status-partial.tone-warning,
 html[data-theme] .app-footer .status-partial.tone-warning:hover {
   color: var(--tone-warning);
 }
 
-/* The count of a tool, one format for all ("Audit · 5"): muted, or the tone of the strongest observation. */
 html .app-footer .dock-tools > button .tool-count {
   color: var(--muted);
   font-variant-numeric: tabular-nums;

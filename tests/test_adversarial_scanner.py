@@ -1,4 +1,3 @@
-"""Independent negative controls for audit trust, using only disposable agents."""
 import hashlib
 import os
 import random
@@ -30,8 +29,6 @@ class AdversarialScannerTests(unittest.TestCase):
         return str(path)
 
     def test_case_insensitive_text_extensions_preserve_json_evidence(self):
-        # Manifest keys are read only in a manifest: an upper-case .JSON is still parsed,
-        # and its key is counted as ignored instead of becoming a relation.
         self.write('AGENTS.md', '# Fictional agent\n')
         target = self.write('guide.md', '# Guide\n')
         document = '{\n  "instructions": "guide.md"\n}\n'
@@ -81,7 +78,6 @@ class AdversarialScannerTests(unittest.TestCase):
         self.assertEqual(next(n for n in second['nodes'] if n['id'] == target)['analysis'], 'parsed')
         edge1 = next(e for e in first['edges'] if e['source'] == source)
         edge2 = next(e for e in second['edges'] if e['source'] == source)
-        # Same evidence and identity; only the resolution mode reflects the opened root.
         self.assertEqual((edge1['resolvedBy'], edge2['resolvedBy']), (None, 'file'))
         self.assertEqual({k: v for k, v in edge1.items() if k != 'resolvedBy'}, {k: v for k, v in edge2.items() if k != 'resolvedBy'})
         self.assertEqual(find_path(second, source, following)['nodes'], [source, target, following])
@@ -135,7 +131,6 @@ class AdversarialScannerTests(unittest.TestCase):
         self.assertEqual(nodes[too_large]['analysis'], 'skipped')
         self.assertEqual(nodes[str(invalid)]['analysis'], 'skipped')
         self.assertEqual(model['stats']['parsed'], 2)
-        # Above MAX_BYTES: one finding per file; left out by the reading budget: one per root.
         self.assertEqual({i['node'] for i in model['issues'] if i['code'] == 'limit'}, {too_large, str(self.root)})
         budget = next(i for i in model['issues'] if i['code'] == 'limit' and i['node'] == str(self.root))
         self.assertEqual((budget['count'], budget['bytes'], budget['byTopLevel']), (1, 2, {'.': 1}))
@@ -162,7 +157,6 @@ class AdversarialScannerTests(unittest.TestCase):
         self.assertEqual(before, snapshot())
 
     def test_bfs_matches_independent_all_pairs_distance_oracle(self):
-        # The oracle is Floyd-Warshall, independent of the production BFS.
         rng = random.Random(20260929)
         count = 9
         links = {(a, b) for a in range(count) for b in range(count) if a != b and rng.random() < .17}
@@ -206,8 +200,6 @@ class AdversarialScannerTests(unittest.TestCase):
 
 
 class PinnedDirectoryTests(unittest.TestCase):
-    """The one descriptor walk that the reader and the creation share."""
-
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='aae-pinned-')
         self.base = Path(self.temporary.name)
@@ -275,8 +267,6 @@ class PinnedDirectoryTests(unittest.TestCase):
             self.assertNoDescriptorLeft()
 
     def test_component_swapped_between_two_opens_does_not_redirect_the_walk(self):
-        # `real` is swapped for a link right after it is opened: the next opens go through
-        # the descriptor already held, so the walk ends in the original folder.
         original_open, swapped = os.open, []
         expected = (self.base / 'real' / 'inner').stat()
 

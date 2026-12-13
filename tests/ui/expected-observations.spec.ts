@@ -18,10 +18,6 @@ import {
   writeTree,
 } from './helpers';
 
-/**
- * The Summary's targets not found, with what its row says beside the number; then the Audit, which stays in
- * the tools panel under the Summary's box, with its files open.
- */
 async function expectUnresolved(page: Page, count: string, detail: string) {
   await openSummary(page, 'references');
   const row = summaryRow(page, 'unresolved');
@@ -34,12 +30,6 @@ async function expectUnresolved(page: Page, count: string, detail: string) {
   await openAllAuditFiles(page);
 }
 
-// "Marcar como esperada", end to end on a server of its own (port chosen by the system, temporary state),
-// so the server can be restarted with the same state: mark with a reason (the item leaves the active counts
-// and goes to "Esperadas"), lines inserted above and Reler keep the mark, a new observation already marked
-// is "esperada" in Alterações, a new written destination brings it back as active and leaves the old mark
-// orphan, undo, and the mark survives a restart. The declared-scope snippet is offered for a missing
-// destination and never for an ambiguity.
 const files: Record<string, string> = {
   'CLAUDE.md':
     '# Loja\n[Guia](docs/guia.md)\n[Relatório](out/relatorio.md) e [Falta](docs/falta.md)\n',
@@ -58,7 +48,6 @@ function fixture() {
   return { base, root, state };
 }
 
-/** A server of this test only: `--port 0`, the URL printed at start, request logs discarded. */
 async function startServer(state: string) {
   const child = spawn('python3', ['server/main.py', '--port', '0', '--state-dir', state], {
     cwd: process.cwd(),
@@ -90,7 +79,6 @@ async function stopServer(child: ChildProcess) {
   await exited;
 }
 
-/** Text color against the first opaque background up the tree. */
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -109,8 +97,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
   page.on('pageerror', (error) => errors.push(error.message));
   const { base, root, state } = fixture();
   const claude = join(root, 'CLAUDE.md');
-  // As the storageState of playwright.config.ts, which only reaches the suite's server (the server of
-  // this test has another origin): the tour seen and, TRANSITIONAL, the Portuguese.
   await page.addInitScript(() => {
     localStorage.setItem('aae-lang', 'pt');
     localStorage.setItem('aae-tour', 'seen');
@@ -128,7 +114,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     ).toBe(200);
     await page.goto(server.url);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    // Home lists the projects, without the explorer: the tree is in the project.
     await enterProject(page);
     const explorer = page.locator('.explorer');
     const treeRow = (path: string) =>
@@ -138,7 +123,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     const audit = page.locator('.audit-content');
     const summary = audit.locator('.audit-summary');
     const total = auditTab(page, 'Todas');
-    /** Opens the line of the audit whose accessible name starts with `subject` (one line open at a time). */
     const openLine = async (subject: string) => {
       await openAllAuditFiles(page);
       const escaped = subject.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
@@ -155,21 +139,17 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
       expect((await reading).status()).toBe(200);
     };
 
-    // Before: 6 observations in 5 files, 2 unresolved destinations, CLAUDE.md with 2.
     await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
     await showAudit(page, 'Todas');
     await expect(total).toHaveText('Todas 6');
     await expect(summary).not.toContainText('esperada');
     await expect(treeRow(claude).locator('.observation-marker')).toHaveText('2');
-    // Only CLAUDE.md has problems or warnings; the others have info items, which this filter leaves out.
     await expect(chips.getByRole('button', { name: /^Com observações/ })).toHaveText(
       'Com observações · 1',
     );
     await expectUnresolved(page, '2', '');
     await expect(expectedSection).toHaveCount(0);
 
-    // Two references on the same line: the accessible name of each line says code and destination; the
-    // action lives in the open line, and says the same.
     await expect(
       audit.getByRole('button', {
         name: 'Ver detalhe: Referência ausente (docs/falta.md) em CLAUDE.md:3',
@@ -180,31 +160,24 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     const markRelatorio = audit.getByRole('button', {
       name: 'Marcar como esperada: Referência ausente (out/relatorio.md) em CLAUDE.md:3',
     });
-    // Escape cancels the inline form without marking anything.
     await markRelatorio.click();
     const form = audit.getByRole('form', {
       name: 'Marcar como esperada: Referência ausente (out/relatorio.md) em CLAUDE.md:3',
     });
     await expect(form.getByLabel('Motivo (opcional)')).toBeFocused();
-    // 500 characters counted as the server counts them (code points): an emoji is one.
     await form.getByLabel('Motivo (opcional)').fill('😀'.repeat(501));
     await expect(form.getByLabel('Motivo (opcional)')).toHaveValue('😀'.repeat(500));
-    // No sentence beyond the field: that the CLI keeps reporting it is in the user guide.
     await expect(form.locator('p')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(form).toHaveCount(0);
-    // Cancelled, the focus goes back to the button that opened the form.
     await expect(markRelatorio).toBeFocused();
     await expect(total).toHaveText('Todas 6');
 
-    // 1. Mark with a reason: out of the main list and the counts, into "Esperadas" (collapsed).
     await markRelatorio.click();
     await expect(form.getByLabel('Motivo (opcional)')).toHaveValue('');
-    // The field alone: no example in it and no count of characters.
     await expect(form.getByLabel('Motivo (opcional)')).not.toHaveAttribute('placeholder', /.*/);
     await form.getByLabel('Motivo (opcional)').fill('Criado pelo agente durante a execução');
     await expect(form).not.toContainText('/500');
-    // No sentence about the CLI under the field.
     await expect(form).not.toContainText('aae');
     await inBothThemes(page, ['.expected-form label'], 'expected-form');
     await form.getByRole('button', { name: 'Marcar como esperada', exact: true }).click();
@@ -217,14 +190,11 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(summary).not.toContainText('sem observação correspondente');
     await expect(markRelatorio).toHaveCount(0);
     await expect(treeRow(claude).locator('.observation-marker')).toHaveText('1');
-    // The CLI still reports it; the screen does not mention the CLI.
     await expect(audit).not.toContainText('aae audit');
-    // The Summary counts the target apart, as expected.
     await openSummary(page, 'references');
     const unresolved = summaryRow(page, 'unresolved');
     await expect(unresolved.locator('.summary-number')).toHaveText('1');
     await expect(unresolved.locator('.summary-detail')).toHaveText('+1 esperado');
-    // The Summary's link opens the unresolved references; why the count went down is in the user guide.
     await footer.click();
     await expect(audit.locator('.unresolved-note')).toHaveCount(0);
     await expect(audit).not.toContainText('fica fora da contagem');
@@ -240,22 +210,17 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(marked.locator('.expected-note')).toHaveText(
       /^Marcada como esperada em \d{2}\/\d{2}\/\d{4}: “?Criado pelo agente durante a execução”?Desmarcar$/,
     );
-    // Marked, it is still explained, with "Declarar no projeto".
     await marked
       .getByRole('button', {
         name: 'Ver detalhe: Referência ausente (out/relatorio.md) em CLAUDE.md:3',
       })
       .click();
-    // The declaration is closed until clicked, as in the open line.
     await expect(marked.locator('.diagnosis-scope')).toHaveCount(0);
     await marked.getByRole('button', { name: 'Declarar no projeto…' }).click();
     await expect(marked.locator('.diagnosis-scope .scope-choice')).toBeVisible();
     await marked.getByRole('button', { name: /^Ocultar detalhe/ }).click();
-    // The reason goes to the app state only.
     expect(readFileSync(claude, 'utf8')).toBe(files['CLAUDE.md']);
 
-    // From the inspector, by keyboard: the only observation of notas/solto.md (informative, so its group
-    // starts collapsed, and the file has no marker); marked, it leaves its group.
     const solto = join(root, 'notas/solto.md');
     await explorer.getByRole('button', { name: 'Expandir pasta notas' }).click();
     await expect(treeRow(solto)).toBeVisible();
@@ -282,23 +247,18 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await inspectorMark.focus();
     await page.keyboard.press('Enter');
     await expect(block.getByLabel('Motivo (opcional)')).toBeFocused();
-    // No v1 pattern says "not for the agent": no link to a declaration in the form.
     await expect(block.locator('.expected-scope-link')).toHaveCount(0);
     await page.keyboard.press('Enter');
-    // Only the marked one is left: the count says so, muted.
     await expect(page.locator('.inspector .observations-open')).toHaveText('1 esperada');
     await expect(group).toHaveCount(0);
-    // The marked group opens on the occurrence just marked, with the undo.
     const markedGroup = block.locator('.observation-group.expected');
     await expect(markedGroup.locator('.observation-group-head')).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    // The group says "marked as expected": the note keeps the date, the reason and the undo.
     await expect(block.locator('.file-observation.expected .expected-note')).toHaveText(
       /^\d{2}\/\d{2}\/\d{4} \(sem motivo\)Desmarcar$/,
     );
-    // Still explained after marking; for a plain file the declaration, opened on click, says why none fits.
     await expect(block.locator('.diagnosis-scope')).toHaveCount(0);
     await block.getByRole('button', { name: 'Declarar no projeto…' }).click();
     await expect(block.locator('.file-observation.expected .diagnosis-scope')).toContainText(
@@ -311,7 +271,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(total).toHaveText('Todas 4');
     await expect(summary).toContainText('2 esperadas');
 
-    // 2. Lines inserted above on disk, then Reler: still marked (the key has no line).
     writeFileSync(
       claude,
       readFileSync(claude, 'utf8').replace('# Loja\n', '# Loja\n\nUma linha nova.\nOutra.\n'),
@@ -325,7 +284,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(orphans).toHaveCount(0);
     await expectUnresolved(page, '1', '+1 esperado');
 
-    // A new observation marked as expected is "esperada" in Alterações, in the neutral tone.
     writeFileSync(claude, readFileSync(claude, 'utf8') + '[Novo](out/novo.md)\n');
     await reread();
     await openLine('Referência ausente (out/novo.md) em CLAUDE.md:7');
@@ -344,7 +302,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(novo.locator('.change-tag')).toHaveClass(/expected/);
     await expect(novo).toContainText('marcada como esperada em');
     await expect(novo).toContainText('Saída do agente');
-    // A term at zero is not written.
     await expect(changes.locator('h3')).toContainText('1 esperada');
     await expect(changes.locator('h3')).not.toContainText('0 novas');
     const fileSection = page.locator('.changes-section[aria-label="Arquivos"]');
@@ -356,7 +313,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await inBothThemes(page, ['.change-tag.expected'], 'expected-changes');
     await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
 
-    // 3. The written destination changes: active again, and the old mark has no observation.
     writeFileSync(
       claude,
       readFileSync(claude, 'utf8').replace('out/relatorio.md', 'out/relatorio-final.md'),
@@ -371,8 +327,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(expectedSection.locator('summary')).toContainText('Esperadas (2)');
     await expect(orphans.locator('summary')).toContainText('Marcações sem observação (1)');
     await expectUnresolved(page, '2', '+1 esperado');
-    // Reopened after visiting Alterações (or the Summary): the sections start collapsed again; the counts in the header
-    // (expected apart from the marks without observation) open them and scroll to them.
     await expect(orphans).not.toHaveAttribute('open', /.*/);
     await expect(expectedSection).not.toHaveAttribute('open', /.*/);
     await expect(summary).toContainText('2 esperadas · 1 sem observação correspondente');
@@ -395,7 +349,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
       'expected-sections',
     );
 
-    // 4. Undo: back to active; the orphan mark is removed only on request.
     await expectedSection
       .getByRole('button', {
         name: 'Desmarcar: Referência ausente (out/novo.md) em CLAUDE.md:7',
@@ -408,7 +361,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
       }),
     ).toBeVisible();
     await expect(expectedSection.locator('summary')).toContainText('Esperadas (1)');
-    // Marking again in this session brings back the reason of the undone mark.
     await openLine('Referência ausente (out/novo.md) em CLAUDE.md:7');
     await audit
       .getByRole('button', {
@@ -421,16 +373,13 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(orphans).toHaveCount(0);
     await expect(summary).toContainText('1 esperada');
     await expect(summary).not.toContainText('sem observação correspondente');
-    // The Summary counts the target again at once, before any new reading.
     await expectUnresolved(page, '3', '');
-    // The confirmation speaks of this reading: an edit on disk and a new reading clear it.
     await expect(audit.locator('.audit-expected-status')).toContainText('Marcação removida');
     writeFileSync(join(root, 'notas/nova.md'), '# Nova\n');
     await reread();
     await expect(audit.locator('.audit-expected-status')).toHaveCount(0);
     await expectUnresolved(page, '3', '');
 
-    // 5. Restart the server with the same state: the mark is still there.
     await stopServer(server.child);
     server = await startServer(state);
     await page.goto(server.url);
@@ -441,39 +390,30 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expectedSection.locator('summary').click();
     await expect(expectedSection.locator('.audit-expected-item')).toHaveCount(1);
     await expect(expectedSection.locator('.audit-expected-item')).toContainText('notas/solto.md');
-    // In the section of the expected ones each line says when it was marked, and nothing about a missing
-    // reason.
     await expect(expectedSection.locator('.expected-note')).toContainText(
       'Marcada como esperada em',
     );
     await expect(expectedSection.locator('.expected-note')).not.toContainText('sem motivo');
-    // The line itself does not say "esperada" again: the section does.
     await expect(expectedSection.locator('.audit-row.expected')).not.toContainText('esperada');
     await expect(expectedSection.locator('.audit-row.expected svg')).toHaveCount(1);
     await expect(treeRow(solto).locator('.observation-marker')).toHaveCount(0);
 
-    // The declared-scope snippet: for a missing destination, never for an ambiguity.
     await openLine('Nome com vários arquivos possíveis (c.md)');
     await expect(audit.locator('.audit-observations .diagnosis')).toHaveCount(1);
     await expect(audit.getByRole('button', { name: 'Declarar no projeto…' })).toHaveCount(0);
     await expect(audit.locator('.diagnosis-scope')).toHaveCount(0);
     await openLine('Referência ausente (out/relatorio-final.md)');
     await expect(audit.locator('.audit-observations .diagnosis')).toHaveCount(1);
-    // The declaration starts closed, under its action.
     await expect(audit.locator('.diagnosis-scope')).toHaveCount(0);
     await audit.getByRole('button', { name: 'Declarar no projeto…' }).click();
     const scope = audit.locator('.diagnosis-scope');
     await expect(scope).toHaveCount(1);
-    // Two readings of a missing destination, chosen explicitly; the snippet follows the choice.
-    // Before the choice, only the options: no snippet and no sentence.
     await expect(scope.locator('.scope-place')).toHaveCount(0);
     await expect(scope.locator('pre')).toHaveCount(0);
     await scope.getByLabel(/^Gerado na execução/).check();
     const snippet = '{\n  "scope": {\n    "version": 1,\n    "runtimeWorkspace": ["out/"]\n  }\n}';
     expect(JSON.parse(await scope.locator('pre code').innerText())).toEqual(JSON.parse(snippet));
     await expect(scope.locator('pre code')).toHaveText(snippet);
-    // One sentence: where the snippet goes, under the project's name. What a declaration changes and
-    // proves is in the user guide, not here.
     await expect(scope.locator('.scope-place > p')).toHaveText(
       'No projeto loja: Crie agent-architecture.json na raiz de loja com este conteúdo:',
     );
@@ -499,7 +439,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await expect(scope.locator('pre code')).toHaveText(local);
     await copy.click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(local);
-    // The snippet wraps: nothing hidden behind a horizontal scroll.
     const code = scope.locator('pre code');
     expect(await code.evaluate((element) => getComputedStyle(element).whiteSpace)).toBe('pre-wrap');
     expect(
@@ -513,7 +452,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
       'scope',
     );
 
-    // With agent-architecture.json already declaring another list, the edit says where the pattern goes.
     writeFileSync(
       join(root, 'agent-architecture.json'),
       JSON.stringify({ scope: { version: 1, localFiles: ['config/*.local.json'] } }),
@@ -534,10 +472,8 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     );
     await expect(scope.locator('pre code')).toHaveText('"out/"');
 
-    // The interface never wrote into the inspected root: only the edits made by this test.
     expect(readFileSync(join(root, 'docs/guia.md'), 'utf8')).toBe(files['docs/guia.md']);
     expect(readFileSync(solto, 'utf8')).toBe(files['notas/solto.md']);
-    // The mark lives in the app state: one entry of this project, by its stable key.
     const saved = JSON.parse(readFileSync(join(state, 'workspace.json'), 'utf8')).expected;
     expect(Object.keys(saved)).toEqual([root]);
     expect(Object.values(saved[root])).toEqual([
@@ -551,9 +487,6 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
   }
 });
 
-// A mark of the project, in the `expected` list of its agent-architecture.json: the observation leaves the
-// active counts as one marked in the app does, and its line says the reason and where it comes from, with no
-// "Desmarcar" (the mark changes in the file). The counts agree with `aae audit` of the same folder.
 test('a project mark of agent-architecture.json: in "Esperadas" with its reason, out of the counts, without Desmarcar', async ({
   page,
 }) => {
@@ -597,7 +530,6 @@ test('a project mark of agent-architecture.json: in "Esperadas" with its reason,
     const audit = page.locator('.audit-content');
     await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
     await showAudit(page, 'Todas');
-    // The 6 observations of the folder, less the one the project marks.
     await expect(auditTab(page, 'Todas')).toHaveText('Todas 5');
     await expect(audit.locator('.audit-summary')).toContainText('1 esperada');
     const section = audit.locator('details.audit-expected:not(.audit-orphans)');
@@ -610,7 +542,6 @@ test('a project mark of agent-architecture.json: in "Esperadas" with its reason,
       /^Em agent-architecture\.json: “?Criado pelo agente durante a execução”?$/,
     );
     await expect(marked.getByRole('button', { name: 'Desmarcar' })).toHaveCount(0);
-    // The other missing destination of the same line stays active.
     await openAllAuditFiles(page);
     await expect(
       audit.getByRole('button', {
@@ -622,13 +553,11 @@ test('a project mark of agent-architecture.json: in "Esperadas" with its reason,
         name: 'Ver detalhe: Referência ausente (out/relatorio.md) em CLAUDE.md:3',
       }),
     ).toHaveCount(1);
-    // The Summary counts the target apart, as expected.
     await openSummary(page, 'references');
     const unresolved = summaryRow(page, 'unresolved');
     await expect(unresolved.locator('.summary-number')).toHaveText('1');
     await expect(unresolved.locator('.summary-detail')).toHaveText('+1 esperado');
     await closeSummary(page);
-    // The app wrote nothing in the project, and kept no mark of its own.
     expect(readFileSync(manifest, 'utf8')).toBe(text);
     expect(readFileSync(join(root, 'CLAUDE.md'), 'utf8')).toBe(files['CLAUDE.md']);
     expect(JSON.parse(readFileSync(join(state, 'workspace.json'), 'utf8')).expected ?? {}).toEqual(

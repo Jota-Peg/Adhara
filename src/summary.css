@@ -1,6 +1,3 @@
-/* The Summary (SummaryPanel.tsx): the tabs in the form of the Audit's levels, then lists with columns, as the
-   Structure and Home: the name, what it counts or is, and the number aligned on the right. Rows of 30 px (24 px
-   in a short window), no box, card or icon; only a number that is a warning takes its colour. */
 html .summary-content {
   display: flex;
   flex-direction: column;
@@ -46,8 +43,7 @@ html .summary-block > ul {
   padding: 0;
   list-style: none;
 }
-/* The rows: one grid, name, detail, number; the detail gives way first, cut with an ellipsis and whole in
-   its tooltip. The heading says what the block counts, whole, with its number at the same right edge. */
+
 html .summary-row {
   display: grid;
   grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) minmax(4.5rem, max-content);
@@ -57,7 +53,7 @@ html .summary-row {
   margin: 0;
   padding: 0 12px 0 26px;
 }
-/* Above dark.css, which lights every heading of the dark theme. */
+
 html[data-theme] .summary-heading {
   display: flex;
   align-items: center;
@@ -114,7 +110,7 @@ html .summary-number.tone-problem {
 html .summary-row.is-nested {
   padding-left: 44px;
 }
-/* The block of the project has no heading: its rows start at the edge of the headings. */
+
 html .summary-block[data-block='project-references'] .summary-row {
   padding-left: 12px;
 }
@@ -122,8 +118,7 @@ html .summary-path {
   font-family: var(--font-mono);
   font-size: var(--fs-meta);
 }
-/* Text buttons: underlined in both themes, with a target of at least 24 px; the toggle of a list has the
-   chevron of the Structure and no underline. */
+
 html[data-theme] .summary-content button:is(.summary-link, .summary-toggle) {
   display: inline-flex;
   align-items: center;
@@ -148,7 +143,7 @@ html[data-theme] .summary-content button:is(.summary-link, .summary-toggle):hove
   background: transparent;
   color: var(--accent);
 }
-/* The chevron of a row whose list opens sits in the row's indent, so the names stay in one column. */
+
 html[data-theme] .summary-content button.summary-toggle {
   gap: 3px;
   margin-left: -16px;
@@ -167,7 +162,6 @@ html[data-theme] .summary-content button:is(.summary-link, .summary-toggle):focu
   outline-offset: 1px;
 }
 
-/* The box of the Summary: the surface of the menus, under its button of the top bar, scrolling inside. */
 html[data-theme] .summary-popover {
   position: fixed;
   z-index: 30;
@@ -189,7 +183,7 @@ html .summary-popover-title {
 html .summary-popover-title > strong {
   font-weight: 600;
 }
-/* The name column holds the longest name whole, in both languages. */
+
 html .summary-popover .summary-row {
   grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(3.5rem, max-content);
 }

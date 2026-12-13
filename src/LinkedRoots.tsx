@@ -7,11 +7,6 @@ import { within } from './scopeNavigation';
 import type { Model } from './types';
 import './context.css';
 
-/**
- * The bases outside the opened projects (memory, user folder, a folder above) that serve the project of
- * the selection, pinned to the foot of the explorer. Each lists only the files the harness reads, by
- * their path in the base; a click opens the file in the inspector.
- */
 export default function LinkedRoots({
   model,
   selected,
@@ -25,7 +20,6 @@ export default function LinkedRoots({
   const [shut, setShut] = useState(() => window.innerHeight < 600);
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const chosen = model.nodes.find((node) => node.id === selected);
-  // A file of a base keeps the group of the project it was opened from.
   const [last, setLast] = useState('');
   const project =
     model.roots.find((root) => within(selected, root.path)) ??
@@ -60,7 +54,6 @@ export default function LinkedRoots({
       {!shut && (
         <div className="linked-list">
           {linked.map((root) => {
-            // The base of the selected file opens by itself, so the selection is always in view.
             const open = opened.has(root.path) || chosen?.listRoot === root.path;
             const label = externalLabel(root);
             const toggle = () =>

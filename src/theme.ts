@@ -17,16 +17,12 @@ export function applyTheme(theme: Theme) {
   try {
     localStorage.setItem('aae-theme', theme);
   } catch {
-    /* Still usable without storage. */
+    // The theme still applies for this session.
   }
 }
 
 applyTheme(readTheme());
 
-/**
- * Durations of the motion that JavaScript drives (the CSS ones are the `--motion-*` variables of
- * style.css): the map moving to a new framing. Zero when the system asks for reduced motion.
- */
 export const MAP_GLIDE_MS = 240;
 export function reducedMotion() {
   return matchMedia('(prefers-reduced-motion: reduce)').matches;

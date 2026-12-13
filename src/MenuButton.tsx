@@ -8,23 +8,15 @@ export type MenuAction = {
   icon?: LucideIcon;
   tone?: 'problem' | 'warning';
   shortcut?: string;
-  /** Still reached by the arrows, with the reason in `title`. */
   disabled?: boolean;
-  /** A fact to read, not an action: reached by the arrows. */
   info?: boolean;
   title?: string;
-  /** The language of the label when it is not the interface's. */
   lang?: string;
-  /** A second line under the label, muted and cut at its start (a path). */
   detail?: string;
-  /** A rule above the item: the facts after the actions. */
   separator?: boolean;
   onSelect: () => void;
 };
-/**
- * Menu button of the bars. Arrows, Home and End move between the actions; Esc (focus returns to the
- * button), Tab or a click outside closes it. The list is fixed to the window so no bar clips it.
- */
+
 export function MenuButton({
   id,
   label,
@@ -42,18 +34,15 @@ export function MenuButton({
 }: {
   id: string;
   label: string;
-  /** What the button shows when it is the label's words with a part styled apart; `label` names the menu. */
   content?: ReactNode;
   title?: string;
   icon: LucideIcon;
   arrow?: boolean;
   active?: boolean;
-  /** The name only for screen readers. */
   hideLabel?: boolean;
   align?: 'left' | 'right';
   above?: boolean;
   className?: string;
-  /** The step of the first-run tour that points to this button (`data-tour`). */
   tour?: string;
   actions: MenuAction[];
 }) {

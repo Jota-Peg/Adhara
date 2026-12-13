@@ -15,10 +15,6 @@ import {
 } from './helpers';
 import { runMenuAction, runMoreAction, runProjectsAction } from './more-menu';
 
-// Home is the list of projects (open ones, then the saved and closed ones), without the explorer;
-// the × of a row and of Abrir projeto forgets the project after the app's confirmation dialog, which
-// offers to erase its notes too; the view of a project has only –, which hides it.
-
 const files: Record<string, string> = {
   'loja/AGENTS.md': '# Loja\n[Guia](docs/guia.md)\n[Falta](docs/falta.md)\n',
   'loja/docs/guia.md': '# Guia\n',
@@ -44,7 +40,7 @@ function fixture() {
     sumido: at('sumido'),
   };
 }
-/** Every entry of a tree with its mode, size, modification time and bytes: what forgetting must not touch. */
+
 function disk(root: string) {
   const entries: Record<string, string> = {};
   const walk = (folder: string) => {
@@ -72,12 +68,11 @@ async function api(page: Page, base = '') {
     return response.json();
   };
 }
-/** Only these projects open, in this order; `closed` saved but closed. Other tests leave theirs saved. */
+
 async function only(page: Page, open: string[], closed: string[] = []) {
   const call = await api(page);
   const workspace = await call('workspace');
   for (const root of workspace.roots) await call('close', { path: root.path });
-  // What earlier tests left saved goes, so that the list holds only this test's projects.
   for (const item of workspace.savedCases)
     if (![...open, ...closed].includes(item.path)) await call('forget', { path: item.path });
   for (const path of closed) {
@@ -87,7 +82,7 @@ async function only(page: Page, open: string[], closed: string[] = []) {
   for (const path of open) await call('open', { path });
   return call;
 }
-/** What forgetting may change in the app state: the projects, the saved list and the notes. */
+
 async function state(call: (operation: string) => Promise<any>) {
   const workspace = await call('workspace');
   return {
@@ -117,7 +112,6 @@ test('Home is the list of projects: open ones with their numbers, then the saved
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const paths = fixture();
-  // A project in a long path: its folder is cut at the start in the row.
   const deep = join(
     paths.base,
     'uma-pasta-com-um-nome-bem-comprido',
@@ -140,7 +134,6 @@ test('Home is the list of projects: open ones with their numbers, then the saved
   await expect(homeList(page).locator('.structure-grid')).toHaveText(
     /^\s*Pasta\s*Arquivos\s*Instruções\s*Observações\s*$/,
   );
-  // Files, instruction files and observations of each project (the folder of a missing target is no file).
   const numbers = async (path: string) =>
     (await row(page, path).locator('.structure-count > [aria-hidden]').allTextContents()).map(
       Number,
@@ -157,7 +150,6 @@ test('Home is the list of projects: open ones with their numbers, then the saved
     /Abrir na Auditoria$/,
   );
   await expect(row(page, paths.outro).locator('.observation-marker')).toHaveCount(0);
-  // Below, the saved and closed ones, with only name and folder; an unavailable folder says so.
   await expect(homeList(page).locator('.home-group')).toHaveText('Salvos e fechados');
   await expect(page.locator('.home-row.is-closed .structure-open > span')).toHaveText([
     'fechado',
@@ -169,7 +161,6 @@ test('Home is the list of projects: open ones with their numbers, then the saved
   await expect(
     row(page, paths.sumido).getByRole('button', { name: 'Abrir projeto sumido' }),
   ).toBeDisabled();
-  // Every row, open or closed, has its × at the end, always in view, named for its project.
   for (const [path, name] of [
     [paths.loja, 'loja'],
     [paths.outro, 'outro'],
@@ -188,7 +179,6 @@ test('Home is the list of projects: open ones with their numbers, then the saved
     expect(b.width).toBeGreaterThanOrEqual(24);
     expect(b.height).toBeGreaterThanOrEqual(24);
   }
-  // A long folder is cut at the start (its end stays visible), whole in the tooltip.
   const path = row(page, deep).locator('.home-path');
   await expect(path).toHaveAttribute('title', deep);
   const cut = await path.evaluate((cell) => {
@@ -203,7 +193,6 @@ test('Home is the list of projects: open ones with their numbers, then the saved
   expect(cut.overflow).toBe(true);
   expect(cut.start, 'the start of the path is cut').toBeLessThan(0);
   expect(Math.abs(cut.end), 'the end of the path is in view').toBeLessThanOrEqual(1);
-  // Rows of a list, not cards: no outline, radius, shadow or coloured edge; one surface.
   const shapes = await page.locator('.home-row').evaluateAll((rows) =>
     rows.map((element) => {
       const style = getComputedStyle(element);
@@ -217,7 +206,6 @@ test('Home is the list of projects: open ones with their numbers, then the saved
     ),
   );
   expect(backgrounds[0]).toBe(backgrounds[1]);
-  // The same height, letter and number columns as the Structure.
   const listed = await page
     .locator('.home-row')
     .evaluateAll((rows) => rows.map((element) => element.getBoundingClientRect().height));
@@ -238,14 +226,12 @@ test('Home is the list of projects: open ones with their numbers, then the saved
       });
   const home = await look('.home-row');
   await page.screenshot({ path: test.info().outputPath('home-list-dark.png') });
-  // Anywhere on an open row goes to the Structure of its root.
   await row(page, paths.outro).locator('.structure-count').first().click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('outro');
   await expect(page.getByRole('region', { name: 'Estrutura de outro' })).toBeVisible();
   await expect(homeList(page)).toHaveCount(0);
   const structure = await look('.structure-row');
   expect(home).toEqual(structure);
-  // A closed row opens its project, in the Structure of its root.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await row(page, paths.fechado).locator('.home-path').click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('fechado');
@@ -261,7 +247,6 @@ test('Home: no saved project keeps the first-use screen; the explorer and the in
   const paths = fixture();
   await only(page, []);
   await page.goto('/');
-  // Without projects, the screen of today: a sentence, Adicionar pasta (primary), Nova arquitetura.
   await expect(page.locator('.welcome-content > p')).toHaveText('Nenhum projeto salvo.');
   await expect(page.locator('.welcome-actions').getByRole('button')).toHaveText([
     'Adicionar pasta',
@@ -269,7 +254,6 @@ test('Home: no saved project keeps the first-use screen; the explorer and the in
   ]);
   await expect(page.locator('.welcome-actions button.primary')).toHaveText('Adicionar pasta');
   await expect(homeList(page)).toHaveCount(0);
-  // With the explorer and the inspector open in the saved layout.
   await only(page, [paths.loja, paths.outro]);
   await page.evaluate(() =>
     localStorage.setItem(
@@ -285,8 +269,6 @@ test('Home: no saved project keeps the first-use screen; the explorer and the in
   const center = await box(page.locator('.home'));
   expect(center.x).toBe(shell.x);
   expect(center.width).toBe(shell.width);
-  // Out by default, the explorer and the inspector come in on Home only when asked for: the button of
-  // the explorer is not pressed, and Mais offers to show them.
   const toggle = page
     .locator('.app-header')
     .getByRole('button', { name: 'Explorador', exact: true });
@@ -302,16 +284,13 @@ test('Home: no saved project keeps the first-use screen; the explorer and the in
   await page.keyboard.press('Control+b');
   await expect(page.locator('.explorer')).toBeHidden();
   await expect((await box(page.locator('.home'))).width).toBe(shell.width);
-  // Leaving Home: both come back, as the saved layout has them.
   await row(page, paths.loja).click();
   await expect(page.locator('.explorer')).toBeVisible();
   await expect(page.locator('.inspector')).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  // Back on Home (the house button), they are out again, whatever was asked for there before.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await expect(page.locator('.explorer')).toBeHidden();
   await expect(page.locator('.inspector')).toHaveCount(0);
-  // And with the explorer collapsed by the user, it stays collapsed after Home.
   await row(page, paths.loja).click();
   await page.keyboard.press('Control+b');
   await expect(page.locator('.explorer')).toBeHidden();
@@ -321,8 +300,6 @@ test('Home: no saved project keeps the first-use screen; the explorer and the in
   await expect(page.getByRole('region', { name: 'Estrutura de outro' })).toBeVisible();
   await expect(page.locator('.explorer')).toBeHidden();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  // Ctrl+K on Home: the search lives in the explorer, which comes in over Home; a file found there
-  // leaves Home on its map, as from no view.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await page.keyboard.press('Control+k');
   await expect(page.getByLabel('Buscar arquivos')).toBeFocused();
@@ -342,7 +319,6 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   page.on('pageerror', (error) => errors.push(error.message));
   const paths = fixture();
   const call = await only(page, [paths.loja, paths.pagamentos, paths.outro]);
-  // Two notes of loja, one in its nested project (inside both saved projects: neither counts it).
   const notes = {
     [join(paths.loja, 'AGENTS.md')]: 'nota da loja',
     [join(paths.loja, 'docs/guia.md')]: 'outra nota da loja',
@@ -352,7 +328,6 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   const before = disk(paths.base);
   await page.goto('/');
   const start = await state(call);
-  // The × opens the dialog of the app, small, with Cancel in focus and short sentences.
   await forgetButton(row(page, paths.loja), 'loja').click();
   const dialog = confirmation(page, 'loja');
   await expect(dialog).toBeVisible();
@@ -362,7 +337,6 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   await expect(dialog.locator('.confirm-body > p').first()).toHaveText(
     'A leitura salva, as marcações de “esperada” e a permissão de edição deste projeto são apagadas. A pasta e os arquivos no disco não são tocados.',
   );
-  // The option, unchecked, with the real number of notes; unchecked, no sentence.
   const option = dialog.getByRole('checkbox', {
     name: 'Apagar também as 2 anotações deste projeto',
   });
@@ -374,7 +348,6 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   expect(await state(call)).toEqual(start);
-  // Cancel changes nothing; the box comes back unchecked each time.
   await forgetButton(row(page, paths.loja), 'loja').click();
   await option.check();
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
@@ -382,7 +355,6 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   expect(await state(call)).toEqual(start);
   await forgetButton(row(page, paths.loja), 'loja').click();
   await expect(option).not.toBeChecked();
-  // Checking the box shows its sentence, never changing the height of the dialog nor the place of the buttons.
   const places = async () => [
     await box(dialog),
     await box(dialog.getByRole('button', { name: 'Cancelar' })),
@@ -393,7 +365,6 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   await expect(consequence).toHaveText('As 2 anotações são apagadas agora. Não há como recuperar.');
   expect(await places()).toEqual(unchecked);
   await option.uncheck();
-  // Confirming, unchecked, takes loja out of the open list and of the saved one; the notes stay.
   await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(row(page, paths.loja)).toHaveCount(0);
@@ -401,11 +372,9 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   expect(now.roots).toEqual([paths.pagamentos, paths.outro]);
   expect(now.saved).not.toContain(paths.loja);
   expect(now.notes).toMatchObject(notes);
-  // The same folder added again brings them back.
   await call('open', { path: paths.loja });
   await page.reload();
   await expect(row(page, paths.loja)).toBeVisible();
-  // Checked, they are erased from the app state; the nested project's note stays (it is not loja's alone).
   await forgetButton(row(page, paths.loja), 'loja').click();
   await option.check();
   await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
@@ -415,7 +384,6 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   expect(Object.keys(now.notes).filter((key) => key.startsWith(paths.base + '/'))).toEqual([
     join(paths.pagamentos, 'regras.md'),
   ]);
-  // A project without notes has no option and no sentence about them.
   await forgetButton(row(page, paths.outro), 'outro').click();
   await expect(confirmation(page, 'outro')).toBeVisible();
   await expect(confirmation(page, 'outro').getByRole('checkbox')).toHaveCount(0);
@@ -432,14 +400,12 @@ test('forget, the same dialog everywhere: Abrir projeto and its confirmation, no
   const paths = fixture();
   const call = await only(page, [paths.loja], [paths.fechado]);
   await page.goto('/');
-  // A double click on the × opens one dialog; Enter with the focus on Cancel forgets nothing.
   await forgetButton(row(page, paths.loja), 'loja').dblclick();
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(confirmation(page, 'loja').getByRole('button', { name: 'Cancelar' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await state(call)).roots).toEqual([paths.loja]);
-  // In Abrir projeto, the × of a project asks in the same dialog, over the list; Esc closes only it.
   await runProjectsAction(page, 'Abrir projeto');
   const cases = page.getByRole('dialog', { name: 'Abrir projeto' });
   await expect(cases.locator('.saved-case')).toHaveCount(2);
@@ -455,7 +421,6 @@ test('forget, the same dialog everywhere: Abrir projeto and its confirmation, no
   await expect(dialog).toHaveCount(0);
   await expect(cases.locator('.saved-case')).toHaveCount(1);
   expect((await state(call)).saved).toEqual([paths.loja]);
-  // No confirmation in a box with a coloured edge remains.
   await forgetButton(cases, 'loja').click();
   const edges = await page.evaluate(
     () =>
@@ -485,14 +450,12 @@ test('the view of a project has no window controls: another project chosen in th
   const pane = (path: string) => page.locator(`.map-workspace > .scope-pane[data-scope="${path}"]`);
   await expect(pane(paths.loja)).toBeVisible();
   await expect(page.locator('.map-workspace > *')).toHaveCount(1);
-  // No window control on the view: neither –, nor ×, nor a menu to arrange it.
   const view = pane(paths.loja);
   await expect(
     view.getByRole('button', { name: /^(Minimizar|Restaurar|Fechar|Organizar)/ }),
   ).toHaveCount(0);
   await expect(forgetButton(view, 'loja')).toHaveCount(0);
   await expect(page.locator('.pane-arrange, .pane-remove, .workspace-view-strip')).toHaveCount(0);
-  // Another project chosen in the tree takes the centre; both stay open and read.
   const footer = async () => {
     const summary = await openSummary(page, 'scan');
     await summary.getByLabel('Projeto do resumo').selectOption('');
@@ -514,10 +477,8 @@ test('the view of a project has no window controls: another project chosen in th
   );
   await page.getByRole('button', { name: 'Voltar ao projeto loja', exact: true }).click();
   await expect(pane(paths.loja)).toBeVisible();
-  // No click on a view asks to forget its project; the projects are as they were.
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await state(call)).roots).toEqual([paths.loja, paths.outro]);
-  // A folder with its own CLAUDE.md stays in the view of its project; its inspector opens no view.
   await page
     .getByRole('region', { name: 'Estrutura de loja' })
     .locator('.structure-open', { hasText: 'pagamentos' })
@@ -526,7 +487,6 @@ test('the view of a project has no window controls: another project chosen in th
   await expect(page.locator('.map-workspace > *')).toHaveCount(1);
   await expect(page.locator('.inspector').getByRole('button', { name: /ao lado/ })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('view-without-window-controls.png') });
-  // Fechar, in the tree, closes the project and keeps it saved.
   await page.getByRole('button', { name: 'Fechar outro', exact: true }).click();
   await expect(page.locator(`[data-root-header="${paths.outro}"]`)).toHaveCount(0);
   const closed = await state(call);
@@ -541,7 +501,6 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const paths = fixture();
-  // A filter saved with a `conventions` field still loads.
   const filter = {
     id: 'home-list-filter',
     name: 'Cita a loja',
@@ -558,13 +517,11 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   }, filter);
   const call = await only(page, [paths.loja, paths.pagamentos, paths.outro]);
   await page.goto('/');
-  // The parent goes; its nested project stays open, with its row.
   await forgetButton(row(page, paths.loja), 'loja').click();
   await confirmation(page, 'loja').getByRole('button', { name: 'Excluir projeto' }).click();
   await expect(row(page, paths.loja)).toHaveCount(0);
   await expect(row(page, paths.pagamentos)).toBeVisible();
   expect((await state(call)).roots).toEqual([paths.pagamentos, paths.outro]);
-  // And the other way round: the nested one goes, the parent stays.
   await call('open', { path: paths.loja });
   await page.reload();
   await forgetButton(row(page, paths.pagamentos), 'pagamentos').click();
@@ -574,7 +531,6 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await call('open', { path: paths.sem });
   await page.reload();
   expect((await state(call)).roots).toEqual([paths.outro, paths.loja, paths.sem]);
-  // The saved filter that cites loja open in its box, and a path traced through loja.
   await row(page, paths.loja).click();
   await page.getByRole('button', { name: 'Filtros do mapa' }).click();
   await page
@@ -589,7 +545,6 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   const tracePane = page.getByRole('region', { name: 'Caminho', exact: true });
   await expect(tracePane).toBeVisible();
-  // The path takes the centre, in front of the filter. The project is forgotten from Abrir projeto.
   const cases = page.getByRole('dialog', { name: 'Abrir projeto' });
   await runProjectsAction(page, 'Abrir projeto');
   await forgetButton(cases, 'loja').click();
@@ -597,15 +552,12 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await expect(confirmation(page, 'loja')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(cases).toHaveCount(0);
-  // Nothing breaks: the path through loja is gone with its fields, and the filter box says its file of
-  // loja is outside the open folders.
   await expect(tracePane).toHaveCount(0);
   await expect(page.getByLabel('Arquivo de origem A')).toHaveValue('');
   await expect(page.getByLabel('Arquivo de destino B')).toHaveValue('');
   await expect(filterPane).toContainText('Arquivo fora dos projetos abertos:');
   await expect(filterPane).toContainText(join(paths.loja, 'AGENTS.md'));
   await expect(page.locator(`.scope-pane[data-scope="${paths.loja}"]`)).toHaveCount(0);
-  // With Alterações open, another project goes: the tool stays, with the projects that are left.
   await page.getByRole('button', { name: 'Fechar vista Cita a loja', exact: true }).click();
   await page
     .locator('.dock-tools')
@@ -625,7 +577,6 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await expect(changes).toBeVisible();
   await expect(changes).not.toContainText('sem-instrucoes');
   await expect(changes).not.toContainText(paths.loja);
-  // Forgetting the last project leads to an empty Home: the first-use screen, without errors.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await forgetButton(row(page, paths.outro), 'outro').click();
   await confirmation(page, 'outro').getByRole('button', { name: 'Excluir projeto' }).click();
@@ -647,7 +598,6 @@ test('switch to another project and back, read again, forget it from Home: the v
   const pane = (path: string) => page.locator(`.map-workspace > .scope-pane[data-scope="${path}"]`);
   await page.getByRole('button', { name: 'Voltar ao projeto outro', exact: true }).click();
   await expect(pane(paths.outro)).toBeVisible();
-  // Read again: the same view, both projects read.
   await page.getByRole('button', { name: 'Reler projetos' }).click();
   await expect(page.getByRole('button', { name: 'Reler projetos' })).toBeEnabled();
   await expect(pane(paths.outro)).toBeVisible();
@@ -655,7 +605,6 @@ test('switch to another project and back, read again, forget it from Home: the v
   await expectSummaryProjects(page, 2);
   await page.getByRole('button', { name: 'Voltar ao projeto loja', exact: true }).click();
   await expect(pane(paths.loja)).toBeVisible();
-  // Forgotten from Home: back from Home shows loja, and outro is nowhere.
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await forgetButton(row(page, paths.outro), 'outro').click();
   await confirmation(page, 'outro').getByRole('button', { name: 'Excluir projeto' }).click();
@@ -691,7 +640,6 @@ test('a note draft not saved: the dialog says it is discarded, and it is', async
   ).not.toBeChecked();
   await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
   await expect(row(page, paths.loja)).toHaveCount(0);
-  // Added again: the saved note is back, the draft is not.
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(paths.loja);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
@@ -705,7 +653,6 @@ test('a note draft not saved: the dialog says it is discarded, and it is', async
   expect((await call('workspace')).notes[join(paths.loja, 'docs/guia.md')]).toBe('nota salva');
 });
 
-/** A server of this test only: `--port 0`, the URL printed at start, request logs discarded. */
 async function startServer(state: string) {
   const child = spawn('python3', ['server/main.py', '--port', '0', '--state-dir', state], {
     cwd: process.cwd(),
@@ -743,8 +690,6 @@ test('after forgetting, a restart of the server does not bring the project back;
   const paths = fixture();
   const stateDir = join(paths.base, 'state');
   mkdirSync(stateDir);
-  // As the storageState of playwright.config.ts, which only reaches the suite's server: the tour seen
-  // and, TRANSITIONAL, the Portuguese.
   await page.addInitScript(() => {
     localStorage.setItem('aae-lang', 'pt');
     localStorage.setItem('aae-tour', 'seen');
@@ -756,7 +701,6 @@ test('after forgetting, a restart of the server does not bring the project back;
     await call('note', { node: join(paths.loja, 'AGENTS.md'), body: 'fica' });
     await call('note', { node: join(paths.outro, 'CLAUDE.md'), body: 'vai' });
     await page.goto(server.url);
-    // loja without its notes, outro with them.
     await forgetButton(row(page, paths.loja), 'loja').click();
     await confirmation(page, 'loja').getByRole('button', { name: 'Excluir projeto' }).click();
     await expect(row(page, paths.loja)).toHaveCount(0);
@@ -789,7 +733,6 @@ test('30 projects: the list scrolls under its header, rows keep their height and
     writeTree(path, { 'AGENTS.md': `# Projeto ${index + 1}\n` });
     return path;
   });
-  // The first 12 open (the limit of open projects), the other 18 saved and closed.
   await only(page, many.slice(0, 12), many.slice(12));
   for (const [width, height] of [
     [1536, 960],
@@ -829,7 +772,6 @@ test('30 projects: the list scrolls under its header, rows keep their height and
           l.x + l.width,
         );
         expect(x.width).toBeGreaterThanOrEqual(24);
-        // The header of the columns stays above the rows that scroll under it.
         const header = await box(list.locator('.structure-columns'));
         expect(header.y).toBeGreaterThanOrEqual(l.y - 1);
       }

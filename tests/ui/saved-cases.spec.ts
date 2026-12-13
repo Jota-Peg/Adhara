@@ -6,8 +6,6 @@ import { enterProject, sessionHeaders } from './helpers';
 import { menuButton, runMoreAction, runProjectsAction } from './more-menu';
 
 async function expectDialogTextContrast(page: Page) {
-  // The projects dialog has no subtitle and no footer sentence (Trocar says what it does in its
-  // tooltip): the muted line under each project is measured.
   await expect(page.locator('.modal-footer > span')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Trocar', exact: true })).toHaveAttribute(
     'title',
@@ -77,7 +75,6 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await add(page, a);
-    // Opening selects no file: the note is about AGENTS.md, chosen in the structure.
     await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
     await page.getByRole('button', { name: 'Anotações', exact: true }).click();
     await page.getByLabel('Anotação do arquivo').fill('Anotação salva do caso A');
@@ -96,7 +93,6 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await add(page, b);
     await expect(page.locator('.root-section')).toHaveCount(2);
     await expect(rootA.locator('.tree-item')).toHaveCount(0);
-    // The tree's project action is "Fechar".
     await page.getByRole('button', { name: 'Fechar caso-a', exact: true }).click();
     await expect(page.locator('.root-section')).toHaveCount(1);
     await choose(page, a);
@@ -109,7 +105,6 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await expect(page.locator('.root-section')).toHaveCount(1);
     await expect(rootA.locator('.tree-item')).toHaveCount(0);
     await expect(page.locator('.map-workspace')).not.toContainText(b);
-    // Switching opens the project on its structure; the draft returns with AGENTS.md.
     await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
     await page.getByRole('button', { name: 'Anotações', exact: true }).click();
     await expect(page.getByLabel('Anotação do arquivo')).toHaveValue('Rascunho do caso A');
@@ -119,7 +114,6 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await page.getByRole('button', { name: 'Salvar anotação' }).click();
     await expect(page.locator('.save-status')).toHaveText('');
     await page.reload();
-    // The reload opens on Home, the list of projects: the tree is in a project.
     await enterProject(page);
     await expect(
       page.getByRole('button', { name: 'Expandir projeto caso-a', exact: true }),
@@ -183,8 +177,6 @@ test('saved cases: unavailable directories, forget, theme and compact dialog', a
         ),
       )
       .toBe(true);
-    // Forgetting (Excluir) asks first, in the dialog of the app over this one, saying that the Alterações
-    // reference is erased; the note stays unless the user chooses otherwise.
     await page
       .getByRole('button', {
         name: 'Excluir o projeto caso-indisponivel do aplicativo…',

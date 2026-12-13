@@ -1,5 +1,3 @@
-// One framed action at a time in the inspector's action row; the frameless buttons share a 1 px hover frame,
-// and nothing moves.
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { begin, compositionProject, pickFile, still } from './edit-helpers';
@@ -13,7 +11,6 @@ async function theme(page: Page, name: 'dark' | 'light') {
   await expect(page.locator('html')).toHaveAttribute('data-theme', name);
 }
 
-/** The frame, plate, inner frame and box of a button, as drawn. */
 const look = (locator: Locator) =>
   locator.evaluate((node) => {
     const css = getComputedStyle(node);
@@ -27,11 +24,9 @@ const look = (locator: Locator) =>
     };
   });
 
-/** No frame drawn: none in its colour, or none wide (a text button has no border, whatever its colour). */
 const unframed = (seen: { frame: string; frameWidth: string }) =>
   seen.frame === NONE || seen.frameWidth === '0px';
 
-/** The boxes of every button of a region: what must not move when one of them is hovered. */
 const boxes = (region: Locator) =>
   region.evaluate((node) =>
     [...node.querySelectorAll('button')].map((button) => {
@@ -40,7 +35,6 @@ const boxes = (region: Locator) =>
     }),
   );
 
-/** The colour of the lines (`--line`) and the plain button of the dialogs, in the current theme. */
 const reference = (page: Page) =>
   page.evaluate(() => {
     const probe = document.createElement('span');
@@ -56,7 +50,6 @@ const reference = (page: Page) =>
     return result;
   });
 
-/** Moves the pointer over `target` and returns its look and the boxes of the region, then moves it away. */
 async function hovered(page: Page, target: Locator, region: Locator) {
   await target.hover();
   const now = { look: await look(target), boxes: await boxes(region) };
@@ -84,7 +77,6 @@ test('inspector actions: Edit is the plain button of the name line and Save take
     expect(editRest.plate, `${name}: Edit has the plate of the plain button`).toBe(plain.plate);
     expect(editRest.frame).not.toBe(NONE);
     expect(editRest.box[3]).toBe(24);
-    // Centred on the name line, above its 1 px rule.
     expect(editRest.box[1] + 12, `${name}: Edit is centred on the name line`).toBe(
       head.y + (head.height - 1) / 2,
     );
@@ -102,7 +94,6 @@ test('inspector actions: Edit is the plain button of the name line and Save take
     }
     expect((await tabs.boundingBox())!.y).toBe(tabsTop);
   }
-  // Editing: Save, the primary, in the box of Edit; nothing else on the line moves.
   const before = await boxes(row);
   await edit.click();
   const text = page.locator('.editor-text');
@@ -113,8 +104,6 @@ test('inspector actions: Edit is the plain button of the name line and Save take
   expect((await look(save)).box).toEqual(editBox);
   expect(await boxes(row)).toEqual(before);
   expect((await tabs.boundingBox())!.y).toBe(tabsTop);
-  // Show changes and Close editor: text buttons of the status line, underlined, with no frame or plate,
-  // also under the pointer.
   const status = page.locator('.inspector .editor-status');
   const marks = status.locator('.editor-status-marks');
   const closeEditor = status.locator('.editor-status-close');
@@ -138,7 +127,6 @@ test('inspector actions: Edit is the plain button of the name line and Save take
       expect(over.boxes, `${name}: nothing moves`).toEqual(statusBefore);
     }
   }
-  // Pressed, Show changes has a thicker underline, and no plate.
   const thickness = (locator: Locator) =>
     locator.evaluate((node) => getComputedStyle(node).textDecorationThickness);
   const thin = await thickness(marks);
@@ -168,7 +156,6 @@ test('bars: the icon buttons, Rescan, the menus and the tools (the Summary among
     ],
     ['Summary', header.getByRole('button', { name: 'Resumo', exact: true }), header],
     ['Editing on', footer.locator('.status-editing'), footer],
-    // Icon buttons of the top bar: Back (enabled once the file was chosen) and Home.
     [
       'Back',
       header.locator('.history-controls .icon-button:not(.explorer-toggle)').first(),
@@ -195,7 +182,6 @@ test('bars: the icon buttons, Rescan, the menus and the tools (the Summary among
       const before = await boxes(region);
       const over = await hovered(page, target, region);
       expect(over.look.plate, `${name} · ${label}: no plate on hover`).toBe(NONE);
-      // Rescan, an icon button with no border, draws the same 1 px frame inside.
       if (rest.frameWidth === '0px')
         expect(over.look.inner, `${name} · ${label}: a frame on hover`).toBe(
           `${line} 0px 0px 0px 1px inset`,
@@ -203,7 +189,6 @@ test('bars: the icon buttons, Rescan, the menus and the tools (the Summary among
       else expect(over.look.frame, `${name} · ${label}: a frame on hover`).toBe(line);
       expect(over.boxes, `${name} · ${label}: nothing moves`).toEqual(before);
     }
-    // Pressed, the explorer button keeps its plate under the pointer, without the frame.
     const explorerButton = header.locator('.explorer-toggle');
     await expect(explorerButton).toHaveClass(/active/);
     const pressedRest = await look(explorerButton);
@@ -211,7 +196,6 @@ test('bars: the icon buttons, Rescan, the menus and the tools (the Summary among
     expect(pressedOver.look.inner, `${name}: pressed, no frame`).toBe('none');
     expect(pressedOver.look.plate, `${name}: pressed, its plate`).not.toBe(NONE);
     expect(pressedRest.plate).not.toBe(NONE);
-    // Open, the menu keeps its plate under the pointer, without the frame.
     const projects = header.locator('#projects-menu-button');
     await projects.click();
     await expect(page.getByRole('menu', { name: 'Projetos' })).toBeVisible();
@@ -232,7 +216,6 @@ test('bars: the bottom bar has no icon-only button; under the pointer, an unavai
   const footerButtons = page.locator('.app-footer button');
   expect(await footerButtons.count()).toBeGreaterThan(0);
   for (const text of await footerButtons.allInnerTexts()) expect(text.trim()).not.toBe('');
-  // A file the editor does not take: Edit unavailable, in the plain form, unchanged under the pointer.
   await pickFile(page, `${root}/config.json`);
   const edit = page.locator('.inspector .inspector-head .edit-button');
   await expect(edit).toHaveAttribute('aria-disabled', 'true');
@@ -247,7 +230,6 @@ test('bars: the bottom bar has no icon-only button; under the pointer, an unavai
     expect([over.frame, over.plate], `${name}: no hover`).toEqual([rest.frame, rest.plate]);
     expect(over.box).toEqual(rest.box);
   }
-  // The editor open with nothing changed: Show changes unavailable, no frame and no plate under the pointer.
   await pickFile(page, `${root}/AGENTS.md`);
   await page.locator('.inspector .inspector-head .edit-button').click();
   await expect(page.locator('.editor-text')).toBeVisible();

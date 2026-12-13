@@ -1,12 +1,3 @@
-"""Project marks: the `expected` list of the agent-architecture.json at an opened root.
-
-A mark says that the findings of one class are expected in that project: a code, the files (`in`, a scope
-pattern) and, optionally, the target as written (`to`). The reader keeps every finding; one that a mark
-matches carries `expected` (the scanner applies the marks, server/scanner.py). Format and rules:
-docs/reading-model.md, section "Project marks". Unlike the personal marks of the app (server/expected.py), a
-project mark has no id and no ordinal: it holds for every finding of its class, so it cannot migrate from one
-of two identical references to the other.
-"""
 from __future__ import annotations
 
 import json
@@ -22,42 +13,31 @@ except ImportError:
     from texts import of, say
 
 KEY = 'expected'
-# The classes whose false positives a mark can describe. A resolution by name keeps no `resolvedTo` in its
-# identity, so a mark would follow it to another file without a trace; and the findings about the reading
-# itself (limits, the manifest, the marks) must never be silenced.
+# A mark on a name-only resolution could silently follow it to a different file.
 CODES = ('broken', 'unresolved-name', 'ambiguous', 'unreachable')
 FIELDS = ('code', 'in', 'to', 'reason')
 MAX_MARKS = 200
 MAX_REASON = 500
 MAX_TARGET = 4096
-# Comparisons of the files taken by earlier marks against the marks that took nothing, in one scan: each is a
-# whole-path match, and 200 hostile marks against 20,000 taken files would hold a scan for minutes.
 SHADOW_BUDGET = 20_000
 WHITESPACE = json.decoder.WHITESPACE
 
 
 def normal(text):
-    """CR LF, a lone CR and a pasted tab are ordinary text: a line break and a space."""
     return text.replace('\r\n', '\n').replace('\r', '\n').replace('\t', ' ').strip()
 
 
 def hidden(text, breaks=True):
-    """Whether a text carries a control character (other than a line break, when `breaks`) or a bidi mark."""
     return any(ord(char) in BIDI or unicodedata.category(char) == 'Cc' and not (breaks and char == '\n') for char in text)
 
 
 def _text(value, field):
-    """`value` when UTF-8 can encode it: a lone surrogate (a JSON escape such as \\udcff) would stop whatever
-    hashes or writes the mark, the identity of its findings and the state of the app included."""
     if any('\ud800' <= char <= '\udfff' for char in value):
         raise ValueError(say('{field}: a text with a character that is not valid UTF-8 (a JSON escape such as \\udcff) is not accepted.', field=field))
     return value
 
 
 def locate(text):
-    """(spans, items) of the top-level `expected` key of a JSON object text: the character span (start, end) of
-    each of its values (a repeated key included) and the start of each item of the last one, the value a JSON
-    reader keeps. ((), []) for a text that is not a valid JSON object."""
     decoder = json.JSONDecoder()
 
     def skip(cursor):
@@ -71,7 +51,7 @@ def locate(text):
         spans, items = [], []
         while text[cursor] != '}':
             key, cursor = decoder.raw_decode(text, cursor)
-            cursor = skip(skip(cursor) + 1)  # the colon
+            cursor = skip(skip(cursor) + 1)
             start = cursor
             if key == KEY and text[cursor] == '[':
                 items, cursor = [], skip(cursor + 1)
@@ -96,8 +76,6 @@ def locate(text):
 
 
 def _item(item):
-    """The valid fields of one mark, or ValueError with what is wrong (bounded: inspected text is echoed only
-    as the short sample the scope validation echoes)."""
     if not isinstance(item, dict):
         raise ValueError(say('a mark must be a JSON object.'))
     unknown = sorted(str(key) for key in item if key not in FIELDS)
@@ -109,8 +87,6 @@ def _item(item):
         raise ValueError(say('code must be one of {codes}.', codes=', '.join(CODES)))
     if 'in' not in item:
         raise ValueError(say('in is required: the path or the pattern of the files.'))
-    # The files and the target reach the row of an expected-unused on screen: the rule of the reason, without its
-    # line breaks.
     if isinstance(item['in'], str) and hidden(item['in'], breaks=False):
         raise ValueError(say('{field} cannot have control characters or text direction marks.', field='in'))
     mark = {'code': code, 'in': _pattern(item['in'], 'in')}
@@ -132,12 +108,6 @@ def _item(item):
 
 
 def read(text, value):
-    """(marks, problems) of the value of `expected` in the manifest `text`.
-
-    `marks`: the valid items in declared order, {mark (index in the list), code, in, to?, reason, line};
-    `problems`: (line, message) of each invalid item, ignored alone, or a single one for a value that is not a
-    list or has more than MAX_MARKS items, which is ignored whole.
-    """
     spans, starts = locate(text)
     newlines = [match.start() for match in re.finditer('\n', text)]
 
@@ -159,22 +129,13 @@ def read(text, value):
 
 
 def label(mark):
-    """`code in [to]`: what a mark covers, in one line (the discriminator of its `expected-unused`)."""
     return ' '.join([mark['code'], mark['in']] + ([mark['to']] if 'to' in mark else []))
 
 
 class Marks:
-    """The valid marks of one root, matched in declared order: the first that matches takes the finding.
-
-    The `in` patterns of each (code, to) are one alternation, so matching a finding costs at most two regex
-    calls even with MAX_MARKS marks; Python alternation keeps the declared order.
-    """
-
     def __init__(self, marks):
         self.marks = marks
         self.matched = [0] * len(marks)
-        # (code, to) -> {file: the mark that took a finding of it}, with to None for every target: where a mark
-        # that took nothing would have matched, had an earlier one not taken the finding first.
         self.taken = {}
         groups = {}
         for position, mark in enumerate(marks):
@@ -183,7 +144,6 @@ class Marks:
                        for key, positions in groups.items()}
 
     def match(self, code, relative, target):
-        """The mark that takes a finding of `code` in the file `relative` (to the root) with `target`, or None."""
         found = None
         for key in {(code, None), (code, target)}:
             group = self.groups.get(key)
@@ -199,13 +159,6 @@ class Marks:
         return self.marks[found]
 
     def shadowed_by(self, position, budget):
-        """(the earlier mark that took the findings the mark at `position` matches, or None; whether that was
-        checked to the end). `budget`: a one-item list, the comparisons left in the scan (SHADOW_BUDGET), spent
-        one per taken file; past it, the answer is (None, False), not known.
-
-        Only the marks that took nothing are asked, each against the files of the findings of its class that
-        another mark took: the cost of the scope's patterns, a pattern for each file.
-        """
         mark = self.marks[position]
         own = re.compile(pattern_regex(mark['in']))
         for relative, taker in self.taken.get((mark['code'], mark.get('to')), {}).items():

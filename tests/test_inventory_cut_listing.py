@@ -1,14 +1,3 @@
-"""A folder the reader did not list whole never says it is complete, even past the index limit.
-
-Past the inventory limit the walk goes on with names only, up to its own limit (MAX_LOOKUP).
-When that one runs out too, the walk stops in the middle of a folder: that folder, and every
-folder of a later root cut the same way, must come out `partial` or `unread`, with `omitted`
-counting what is known to be left out (a minimum: what lies below an unlisted name is unknown).
-Changes (`server/delta.py`) trusts `listing` to affirm a removal, so a folder that says
-`complete` without having been listed whole makes files still on disk come out as removed.
-
-Disposable trees only, limits lowered by monkeypatch, and an oracle that walks the disk.
-"""
 import contextlib
 import json
 import os
@@ -32,7 +21,6 @@ def scan(roots, limit, lookup):
 
 
 def children(folder):
-    """What the reader lists in a folder: excluded folder names (even as links) are left out."""
     found = []
     with os.scandir(folder) as handle:
         for entry in handle:
@@ -43,7 +31,6 @@ def children(folder):
 
 
 def below(folder):
-    """Every element below a folder on disk, without following links."""
     out = []
     for entry in children(folder):
         out.append(entry.path)
@@ -78,8 +65,6 @@ class CutListingCase(unittest.TestCase):
         return root
 
     def honest(self, model, roots):
-        """Every inventoried folder: `complete` only when each element on disk is in the model, and `omitted`
-        never above what is out (equal to it when the names-only index did not stop)."""
         ids = {node['id'] for node in model['nodes']}
         bounded = not model['stats']['inventory']['lookupComplete']
         folders = [node for node in model['nodes'] if node['kind'] == 'directory' and node['status'] == 'resolved']
@@ -110,7 +95,6 @@ class CutFolderListing(CutListingCase):
         nodes = {node['id']: node for node in model['nodes']}
         listed = [sum(1 for key in nodes if os.path.dirname(key) == str(root)) for root in roots]
         self.assertEqual(listed, [19, 19])
-        # 61 on disk, 19 inventoried: the first root also had 5 names in the index, the second none.
         self.assertEqual([(nodes[str(root)]['listing'], nodes[str(root)]['omitted']) for root in roots], [('partial', 42), ('partial', 42)])
         inventory = model['stats']['inventory']
         self.assertEqual((inventory['complete'], inventory['lookupComplete'], inventory['omitted'], inventory['omittedFiles']), (False, False, 84, 84))
@@ -134,8 +118,6 @@ class CutFolderListing(CutListingCase):
                     self.honest(model, roots)
 
     def test_the_cut_folder_first_in_the_middle_and_last_in_the_order_of_reading(self):
-        # Three sibling folders of 10 files; the budget is spent on the level above, so the cut
-        # lands inside the first, the second or the third folder of the level.
         for position, limit in (('first', 6), ('middle', 15), ('last', 25)):
             with self.subTest(position=position):
                 shutil.rmtree(self.base)
@@ -151,7 +133,7 @@ class CutFolderListing(CutListingCase):
                 self.assertEqual(states[cut], 'partial', states)
                 self.assertTrue(all(state == 'unread' for folder, state in states.items() if folder > cut), states)
                 self.assertTrue(all(state == 'complete' for folder, state in states.items() if folder < cut), states)
-                self.assertEqual(nodes[str(root)]['listing'], 'complete')  # its direct children are all inventoried
+                self.assertEqual(nodes[str(root)]['listing'], 'complete')
                 self.assertGreaterEqual(nodes[str(root)]['omitted'], nodes[str(root / cut)]['omitted'])
                 self.honest(model, [root])
 
@@ -161,10 +143,10 @@ class CutFolderListing(CutListingCase):
             write(root / f'{index}.md')
         for index in range(8):
             write(root / 'z' / f'{index}.md')
-        model = scan([root], 4, 3)  # 3 inventoried, 2 names + `z` exhaust the index, `z` is cut while listed by name
+        model = scan([root], 4, 3)
         node = next(node for node in model['nodes'] if node['id'] == str(root))
         self.assertEqual(node['listing'], 'partial')
-        self.assertEqual(node['omitted'], 3 + 8)  # the two names and `z` in the index, and the eight names of `z`, none recorded
+        self.assertEqual(node['omitted'], 3 + 8)
         self.honest(model, [root])
 
     def test_nested_roots_in_both_orders(self):
@@ -188,11 +170,10 @@ class CutFolderListing(CutListingCase):
             write(outer / f'{index}.md')
         write(outer / 'zz' / 'x.md')
         inner = outer / 'zz'
-        # Three elements per root: the outer one keeps itself, 0.md and 1.md, and sees `zz` only by name.
         model = scan([outer, inner], 6, 10 ** 6)
         nodes = {node['id']: node for node in model['nodes']}
         self.assertIn(str(inner / 'x.md'), nodes)
-        self.assertEqual((nodes[str(outer)]['listing'], nodes[str(outer)]['omitted']), ('partial', 4))  # 2.md to 5.md, not `zz`
+        self.assertEqual((nodes[str(outer)]['listing'], nodes[str(outer)]['omitted']), ('partial', 4))
         self.assertEqual(model['stats']['inventory']['omitted'], 4)
         self.honest(model, [outer, inner])
 
@@ -222,7 +203,6 @@ class CutListingAndChanges(CutListingCase):
                 self.assertEqual(removed_on_disk(change, present), [])
                 self.assertEqual(change['files']['totals']['removed'], 0)
                 self.assertGreater(change['files']['uncompared'], 0)
-                # And the other way: the cut reading as reference does not make the whole one add files.
                 back = delta.compare(delta.read(cut, 'antes'), delta.read(whole, 'depois'), whole)
                 self.assertEqual(back['files']['totals']['added'], 0)
 
@@ -251,7 +231,6 @@ class CutListingAndChanges(CutListingCase):
         self.assertEqual(falses, [], f'{len(falses)} of {pairs} pairs with a file on disk removed or one already there added')
 
     def tree(self, rng):
-        """One to three roots, one of them sometimes nested in another; folders up to three levels."""
         count = rng.randint(1, 3)
         roots = []
         for index in range(count):
@@ -287,7 +266,6 @@ class CutListingAndChanges(CutListingCase):
 
 
 def illegible(folder, name=b'n\xff.md', directory=False):
-    """A name that is not valid UTF-8 in `folder` (bytes on disk); its path as `os.scandir` gives it."""
     path = os.fsencode(str(folder)) + b'/' + name
     if directory:
         os.makedirs(path)
@@ -298,12 +276,6 @@ def illegible(folder, name=b'n\xff.md', directory=False):
 
 
 class IllegibleNameListing(CutListingCase):
-    """A name that is not valid UTF-8 cannot enter the model (ids and JSON are UTF-8). Its folder was
-    listed, but the model does not hold everything in it: the folder is `partial` (or `unread` when the
-    name is all it has), the name counts in `omitted` of the folder and the folders above it, and the
-    `unreadable` observation on the folder says which name. A folder with such a name counts as one
-    element: what lies inside it is neither listed nor counted."""
-
     tree, fill = CutListingAndChanges.tree, CutListingAndChanges.fill
 
     def listings(self, model):
@@ -325,7 +297,7 @@ class IllegibleNameListing(CutListingCase):
         self.assertEqual(unreadable, [(str(root), 'A name that is not valid UTF-8, left out of the scan: n\\xff.md'),
                                       (str(root / 'a'), 'A name that is not valid UTF-8, left out of the scan: m\\xfe.md')])
         self.assertFalse([issue for issue in model['issues'] if issue['code'] == 'limit'])
-        json.dumps(model, ensure_ascii=False).encode('utf-8')  # the model stays valid UTF-8
+        json.dumps(model, ensure_ascii=False).encode('utf-8')
         self.honest(model, [root])
 
     def test_a_folder_at_the_root_and_in_a_subfolder(self):
@@ -336,7 +308,6 @@ class IllegibleNameListing(CutListingCase):
         with open(os.fsencode(inner) + b'/dentro.md', 'w') as stream:
             stream.write('# x\n')
         model = scan([root], 1000, 1000)
-        # Each folder with such a name counts as one element; `dentro.md`, inside one, is not counted.
         self.assertEqual(self.listings(model), {'.': ('partial', 2), 'a': ('partial', 1)})
         inventory = model['stats']['inventory']
         self.assertEqual((inventory['omitted'], inventory['omittedFiles'], inventory['lookupComplete']), (2, 0, True))
@@ -346,7 +317,6 @@ class IllegibleNameListing(CutListingCase):
         (root / 'so').mkdir()
         illegible(root / 'so')
         model = scan([root], 1000, 1000)
-        # The folder is not `complete` with 0 left out, shown as an empty folder.
         self.assertEqual(self.listings(model), {'.': ('complete', 1), 'so': ('unread', 1)})
         self.honest(model, [root])
 
@@ -364,7 +334,6 @@ class IllegibleNameListing(CutListingCase):
                 write(root / folder / f'{index}.md')
         for folder in ('a', 'c'):
             illegible(root / folder)
-        # Inventory cut inside `a` or before it, the index whole, nearly spent or exhausted.
         for limit in (3, 6, 9, 12, 30):
             for lookup in (0, 4, 9, 1000):
                 with self.subTest(limit=limit, lookup=lookup):
@@ -374,7 +343,7 @@ class IllegibleNameListing(CutListingCase):
                     self.assertNotEqual(listings.get('a', ('partial',))[0], 'complete')
                     self.assertEqual(listings['.'][1], model['stats']['inventory']['omitted'])
                     if model['stats']['inventory']['lookupComplete']:
-                        self.assertEqual(model['stats']['inventory']['omitted'], 23 - (len(model['nodes']) - 1))  # 3 folders, 18 files, 2 illegible names
+                        self.assertEqual(model['stats']['inventory']['omitted'], 23 - (len(model['nodes']) - 1))
                     self.honest(model, [root])
 
     def test_nested_roots_in_both_orders_count_the_name_once(self):
@@ -406,9 +375,6 @@ class IllegibleNameListing(CutListingCase):
 
 
 class LeftOutCause(CutListingCase):
-    """Each folder that is not `complete` says why (`leftOutBy`): what happened in that folder, never a fact
-    of the whole reading. The `limit` observation counts only what the limit left out."""
-
     def causes(self, model):
         return {node['relative']: (node['listing'], node.get('leftOutBy')) for node in model['nodes']
                 if node['kind'] == 'directory' and node['status'] == 'resolved'}
@@ -417,7 +383,6 @@ class LeftOutCause(CutListingCase):
         return next(issue['message'] for issue in model['issues'] if issue['code'] == 'limit' and 'Inventory limit' in issue['message'])
 
     def limit_cuts_only_the_large_folder(self):
-        """`a` has `x.md` and an illegible name; `b` has 30 files; with MAX_FILES=10 the limit cuts only `b`."""
         root = self.base / 'agent'
         write(root / 'a' / 'x.md')
         illegible(root / 'a')
@@ -467,7 +432,6 @@ class LeftOutCause(CutListingCase):
         with_name = self.limit_message(scan([root], 10, 1000))
         os.unlink(os.fsencode(str(root / 'a')) + b'/n\xff.md')
         without = self.limit_message(scan([root], 10, 1000))
-        # The same words with and without the illegible name: 1 folder and 24 elements, all in `b`.
         self.assertEqual(with_name, without)
         self.assertIn('folders read in part: 1; folders not read: 0; items left out of the inventory: 24.', with_name)
 
@@ -481,7 +445,6 @@ class LeftOutCause(CutListingCase):
         nodes = {node['relative']: node for node in scan([root], 1000, 1000)['nodes']}
         self.assertEqual((nodes['a']['omitted'], nodes['a'].get('omittedMinimum')), (1, True))
         self.assertEqual((nodes['.']['omitted'], nodes['.'].get('omittedMinimum')), (1, True))
-        # Control: an illegible file is counted exactly.
         shutil.rmtree(inner)
         illegible(root / 'a')
         nodes = {node['relative']: node for node in scan([root], 1000, 1000)['nodes']}
@@ -489,8 +452,6 @@ class LeftOutCause(CutListingCase):
 
 
 class IllegibleNameAndChanges(CutListingCase):
-    """Changes trusts `listing`: with an illegible name, no file on disk comes out as removed or added."""
-
     def test_an_illegible_name_added_or_removed_between_readings(self):
         root = self.flat('agent', 3)
         write(root / 'a' / 'x.md')
@@ -515,7 +476,6 @@ class IllegibleNameAndChanges(CutListingCase):
         after = scan([root], 1000, 1000)
         change = delta.compare(delta.read(before, 'antes'), delta.read(after, 'depois'), after)
         self.assertEqual([item['relative'] for item in change['files']['removed']], ['b/y.md'])
-        # `a` is listed in part: an absence there is not affirmed.
         self.assertEqual(change['files']['uncompared'], 1)
 
 

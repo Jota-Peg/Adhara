@@ -1,7 +1,3 @@
-// Generates the README screenshots from a small synthetic agent, in an isolated server.
-// Usage: npm run build && node scripts/capture-readme.mjs
-// Output: test-results/readme/{structure,observation,audit,context}-{dark,light}.png (ignored by Git).
-// The fixture lives in a temporary directory with a neutral name; check the images before promoting one.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -49,7 +45,6 @@ Ready-made examples are in [examples](examples.md).
 1. Review the [style guide](style-guide.md).
 2. Prepare the notes in [release-notes.md](release-notes.md).
 `,
-  // What Claude Code loads by itself, for the Context view: an import, a skill, a rule with paths and two hooks.
   'CLAUDE.md': `@AGENTS.md
 
 Publish only through the \`publish\` skill.
@@ -94,7 +89,6 @@ Read the [style guide](../../docs/style-guide.md) and list what departs from it.
   'scripts/check-links.sh': '#!/bin/sh\nexit 0\n',
 };
 
-// A fixed, neutral path (the inspector shows absolute paths); it is removed at the end.
 const base = join(tmpdir(), 'aae-capture');
 if (existsSync(base))
   throw new Error(`${base} already exists: delete it before generating the captures.`);
@@ -129,7 +123,6 @@ try {
       }
     });
   });
-  // The layout says whether the inspector starts open.
   const start = async (toggle, viewport, layout) => {
     const context = await browser.newContext({
       baseURL: url,
@@ -141,7 +134,6 @@ try {
             origin: url,
             localStorage: [
               { name: 'aae-layout', value: JSON.stringify(layout) },
-              // The first-run tour would open on the first view of the project.
               { name: 'aae-tour', value: 'seen' },
             ],
           },
@@ -157,10 +149,8 @@ try {
     });
     if (opened.status() !== 200) throw new Error(`Opening the project failed: ${opened.status()}`);
     await page.reload();
-    // The app opens on Home, the list of projects; its row enters the project.
     await page.locator('.home-row.is-folder .structure-open').first().click();
     await expect(page.locator('.home-list')).toHaveCount(0);
-    // The three missing targets of the fixture: the scan is complete and is the expected one.
     await expect(page.getByRole('button', { name: 'Audit', exact: true })).toHaveText('Audit · 3');
     if (toggle) {
       await page.locator('.app-header').getByRole('button', { name: 'More', exact: true }).click();
@@ -180,8 +170,6 @@ try {
     ['dark', null],
     ['light', 'Switch to light theme'],
   ]) {
-    // Selecting a file does not open the inspector by itself (one click changes one thing), so the saved
-    // layout opens it, as a person who keeps it open would have it.
     const { context, page, mode } = await start(
       toggle,
       { width: 1536, height: 960 },
@@ -203,14 +191,12 @@ try {
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(out, `structure-${theme}.png`) });
 
-    // The README image is the map of the file, opened from its card in the folder's map.
     await select('docs/launch', 'launch.md', 'docs/launch.md');
     await mode(/^Map of /);
     await page.locator('.folder-map .file-tile.item-tile.focused').first().click();
     await expect(page.locator('.folder-map')).toHaveCount(0);
     await page.locator('.inspector .observations-open').click();
     await expect(page.locator('.inspector .observations-popover')).toContainText('Broken reference');
-    // Expand the observation so the screenshot shows its detail.
     await page.locator('.inspector .observations-popover').getByText('release-notes.md').click();
     await page.waitForTimeout(800);
     await page.screenshot({ path: join(out, `observation-${theme}.png`) });
@@ -220,7 +206,6 @@ try {
     await page.screenshot({ path: join(out, `audit-${theme}.png`) });
     await context.close();
 
-    // The Context view of the root, with no file chosen, in a window low enough for its five sections.
     const shorter = await start(
       toggle,
       { width: 1280, height: 600 },

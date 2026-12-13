@@ -13,22 +13,11 @@ import {
 } from './helpers';
 import { menuButton, runMoreAction } from './more-menu';
 
-// The frame of the window: one bar on top (location, mode of a single view, Reler, Projetos, Mais) and
-// one at the bottom (tools and the state of the reading). The header of a view and the strip of views
-// exist only with two or more views.
-
-/**
- * Visible height of the Estrutura list at 1536×960 with one project open and one view, measured on the
- * frame of eight bands (top bar, navigation, view header, columns, Vistas, tools, status): 696 px. The
- * frame of two bars has to give it at least 15% more.
- */
 const LIST_HEIGHT_BEFORE = 696;
 
-/** A project whose root lists more items than fit, so the Estrutura scrolls. */
 function longProject() {
   const root = mkdtempSync(join(tmpdir(), 'aae-frame-'));
   const files: Record<string, string> = { 'AGENTS.md': '# Entrada\n[Um](doc-01.md)\n' };
-  // From doc-02 on, a missing target: 59 files with a problem, which "Com observações" counts.
   for (let index = 1; index <= 60; index++)
     files[`doc-${String(index).padStart(2, '0')}.md`] =
       `# Documento ${index}\n${index > 1 ? '[Falta](falta.md)\n' : ''}`;
@@ -36,7 +25,6 @@ function longProject() {
   return root;
 }
 
-/** A project with a folder that has its own AGENTS.md: selecting a file in it opens a second view. */
 function nestedProject() {
   const root = mkdtempSync(join(tmpdir(), 'aae-frame-nested-'));
   writeTree(root, {
@@ -50,11 +38,6 @@ function nestedProject() {
 
 const nameOf = (root: string) => root.split('/').at(-1)!;
 
-/**
- * Resizes the window and waits for the next two frames: the bar measures its location when the layout of
- * the new width is done (ResizeObserver), so the DOM read right after `setViewportSize` can still be the
- * one of the previous width. Reading before that frame tests the timing of the browser, not the bar.
- */
 async function resize(page: Page, size: { width: number; height: number }) {
   await page.setViewportSize(size);
   await page.evaluate(
@@ -65,12 +48,10 @@ async function resize(page: Page, size: { width: number; height: number }) {
 async function openStructure(page: Page, root: string) {
   await openOnly(page, [root]);
   await page.goto('/');
-  // From Home, the list of projects, by the row of the project.
   await enterProject(page, nameOf(root));
   await expect(page.locator('.structure-view')).toBeVisible();
 }
 
-/** Visible height of the Estrutura list: the scrolling region less its sticky header of columns. */
 const listHeight = (page: Page) =>
   page
     .locator('.structure-view')
@@ -80,10 +61,6 @@ const listHeight = (page: Page) =>
         (view.querySelector('.structure-columns')?.getBoundingClientRect().height ?? 0),
     );
 
-/**
- * Horizontal bands of visible controls in the column of the views, outside the content (the Estrutura
- * list, the map, the explorer and the inspector).
- */
 const frameBands = (page: Page) =>
   page.evaluate(() => {
     const content = '.structure-view, .react-flow, .explorer, .inspector';
@@ -138,12 +115,9 @@ test('frame: the view has no header nor strip of views; a folder with its own AG
   await expect(page.locator('.workspace-view-strip')).toHaveCount(0);
   await expect(page.locator('.map-workspace .view-mode')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Minimizar vista/ })).toHaveCount(0);
-  // The top bar names the view (the project in the location) and holds its mode.
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText(name);
   await expect(page.locator('.app-header .view-mode')).toHaveCount(1);
 
-  // A file in the folder with its own AGENTS.md stays in the one view, and so does the folder; its
-  // inspector has no action that opens a view of its own.
   await selectFile(page, join(root, 'filho', 'contexto.md'));
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   await expect(page.locator(`.scope-pane[data-scope="${root}"]`)).toBeVisible();
@@ -176,13 +150,11 @@ test('frame: the Estrutura | Mapa of the top bar switches the mode of the single
   await expect(structure).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.structure-view')).toBeVisible();
   await expect(page.locator('.map-workspace .react-flow')).toHaveCount(0);
-  // A file selected in the Estrutura keeps the list: the toggle stays; its map is one switch away.
   await page.locator('.structure-open', { hasText: 'nota.md' }).click();
   await expect(structure).toHaveAttribute('aria-pressed', 'true');
   await map.click();
   await expect(map).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('nota.md');
-  // A short location is never cut: the current item shows whole.
   expect(
     await page
       .locator('.breadcrumbs [aria-current="location"]')
@@ -213,7 +185,6 @@ test('frame: the Projetos and Mais menus open, move with the arrows, close with 
     'Adicionar pasta',
     'Nova arquitetura',
   ]);
-  // The shortcut is written next to its action.
   await expect(menu.getByRole('menuitem', { name: 'Abrir projeto' })).toContainText('Ctrl+O');
   await expect(menu.getByRole('menuitem').first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -224,7 +195,6 @@ test('frame: the Projetos and Mais menus open, move with the arrows, close with 
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(projects).toBeFocused();
-  // The arrow opens it from the keyboard; a click outside closes it without running anything.
   await page.keyboard.press('ArrowDown');
   await expect(menu).toBeVisible();
   await page.locator('.structure-view').click({ position: { x: 600, y: 400 } });
@@ -239,12 +209,10 @@ test('frame: the Projetos and Mais menus open, move with the arrows, close with 
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
-  // Ctrl+O still opens the saved projects.
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('dialog', { name: 'Abrir projeto' })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Mais: the same pattern; the theme and the help are items with their names.
   const more = menuButton(page, 'Mais');
   await more.click();
   const moreMenu = page.getByRole('menu', { name: 'Mais' });
@@ -275,7 +243,6 @@ test('frame: one selector of class and "Com observações" filter the tree and t
     .getByRole('group', { name: 'Filtrar arquivos por classe' });
   const select = filter.getByRole('combobox', { name: 'Classe dos arquivos' });
   const observed = filter.getByRole('button', { name: /^Com observações/ });
-  // One line: the selector and the button side by side.
   const [a, b] = [(await select.boundingBox())!, (await observed.boundingBox())!];
   expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThan(4);
   await expect(select.locator('option')).toHaveText([
@@ -283,7 +250,6 @@ test('frame: one selector of class and "Com observações" filter the tree and t
     'Instruções · 1',
     'Outros · 60',
   ]);
-  // Classes without files are not listed.
   await expect(select.locator('option[value="memory"]')).toHaveCount(0);
   const structureRows = page.locator('.structure-view .structure-row.is-file');
   const tree = page.locator('.explorer .project-list');
@@ -294,7 +260,6 @@ test('frame: one selector of class and "Com observações" filter the tree and t
   await expect(tree).toContainText('AGENTS.md');
   await expect(tree).not.toContainText('doc-02.md');
   await expect(page.locator('.structure-summary')).toHaveText(/^1 arquivo \(de \d+\)$/);
-  // "Com observações" combines with the class (no observation in AGENTS.md), then alone.
   await expect(observed).toHaveText('Com observações · 0');
   await select.selectOption('');
   await expect(observed).toHaveText('Com observações · 59');
@@ -302,7 +267,6 @@ test('frame: one selector of class and "Com observações" filter the tree and t
   await expect(observed).toHaveAttribute('aria-pressed', 'true');
   await expect(structureRows).toHaveCount(59);
   await expect(tree).not.toContainText('AGENTS.md');
-  // The button undoes itself, and "Todos" the class: there is no × of their own.
   await expect(filter.getByRole('button')).toHaveCount(1);
   await observed.click();
   await expect(structureRows).toHaveCount(61);
@@ -343,7 +307,6 @@ test('frame: an old layout preference with the collapsed tool bar opens without 
   const panel = page.locator('.bottom-panel');
   await expect(panel).toBeVisible();
   expect(Math.round((await panel.boundingBox())!.height)).toBe(300);
-  // The preference is written again without the key of the bar that no longer collapses.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aae-layout') || '{}'));
   expect(saved).not.toHaveProperty('toolbarCollapsed');
   expect(saved).toMatchObject({ bottom: true, bottomHeight: 300, explorerWidth: 260 });
@@ -358,14 +321,12 @@ test('frame: with one project and one view, two bands of controls frame the cont
   expect(await frameBands(page)).toBe(2);
   const height = await listHeight(page);
   expect(height).toBeGreaterThanOrEqual(Math.ceil(LIST_HEIGHT_BEFORE * 1.15));
-  // The top bar is one line of about 44 px and the bottom bar one of about 34 px.
   expect(Math.round((await page.locator('.app-header').boundingBox())!.height)).toBeLessThanOrEqual(
     45,
   );
   expect(Math.round((await page.locator('.app-footer').boundingBox())!.height)).toBeLessThanOrEqual(
     35,
   );
-  // Nothing else between the bars and the content: the view has no header and there is no strip.
   await expect(page.locator('.scope-header, .workspace-view-strip')).toHaveCount(0);
   await resize(page, { width: 749, height: 396 });
   expect(await frameBands(page)).toBe(2);
@@ -390,9 +351,7 @@ test('frame: in a 749×396 window there is no horizontal scroll, and Reler, the 
     header.getByRole('button', { name: 'Início', exact: true }),
   ])
     await expect(control).toBeInViewport({ ratio: 1 });
-  // The top bar stays one line.
   expect(Math.round((await header.boundingBox())!.height)).toBeLessThanOrEqual(45);
-  // Each menu opens whole inside the window.
   for (const menuName of ['Projetos', 'Mais'] as const) {
     await menuButton(page, menuName).click();
     const menu = page.getByRole('menu', { name: menuName });
@@ -401,8 +360,6 @@ test('frame: in a 749×396 window there is no horizontal scroll, and Reler, the 
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
   }
-  // The bottom bar keeps the four tools in view and one line, also with a file selected deep down (a
-  // compact window shows one side panel at a time: the inspector takes the place of the explorer).
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill('filho/contexto');
   await page
@@ -419,7 +376,6 @@ test('frame: in a 749×396 window there is no horizontal scroll, and Reler, the 
   await page.screenshot({ path: test.info().outputPath('frame-749x396.png') });
 });
 
-/** A project with a partial reading (a text over 1 MiB), unresolved references and a few files. */
 function partialProject() {
   const root = mkdtempSync(join(tmpdir(), 'aae-frame-partial-'));
   writeTree(root, {
@@ -431,7 +387,6 @@ function partialProject() {
   return root;
 }
 
-/** A project with a file ten folders down, each folder with a long name. */
 function deepProject() {
   const root = mkdtempSync(
     join(tmpdir(), 'aae-frame-projeto-com-um-nome-bem-comprido-para-o-caminho-'),
@@ -447,7 +402,6 @@ function deepProject() {
   return { root, folders, file: join(root, ...folders, 'fundo.md') };
 }
 
-/** Every element of the right side of the bottom bar shows its whole text (none ends in an ellipsis). */
 const statusCut = (page: Page) =>
   page
     .locator('.status-bar')
@@ -469,13 +423,11 @@ for (const size of [
     await page.goto('/');
     await enterProject(page, nameOf(root));
     await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
-    // The list stays; the map of the file is one switch away.
     await showMap(page);
     await expect(page.locator('.react-flow').first()).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Convenções' })).toHaveCount(0);
     await resize(page, size);
     await expect.poll(() => statusCut(page)).toEqual([]);
-    // One control on the right, whole and in view, with no number.
     const partial = partialStatus(page);
     await expect(partial).toHaveText('Leitura parcial');
     await expect(partial).toBeInViewport({ ratio: 1 });
@@ -485,12 +437,9 @@ for (const size of [
     await expect(bar.getByRole('button', { name: 'Estado', exact: true })).toHaveCount(0);
     for (const gone of ['Pronto', 'Somente leitura', '1 projeto', 'citados não encontrados'])
       await expect(bar).not.toContainText(gone);
-    // Nothing of the bar sits over the tools.
     const tools = (await page.locator('.dock-tools').boundingBox())!;
     const right = (await partial.boundingBox())!;
     expect(tools.x + tools.width).toBeLessThanOrEqual(right.x);
-    // It is a click target of at least 24 px, and opens the Summary on Scan by keyboard too, with the
-    // focus on the tab; Esc closes it and gives the focus to the Summary's tool.
     expect(right.height).toBeGreaterThanOrEqual(24);
     await partial.focus();
     await page.keyboard.press('Enter');
@@ -535,9 +484,7 @@ test('frame: a location ten folders deep shows the project, one "…" with the h
     { width: 749, height: 396 },
   ]) {
     await resize(page, size);
-    // No segment is a zero-width stop for the keyboard; the current item is not cut while the project is.
     for (const crumb of await crumbs.all()) {
-      // The width left to see, inside the segment and the location that may clip it.
       const seen = await crumb.evaluate((element) => {
         const boxes = [element, element.parentElement!, element.closest('.breadcrumbs')!].map(
           (item) => item.getBoundingClientRect(),
@@ -548,7 +495,6 @@ test('frame: a location ten folders deep shows the project, one "…" with the h
       });
       expect(seen, `${size.width}: ${await crumb.textContent()}`).toBeGreaterThanOrEqual(20);
     }
-    // Whole: not cut by its own width nor by the bar that holds it.
     const current = await crumbs.last().evaluate((element) => {
       const own = element.getBoundingClientRect();
       const holders = [element.parentElement!, element.closest('.breadcrumbs')!];
@@ -563,7 +509,6 @@ test('frame: a location ten folders deep shows the project, one "…" with the h
     expect(current, `fundo.md whole in ${size.width}`).toBe(true);
   }
   await resize(page, { width: 1536, height: 960 });
-  // The "…" opens the hidden folders, each one navigable.
   await more.click();
   const menu = page.getByRole('menu', { name: '9 pastas intermediárias' });
   await expect(menu.getByRole('menuitem')).toHaveText(folders.slice(0, 9));
@@ -596,7 +541,6 @@ test('frame: the notice of a project removed from the screen never covers Reler 
       a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     expect(overlap, `notice over Reler in ${size.width}`).toBe(false);
     await expect(notice.getByRole('button', { name: 'Reabrir' })).toBeInViewport({ ratio: 1 });
-    // The notice itself is whole: its sentence is not squeezed by the bar.
     expect(
       await notice.evaluate((element) =>
         [element, ...element.querySelectorAll('*')].every(
@@ -629,7 +573,6 @@ test('frame: "Com observações · N" stays whole with its number, pressed or no
   expect(await whole()).toBe(true);
   await expect(observed).toBeInViewport({ ratio: 1 });
   const summary = page.locator('.structure-summary');
-  // The lit filters are beside the tree: the summary says only the numbers, never the name of a filter.
   await expect(summary).toHaveText(/^59 arquivos \(de \d+\)$/);
   await filter.getByRole('combobox', { name: 'Classe dos arquivos' }).selectOption('other');
   await expect(summary).toHaveText(/^\d+ arquivos? \(de \d+\)$/);
@@ -660,9 +603,6 @@ test('frame: "Recolher painéis" hides the panels and the same item, now "Mostra
   await page.keyboard.press('Escape');
 });
 
-// The notices next to the strip, and the location with a long current item.
-
-/** Serves every reading of the real server with a saved folder that is no longer there, so the strip shows. */
 async function unavailableFolder(page: Page) {
   for (const operation of ['workspace', 'refresh', 'close', 'open'])
     await page.route(`**/api/${operation}`, async (route) => {
@@ -676,7 +616,6 @@ async function unavailableFolder(page: Page) {
     });
 }
 
-/** The control under the middle of a locator, as the mouse would reach it. */
 const reachable = (locator: Locator) =>
   locator.evaluate((element) => {
     const box = element.getBoundingClientRect();
@@ -698,12 +637,9 @@ for (const size of [
     await unavailableFolder(page);
     await resize(page, size);
     await page.goto('/');
-    // Home lists the projects, without the tree: into the first one.
     await enterProject(page);
     const strip = page.locator('.error-banner');
     await expect(strip).toContainText('Pasta indisponível');
-    // A notice: a project removed from the screen, then a file written outside the app before Reler, which
-    // raises no notice of its own (the count of Alterações says it).
     if (size.width <= 1023) await page.keyboard.press('Control+b');
     await page.getByRole('button', { name: `Fechar ${nameOf(first)}`, exact: true }).click();
     if (size.width <= 1023) await page.keyboard.press('Control+b');
@@ -711,7 +647,6 @@ for (const size of [
     await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
     await expect(page.locator('.removed-notice')).toBeVisible();
     await expect(page.locator('.bar-notices > *')).toHaveCount(1);
-    // Every control of the bar and of the notice is reached by the mouse at its middle.
     const controls = [
       page.getByRole('button', { name: 'Reler projetos', exact: true }),
       menuButton(page, 'Projetos'),
@@ -725,7 +660,6 @@ for (const size of [
       await expect(control).toBeInViewport({ ratio: 1 });
       expect(await reachable(control), (await control.textContent()) ?? undefined).toBe(true);
     }
-    // The notices do not lie over the strip nor over the content.
     const notices = (await page.locator('.bar-notices').boundingBox())!;
     const stripBox = (await strip.boundingBox())!;
     expect(notices.y).toBeGreaterThanOrEqual(stripBox.y + stripBox.height - 1);
@@ -733,7 +667,6 @@ for (const size of [
     expect(content.y).toBeGreaterThanOrEqual(notices.y + notices.height - 1);
   });
 
-/** A project ten folders deep whose current item has a name of 60 characters. */
 function longNameProject() {
   const root = mkdtempSync(join(tmpdir(), 'aae-frame-longo-'));
   const folders = Array.from({ length: 10 }, (_, index) => `n${index}-pasta-do-caminho`);
@@ -754,7 +687,6 @@ test('frame: in 749×396 with a long current item, every focused part of the loc
   await page.goto('/');
   await selectFile(page, file);
   await resize(page, { width: 749, height: 396 });
-  // Tab through the whole top bar: every focused element is visible (no zero-width stop).
   await page.locator('.app-header .brand').click();
   await page.getByRole('button', { name: 'Voltar seleção' }).focus();
   for (let step = 0; step < 12; step++) {
@@ -782,7 +714,6 @@ test('frame: in 749×396 with a long current item, every focused part of the loc
     expect(seen.width, `${seen.text}`).toBeGreaterThanOrEqual(12);
     await page.keyboard.press('Tab');
   }
-  // The current item: cut with an ellipsis (whole in the tooltip), never by the bar in mid-word.
   const current = page.locator('.breadcrumbs [aria-current="location"]');
   await expect(current).toHaveAttribute('title', file);
   const cut = await current.evaluate((element) => {
@@ -826,7 +757,6 @@ test('frame: the location reaches the same parts at each width whatever the widt
   await openOnly(page, [root]);
   await page.goto('/');
   await selectFile(page, file);
-  /** The parts shown, read in the first animation frame after the call (no waiting for a later one). */
   const now = () =>
     page.evaluate(
       () =>
@@ -856,7 +786,6 @@ test('frame: the location reaches the same parts at each width whatever the widt
       if (reached.has(to)) expect(first, `${from} → ${to}`).toEqual(reached.get(to));
       else reached.set(to, first);
     }
-  // The three widths really differ: the narrow one sends the parent into the "…".
   expect(reached.get(1536)).toHaveLength(4);
   expect(reached.get(749)).toHaveLength(3);
 });

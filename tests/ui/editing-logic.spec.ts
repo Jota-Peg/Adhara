@@ -21,10 +21,6 @@ import {
 import { ApiError } from '../../src/api';
 import type { FileNode, Issue, Root } from '../../src/types';
 
-// The pure rules of editing (src/editing.ts), without a browser: the line comparison and its budget, the
-// cursor at a line, the undo pair, the outcome of an unknown save, the flow of each refusal code, what the
-// window knows is not editable, and the comparison of observations by stable key.
-
 test('editing logic: the line comparison counts lines added and removed, keeps the order and falls back to one block past its budget', () => {
   const same = diffLines('a\nb\n', 'a\nb\n');
   expect([same.added, same.removed, same.replaced]).toEqual([0, 0, false]);
@@ -32,7 +28,6 @@ test('editing logic: the line comparison counts lines added and removed, keeps t
 
   const one = diffLines('a\nb\nc\nd\ne\nf\ng\n', 'a\nb\nc\nD\ne\nf\ng\n');
   expect([one.added, one.removed]).toEqual([1, 1]);
-  // Removed before added, two lines of context, numbers in each text.
   expect(hunks(one)).toEqual([
     [
       { kind: 'same', text: 'b', before: 2, after: 2 },
@@ -44,25 +39,21 @@ test('editing logic: the line comparison counts lines added and removed, keeps t
     ],
   ]);
 
-  // A line inserted and one removed far apart: two groups.
   const lines = Array.from({ length: 30 }, (_, index) => `linha ${index}`);
   const moved = [...lines.slice(0, 3), 'nova', ...lines.slice(3, 25), ...lines.slice(26)];
   const two = diffLines(lines.join('\n'), moved.join('\n'));
   expect([two.added, two.removed]).toEqual([1, 1]);
   expect(hunks(two)).toHaveLength(2);
 
-  // Only additions at the end, and only removals.
   expect(diffLines('a\n', 'a\nb\nc\n')).toMatchObject({ added: 2, removed: 0, replaced: false });
   expect(diffLines('a\nb\nc\n', 'a\n')).toMatchObject({ added: 0, removed: 2, replaced: false });
 
-  // Past the budget, the changed middle is one block removed and one added, and it says so.
   const before = Array.from({ length: 300 }, (_, index) => `a${index}`).join('\n');
   const after = Array.from({ length: 300 }, (_, index) => `b${index}`).join('\n');
   const block = diffLines(`x\n${before}\ny`, `x\n${after}\ny`, 100);
   expect([block.added, block.removed, block.replaced]).toEqual([300, 300, true]);
   expect(block.lines[0]).toEqual({ kind: 'same', text: 'x', before: 1, after: 1 });
   expect(block.lines.at(-1)).toEqual({ kind: 'same', text: 'y', before: 302, after: 302 });
-  // Within the budget the same texts are compared line by line.
   expect(diffLines(`x\n${before}\ny`, `x\n${after}\ny`).replaced).toBe(false);
 });
 
@@ -75,7 +66,6 @@ test('editing logic: a 5,000-line file with one line changed compares at once, a
   const small = diffLines(text, changed);
   const smallMs = performance.now() - started;
   expect([small.added, small.removed]).toEqual([1, 1]);
-  // Two lines far apart, the first and the last: still line by line, not one block.
   const ends = changed
     .replace('Linha 1 do texto.', 'Primeira.')
     .replace('Linha 5000 do texto.', 'Última.');
@@ -97,7 +87,6 @@ test('editing logic: a 5,000-line file with one line changed compares at once, a
 });
 
 test('editing logic: the rows of "Ver mudanças": a changed line is the old one right above the new one, with the part that differs; numbers are those of the text now; past the budget, one block', () => {
-  // The first line removed, line 3 changed, a line added before the last one.
   const rows = markRows(diffLines('um\ndois\ntrês\nquatro\n', 'dois\nTRÊS\nquatro\nnovo\n'));
   expect(rows).toEqual([
     { kind: 'removed', text: 'um' },
@@ -108,7 +97,6 @@ test('editing logic: the rows of "Ver mudanças": a changed line is the old one 
     { kind: 'added', text: 'novo', line: 4 },
     { kind: 'same', text: '', line: 5 },
   ]);
-  // A trailing space: the space is what differs.
   expect(changedSpan('[a](b.md)', '[a](b.md) ')).toEqual([
     [9, 9],
     [9, 10],
@@ -117,14 +105,12 @@ test('editing logic: the rows of "Ver mudanças": a changed line is the old one 
     [10, 17],
     [10, 16],
   ]);
-  // Two removed and one added: one pair, then the rest.
   expect(markRows(diffLines('a\nb\nc', 'a\nB')).map((row) => row.kind)).toEqual([
     'same',
     'removed',
     'added',
     'removed',
   ]);
-  // Past the budget: the removed middle is one block, the added lines stay, each with its number.
   const before = Array.from({ length: 30 }, (_, index) => `linha ${index}`).join('\n');
   const after = Array.from({ length: 30 }, (_, index) => `outra ${index}`).join('\n');
   const block = markRows(diffLines(before, after, 10));
@@ -141,16 +127,12 @@ test('editing logic: positions count \\n, and a line is opened with only its wri
   expect(lineColumn(text, 0)).toEqual({ line: 1, column: 1 });
   expect(lineColumn(text, 10)).toEqual({ line: 3, column: 1 });
   expect(lineColumn(text, text.length)).toEqual({ line: 4, column: 4 });
-  // The Markdown link's destination, not the mention in backticks after it.
   const at = placeAt(text, 3, 'anexo.md', 'markdown');
   expect(text.slice(at.start, at.end)).toBe('anexo.md');
   expect(at.start).toBe(text.indexOf('(anexo.md') + 1);
-  // A destination that is no longer on the line: the cursor at the start of the line, nothing selected.
   expect(placeAt(text, 3, 'outro.md', 'markdown')).toEqual({ start: 10, end: 10 });
-  // Without a destination, the start of the line; past the end, the end of the text.
   expect(placeAt(text, 2)).toEqual({ start: 9, end: 9 });
   expect(placeAt(text, 40)).toEqual({ start: text.length, end: text.length });
-  // A wikilink and an import.
   const wiki = placeAt('Ver [[nota|rótulo]] e @CLAUDE.md\n', 1, 'nota', 'wiki');
   expect([wiki.start, wiki.end]).toEqual([6, 10]);
   const at2 = placeAt('Ver [[nota|rótulo]] e @CLAUDE.md\n', 1, 'CLAUDE.md', 'import');
@@ -158,16 +140,13 @@ test('editing logic: positions count \\n, and a line is opened with only its wri
 });
 
 test('editing logic: the undo pair, the unknown outcome and the flow of each refusal code', () => {
-  // The previous text is only the pair whose hash the answer names.
   expect(previousText([{ text: 'antes', sha256: 'aa' }], 'aa')).toBe('antes');
   expect(previousText([{ text: 'antes', sha256: 'aa' }], 'bb')).toBeUndefined();
 
-  // An unknown answer: the disk decides, never "not saved" without looking.
   expect(settleUnknown({ text: 'meu', sha256: 'cc' }, 'meu', 'aa')).toBe('saved');
   expect(settleUnknown({ text: 'base', sha256: 'aa' }, 'meu', 'aa')).toBe('not-saved');
   expect(settleUnknown({ text: 'outro', sha256: 'dd' }, 'meu', 'aa')).toBe('conflict');
 
-  // By the code, never by the status: 409 means four things.
   const refusal = (code: string | undefined, status = 409) => new ApiError('x', status, code);
   expect(flowOf(refusal('conflict'))).toBe('conflict');
   expect(flowOf(refusal('missing'))).toBe('missing');
@@ -177,13 +156,11 @@ test('editing logic: the undo pair, the unknown outcome and the flow of each ref
   expect(flowOf(refusal('protected', 403))).toBe('message');
   expect(flowOf(refusal('session', 403))).toBe('session');
   expect(flowOf(refusal('write-failed', 400))).toBe('message');
-  // Without a code: a server error is unknown; an input error is its message; no answer is unknown.
   expect(flowOf(refusal(undefined, 500))).toBe('unknown');
   expect(flowOf(refusal(undefined, 400))).toBe('message');
   expect(flowOf(new TypeError('Failed to fetch'))).toBe('unknown');
   expect(flowOf(undefined)).toBe('unknown');
 
-  // A save reads the projects again when the last reading took up to 1 s, or none was measured.
   expect(shouldReread(undefined)).toBe(true);
   expect(shouldReread(1000)).toBe(true);
   expect(shouldReread(1001)).toBe(false);
@@ -224,7 +201,6 @@ test('editing logic: what is not editable before asking, the owner project and t
   expect(ownerRoot(roots, '/p/sub/b.md')).toBe('/p/sub');
   expect(ownerRoot(roots, '/p/subx/b.md')).toBe('/p');
   expect(ownerRoot(roots, '/q/c.md')).toBeUndefined();
-  // A nested project's files are its own: the outer permission does not count them.
   const nodes = [
     node('/p/a.md'),
     node('/p/b.json'),
@@ -250,7 +226,6 @@ test('editing logic: observations compared by stable key, in the file and in the
     issue('2', '/a.md', 'k2', 9),
     issue('3', '/b.md', 'k3'),
   ];
-  // k2 moved to another line (same key): not new, not resolved.
   const after = [
     issue('4', '/a.md', 'k2', 7),
     issue('5', '/a.md', 'k4', 2),

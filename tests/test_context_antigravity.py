@@ -1,13 +1,7 @@
-"""What Antigravity loads in a session (server/context.py, table `antigravity`): every rule of the table.
-
-No run of the harness stands behind this table: the rules come from the documentation of the App and of the CLI.
-No source orders the start files, and the 20,000-token budget is never measured.
-"""
 from tests.context_model import Tree, context
 
 
 def unsure(code):
-    """An unknown condition as the answer gives it, with its sentence."""
     return {'code': code, 'state': 'unknown', 'message': context.UNSURE[code]}
 
 
@@ -52,11 +46,9 @@ class Instructions(AntigravityTree):
         self.assertEqual({entry['path']: (entry['rule'], entry['reason'], entry['grade']) for entry in result['never']},
                          {str(self.top / 'pkg/sub/AGENTS.md'): ('nested', 'below-cwd', 'documented'),
                           str(self.top / 'pkg/sub/deep/GEMINI.md'): ('nested', 'below-cwd', 'documented')})
-        # The documentation: not even when the agent reads or edits files there. Nothing about them is left unknown.
         self.assertEqual(result['unknown'], [])
         self.assertEqual(self.codes(result['notes']), ['antigravity-ide', 'antigravity-knowledge-items', 'antigravity-token-budget',
                                                        'antigravity-includes'])
-        # What the IDE reads otherwise, said plainly (rules, tab IDE).
         self.assertEqual(result['notes'][0]['message'], 'This view follows the App and the CLI. For the IDE, the documentation names fewer '
                                                         'global rules: ~/.gemini/AGENTS.md, ~/.gemini/GEMINI.md and ~/.gemini/config/rules.')
         self.assertEqual(result['totals']['start'], {'files': 6, 'bytes': 12, 'complete': True})
@@ -83,7 +75,6 @@ class Instructions(AntigravityTree):
         self.assertFalse(self.resolve(self.top)['totals']['start']['complete'])
         self.write(self.top / 'GEMINI.md', 'x' * 12000)
         self.assertTrue(self.resolve(self.top)['totals']['start']['complete'])
-        # Tokens never outnumber bytes: past 20,000 bytes the budget may demote a file, which is not measured.
         self.write(self.top / 'AGENTS.md', 'x' * 12000)
         result = self.resolve(self.top)
         self.assertEqual(result['totals']['start'], {'files': 2, 'bytes': 24000, 'complete': False})
@@ -118,7 +109,6 @@ class Rules(AntigravityTree):
         by_rule = {entry['rule']: entry for section in ('demand', 'never') for entry in result[section]}
         self.assertEqual(by_rule[glob]['trigger'], {'kind': 'globs', 'patterns': ['src/**/*.py'], 'base': base})
         self.assertEqual(by_rule[manual]['trigger'], {'kind': 'mention'})
-        # A manual rule is called by mention in the App only.
         self.assertEqual(by_rule[manual]['conditions'], [{'code': 'trigger-manual', 'state': 'met'}, unsure('app-only')])
         self.assertEqual(by_rule[untriggered]['reason'], 'no-trigger')
 
@@ -201,8 +191,6 @@ class SkillsAgentsAndConfiguration(AntigravityTree):
             self.write(self.gemini / place, '{}')
         result = self.resolve(self.top / 'pkg', self.top)
         found = {name: (entry['rule'], entry['kind']) for name, entry in zip(self.names(result['config'], self.home), result['config'])}
-        # Hooks and MCP count at the working folder; the configuration, at the repository root. Those of the folders
-        # between the two are where the documentation does not say: each where it would be read, as not documented.
         self.assertEqual(found, {
             'w/app/pkg/.agents/hooks.json': ('hooks', 'hooks'), 'w/app/.gemini/config.json': ('config', 'settings'),
             '.gemini/config/hooks.json': ('user-hooks', 'hooks'), '.gemini/config/mcp_config.json': ('user-mcp', 'mcp'),
@@ -213,7 +201,6 @@ class SkillsAgentsAndConfiguration(AntigravityTree):
         self.assertEqual(self.by_path(result, self.gemini / 'antigravity-cli/settings.json')['config']['conditions'], [unsure('cli-only')])
 
     def test_the_mcp_servers_by_name_and_those_turned_off(self):
-        # mcp: an mcpServers map; `disabled: true` keeps a server out without removing it.
         servers = '{"mcpServers": {"db": {"command": "x", "env": {"K": "ag-canary"}}, "old": {"serverUrl": "https://ag-canary.example", "disabled": true}}}'
         self.write(self.top / '.agents/mcp_config.json', servers)
         self.write(self.gemini / 'config/mcp_config.json', servers)

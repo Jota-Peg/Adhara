@@ -25,12 +25,6 @@ import {
 } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// An alert is said by colour alone: no triangle and no circled "i" marks a tone on the surfaces that show
-// observations, partial readings and failures. The number or the words that were next to the icon take the
-// tone's colour, readable at 4.5:1 in both themes, and the accessible names still say what the icon meant.
-// The icons that are controls or kinds of object stay.
-
-/** A project with a problem (broken), a warning (ambiguous with a folder) and an info (ambiguous name). */
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-alert-colour-'));
   const root = join(base, 'tons');
@@ -43,17 +37,12 @@ function fixture() {
     'a/Guia.md': '# A\n',
     'b/Guia.md': '# B\n',
     'so-info.md': '# Só informativo\n[[Guia]]\n',
-    // A warning with informative ones (the ambiguous name; no file references it, an orphan).
     'aviso.md': '# Aviso\n[Política](pol/Politica.md)\n[[Guia]]\n',
-    // Over the 1 MiB limit of one text: listed, not read; the inspector says so in the warning colour.
     'grande.md': `# Grande\n${'linha sem referências\n'.repeat(60000)}`,
     'ligado.md': '# Ligado\n',
   });
-  // A second name for ligado.md (a hard link): editing it is refused, in a note of the inspector.
   linkSync(join(root, 'ligado.md'), join(base, 'outro-nome.md'));
-  // A second project without observations, to reorder the projects.
   writeTree(join(base, 'outro'), { 'AGENTS.md': '# Outro\n' });
-  // A name that is not UTF-8: its folder is read in part, which the scan summary and the Structure say.
   mkdirSync(join(root, 'notas-parciais'));
   writeFileSync(join(root, 'notas-parciais', 'a.md'), '# A\n');
   writeFileSync(
@@ -63,7 +52,6 @@ function fixture() {
     ]),
     '# x\n',
   );
-  // A saved project whose folder is gone: "indisponível" on Home.
   const gone = join(base, 'sumida');
   writeTree(gone, { 'AGENTS.md': '# x\n' });
   return { root, gone, other: join(base, 'outro') };
@@ -90,7 +78,6 @@ async function open(page: Page) {
   };
 }
 
-/** No icon of a tone inside any of the surfaces. */
 async function noAlertIcon(surfaces: Locator[]) {
   for (const surface of surfaces) await expect(surface.locator(ALERT_ICONS)).toHaveCount(0);
 }
@@ -100,9 +87,6 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
 }) => {
   const { root, close } = await open(page);
   try {
-    // Home: the count of the problems and warnings of the project in the problem colour; its accessible
-    // name says the same count, where it counts, and the informative ones apart; the unavailable folder in
-    // the warning colour.
     const home = page.locator('.home-list');
     const homeMarker = home.locator('.home-row.is-folder .observation-marker');
     await expect(homeMarker).toHaveText(/^\d+$/);
@@ -117,15 +101,12 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     expect(await colorOf(unavailable)).toBe(await toneColor(page, 'warning'));
     await noAlertIcon([home]);
 
-    // Structure and tree: markers and the folder read in part.
     await enterProject(page, 'tons');
     const structure = page.getByRole('region', { name: 'Estrutura de tons' });
     const row = (name: string) =>
       structure.locator('.structure-row', {
         has: page.locator('.structure-open', { hasText: new RegExp(`^${name}$`) }),
       });
-    // The number counts the problems and the warnings, and the words say the same count; the
-    // informative one apart, after them.
     const marker = row('AGENTS.md').locator('.observation-marker');
     await expect(marker).toHaveText('2');
     await expect(marker).toHaveAccessibleName(
@@ -136,14 +117,12 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
       '1 problema, 1 aviso: referência ausente, referência ambígua · 1 informativo: nome com vários arquivos possíveis',
     );
     expect(await colorOf(marker)).toBe(await toneColor(page, 'problem'));
-    // A warning with informative ones: the number of the warning, in its colour.
     const warned = row('aviso.md').locator('.observation-marker');
     await expect(warned).toHaveText('1');
     await expect(warned).toHaveAccessibleName(
       /^1 aviso: referência ambígua · 2 informativos: .+\. Ver diagnóstico$/,
     );
     expect(await colorOf(warned)).toBe(await toneColor(page, 'warning'));
-    // Informative ones alone: no marker, in the Structure and in the tree.
     await expect(row('so-info.md').locator('[data-slot="marker"]')).toBeEmpty();
     const treeRow = (name: string) =>
       page.locator('.explorer .tree-file-row', {
@@ -155,8 +134,6 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     const listing = row('notas-parciais').locator('.structure-listing');
     await expect(listing).toContainText('lida em parte');
     expect(await colorOf(listing)).toBe(await toneColor(page, 'warning'));
-    // "Leitura parcial" in the bottom bar in the warning colour, and the number of each cause of the
-    // partial reading in the Summary too, without an icon.
     const partial = partialStatus(page);
     await expect(partial).toHaveText('Leitura parcial');
     expect(await colorOf(partial)).toBe(await toneColor(page, 'warning'));
@@ -167,8 +144,6 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     await noAlertIcon([structure, page.locator('.explorer'), page.locator('.status-bar'), summary]);
     await closeSummary(page);
 
-    // Inspector: the counts by tone in their colours, on the name line; the title of a group, in the
-    // list they open, does not repeat its tone.
     await selectFile(page, join(root, 'AGENTS.md'));
     const count = page.locator('.inspector .observations-open');
     await expect(count.locator('> span')).toHaveText(['1 problema', '1 aviso', '1 informativo']);
@@ -178,27 +153,21 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     await expect(block.locator('.observation-group-head')).toHaveCount(3);
     for (const head of await block.locator('.observation-group-head').all())
       await expect(head).not.toContainText(/problema|aviso|informativo/);
-    // Problem and warning have the same weight and differ only in hue, as they did under the same
-    // triangle: the words of the counts are what sets them apart without the colour.
     await noAlertIcon([block, page.locator('.inspector-head')]);
-    // Without the icon, the title of a group stays on one axis with its lines' targets.
     const left = async (locator: Locator) => (await locator.boundingBox())!.x;
     const first = block.locator('.observation-group').first();
     const axis = await left(first.locator('.observation-group-head strong'));
     expect(await left(first.locator('.file-observation-target').first())).toBeCloseTo(axis, 0);
 
-    // Relations: "· não existe" in the problem colour.
     await page.getByRole('button', { name: 'Relações', exact: true }).click();
     const missing = page.locator('.inspector .missing-dot').first();
     await expect(missing).toHaveText('· não existe');
-    // The words in the problem tone; the separator stays muted, as in "· nome sem arquivo".
     expect(await colorOf(missing.locator('.missing-dot-text'))).toBe(
       await toneColor(page, 'problem'),
     );
     expect(await colorOf(missing)).toBe(await toneColor(page, 'info'));
     await noAlertIcon([page.locator('.inspector .relation-list').first()]);
 
-    // The map: the count of the tile in the problem colour, its words in the name.
     await showMap(page);
     const badge = page.locator('.react-flow__node button.tile-observations').first();
     await expect(badge).toHaveText('2');
@@ -208,7 +177,6 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     expect(await colorOf(badge)).toBe(await toneColor(page, 'problem'));
     await noAlertIcon([page.locator('.react-flow__nodes')]);
 
-    // Audit: the name of each tab in its tone, what is written on each line in the line's tone.
     await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
     await showAudit(page, 'Todas');
     expect(await colorOf(auditTab(page, 'Problemas'))).toBe(await toneColor(page, 'problem'));
@@ -220,16 +188,11 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     for (const tone of ['problem', 'warning'] as const)
       expect(await colorOf(line('Guia'))).not.toBe(await toneColor(page, tone));
     await noAlertIcon([page.locator('.audit-levels'), page.locator('.audit-observations')]);
-    // Every line strictly in the colour of its own tone: an informative line has nothing in a tone's
-    // colour, not even the note of a partial reading.
-    // The reading is partial, so an orphan line says "não conclusivo": muted, in an informative line.
     await expect(
       page.locator('.audit-line.tone-info .file-observation-type.inconclusive').first(),
     ).toBeVisible();
     expect(await expectAuditLineColours(page)).toBeGreaterThan(3);
 
-    // Contrast of every coloured text against its real background, in both themes: the tile in the map,
-    // the rest with the Structure back in the view.
     const coloured = [
       '.structure-view .observation-marker.tone-problem',
       '.structure-view .observation-marker.tone-warning',
@@ -279,15 +242,12 @@ test('alerts by colour (negative): informative alone takes no tone colour, and t
       expect(await colorOf(count.locator('> span'))).not.toBe(await toneColor(page, tone));
     const block = await openObservations(page);
     await expect(block.locator('.tone-problem, .tone-warning')).toHaveCount(0);
-    // Not alerts: the chevron of each group and the kinds of file in the tree keep their icons.
     const heads = block.locator('.observation-group-head');
     await expect(heads.locator('svg')).toHaveCount(await heads.count());
     await expect(heads.locator('svg:not(.lucide-chevron-right, .lucide-chevron-down)')).toHaveCount(
       0,
     );
     await expect(page.locator('.explorer .tree-file-row svg').first()).toBeVisible();
-    // Its tile in the map of the file has no badge; the inspector above still lists them. It has no
-    // reference with the other items of its folder: the tree leads from the folder map to its map.
     await showFileMap(page);
     const tile = page.locator('.react-flow__node-file', {
       has: page.locator(`strong[title="${join(root, 'so-info.md')}"]`),
@@ -299,8 +259,6 @@ test('alerts by colour (negative): informative alone takes no tone colour, and t
       .getByRole('button', { name: /^Estrutura de / })
       .click();
 
-    // A file not read by its size: the name line has no read note of it (only the preview's limit);
-    // its observation says it.
     await selectFile(page, join(root, 'grande.md'));
     await expect(page.locator('.inspector .inspector-meta .inspector-read')).toHaveText(
       'prévia limitada a 1 MiB',
@@ -316,8 +274,6 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
 }) => {
   const { root, other, headers, close } = await open(page);
   try {
-    // A second open project, for reordering; then the strip of a failed reread: its sentence in the
-    // problem tone, no icon (the × that dismisses it is a control).
     expect(
       (await page.request.post('/api/open', { headers, data: { path: other } })).status(),
     ).toBe(200);
@@ -337,7 +293,6 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     await page.unroute('**/api/refresh');
     await page.getByRole('button', { name: 'Dispensar erro' }).click();
 
-    // The error of a refused reorder, by the list of projects: the sentence in the problem tone.
     await enterProject(page, 'tons');
     await page.route('**/api/reorder', (route) =>
       route.fulfill({ status: 400, json: { error: 'Ordem recusada no teste.' } }),
@@ -351,8 +306,6 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     await page.unroute('**/api/reorder');
     await page.getByRole('button', { name: 'Dispensar erro da ordem dos projetos' }).click();
 
-    // The folder map of a project read in part, alone in the window: the bottom bar says it, in the
-    // warning tone; the corner of the map does not repeat it.
     await page.request.post('/api/close', { headers, data: { path: other } });
     await page.goto('/');
     await enterProject(page, 'tons');
@@ -365,7 +318,6 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
       .getByRole('button', { name: /^Estrutura de / })
       .click();
 
-    // The evidence of a relation to a missing file: the title of its observation, with no tone word.
     await selectFile(page, join(root, 'AGENTS.md'));
     await page.getByRole('button', { name: 'Relações', exact: true }).click();
     await page
@@ -379,8 +331,6 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     await expect(title).toHaveText('Referência ausente');
     await noAlertIcon([title]);
 
-    // Changes: the projects open are not those of the saved scan. What was not compared is a state, said in
-    // the text colour, not in the warning tone.
     await page.getByRole('button', { name: 'Reler projetos' }).click();
     await page.getByRole('button', { name: 'Alterações', exact: true }).click();
     const notes = page.locator('.changes-content .changes-context');
@@ -400,12 +350,10 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     }
     await noAlertIcon([notes]);
 
-    // The editor refuses a file with two names: its sentence in the problem tone, no icon.
     await page.request.post('/api/edit/enable', { headers, data: { root } });
     await page.reload();
     if (await page.locator('.home-list').isVisible()) await enterProject(page, 'tons');
     await selectFile(page, join(root, 'ligado.md'));
-    // Editing on is a state, not a warning: its pencil in the colour of its words, in both themes.
     const editingOn = page.locator('.app-footer .status-editing');
     await expect(editingOn).toContainText('Edição ligada: tons');
     for (const next of ['claro', 'escuro']) {

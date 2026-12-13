@@ -1,4 +1,3 @@
-"""Read boundaries with disposable files, including changes after inventory."""
 import json
 import os
 import subprocess
@@ -27,8 +26,7 @@ class ReadBoundaryTests(unittest.TestCase):
         self.temp.cleanup()
 
     def run_isolated(self, script):
-        # A future blocking-read regression fails by timeout instead of hanging
-        # the test process. subprocess.run kills only this owned child on timeout.
+        # A blocking open must time out in the child instead of hanging the suite.
         return subprocess.run([sys.executable, '-c', f'import sys; sys.path.insert(0, {str(SERVER)!r});\n' + script],
                               check=True, capture_output=True, text=True, timeout=5).stdout
 
@@ -49,7 +47,6 @@ class ReadBoundaryTests(unittest.TestCase):
         model = scan([str(self.root)])
         self.assertEqual([edge['line'] for edge in model['edges']], [2, 3])
         node = next(node for node in model['nodes'] if node['id'] == str(self.entry))
-        # The final line break opens no line of its own, as in an editor.
         self.assertEqual(node['lines'], 3)
 
     def test_preview_rejects_regular_file_replaced_with_fifo(self):

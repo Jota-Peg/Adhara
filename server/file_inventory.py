@@ -1,4 +1,3 @@
-"""Inventory of regular files under the roots: hashes and sizes, never content."""
 from __future__ import annotations
 
 import hashlib
@@ -19,11 +18,6 @@ INVENTORY_MAX_BYTES = 128 * 1024 * 1024
 
 
 def capture_inventory(roots):
-    """Hash regular files with bounded reads; never execute scripts or follow links.
-
-    Root indices retain identity across copies. Overlapping roots are assigned to
-    the first matching root; order is therefore part of the comparison contract.
-    """
     roots = _roots(roots)
     files, omitted, seen = [], [], set()
     consumed = visited = 0
@@ -32,7 +26,6 @@ def capture_inventory(roots):
             with pinned_directory(root) as root_descriptor:
                 initial = os.fstat(root_descriptor)
                 walked = False
-                # Walk relative to the pinned root, including when ancestors change.
                 for folder, dirs, names, descriptor in os.fwalk('.', dir_fd=root_descriptor, follow_symlinks=False,
                                                                onerror=lambda exc: omitted.append({'root': index, 'reason': 'unreadable'})):
                     walked = True

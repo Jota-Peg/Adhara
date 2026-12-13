@@ -6,10 +6,6 @@ import { join } from 'node:path';
 import { sessionHeaders, setAs, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// Caminho A → B: besides the absolute path, a path relative to an opened directory (with or without its
-// name as prefix) when it designates one file; several candidates are shown next to the field; no
-// candidate is an error next to the field. Enter traces; editing clears the error; nothing of this tool
-// reaches the global error banner.
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-trace-fields-'));
   const tree: Record<string, string> = {
@@ -62,32 +58,25 @@ test('trace fields: relative paths, candidates and errors next to the field, Ent
   const a = page.getByLabel('Arquivo de origem A'),
     b = page.getByLabel('Arquivo de destino B');
   const summary = page.locator('.trace-summary');
-  // Nothing to trace yet: the fields say what goes in them, the panel says nothing.
   await expect(page.locator('.bottom-content')).toBeEmpty();
 
-  // With the opened directory name as prefix, and Enter in a field traces.
   await a.fill('loja/CLAUDE.md');
   await b.fill('docs/arquitetura.md');
   await b.press('Enter');
   await expect(summary).toHaveText('1 passo');
-  // Without the prefix, and Enter in the other field.
   await a.fill('CLAUDE.md');
   await expect(summary).toHaveCount(0);
   await a.press('Enter');
   await expect(summary).toContainText('1 passo');
-  // The absolute path keeps working.
   await a.fill(join(loja, 'CLAUDE.md'));
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   await expect(summary).toContainText('1 passo');
 
-  // Following the arrows is the default; the summary does not repeat the direction selector.
   await expect(summary.locator('span')).toHaveCount(0);
-  // No file and nothing ending the same way: only the fact.
   await b.fill('nada/decisoes.md');
   await b.press('Enter');
   await expect(page.locator('#trace-end-message span')).toHaveText('Nenhum arquivo neste caminho.');
   await expect(page.locator('#trace-end-message').getByRole('button')).toHaveCount(0);
-  // No file: the error is next to the field, with files ending the same way as suggestions.
   await b.fill('decisoes.md');
   await b.press('Enter');
   const message = page.locator('#trace-end-message');
@@ -101,7 +90,6 @@ test('trace fields: relative paths, candidates and errors next to the field, Ent
   await page
     .locator('.tool-panel')
     .screenshot({ path: test.info().outputPath('trace-not-found-dark.png') });
-  // Editing clears it; choosing a suggestion fills the field with the file, relative to its project.
   await b.press('End');
   await b.pressSequentially(' ');
   await expect(message).toHaveCount(0);
@@ -113,7 +101,6 @@ test('trace fields: relative paths, candidates and errors next to the field, Ent
   await b.press('Enter');
   await expect(page.locator('.bottom-content')).toHaveText('Nenhum caminho seguindo as setas.');
 
-  // Two opened directories with CLAUDE.md: the candidates appear next to the field, to choose.
   await api.open(playground);
   await page.reload();
   await expect(page.locator('.explorer .root-section')).toHaveCount(2);
@@ -123,7 +110,6 @@ test('trace fields: relative paths, candidates and errors next to the field, Ent
   await b.fill('docs/arquitetura.md');
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   const choices = page.locator('#trace-start-message');
-  // The candidates alone: no count and no "Escolha um".
   await expect(choices).not.toContainText('Escolha');
   await expect(choices.getByRole('button')).toHaveText(['loja/CLAUDE.md', 'playground/CLAUDE.md']);
   await expect(page.locator('.error-banner')).toHaveCount(0);
@@ -137,7 +123,6 @@ test('trace fields: relative paths, candidates and errors next to the field, Ent
       .screenshot({ path: test.info().outputPath(`trace-candidates-${theme}.png`) });
     await runMoreAction(page, `Ativar tema ${next}`);
   }
-  // The prefixed form is unique even with both directories open.
   await a.fill('playground/CLAUDE.md');
   await a.press('Enter');
   await expect(page.locator('.bottom-content')).toHaveText('Nenhum caminho seguindo as setas.');
@@ -150,7 +135,6 @@ test('trace fields: relative paths, candidates and errors next to the field, Ent
   await a.press('Enter');
   await expect(summary).toContainText('1 passo');
 
-  // A refusal by the server stays in the tool too.
   await page.route('**/api/trace', (route) =>
     route.fulfill({ status: 400, json: { error: 'Selecione dois arquivos do workspace.' } }),
   );
@@ -189,17 +173,12 @@ test('trace fields show the end of a long path: the project-relative path, the a
   await page.goto('/');
   const a = page.getByLabel('Arquivo de origem A'),
     b = page.getByLabel('Arquivo de destino B');
-  // The end of the text (the file name) is inside the visible part of the field.
   const showsEnd = (field: typeof a) =>
     field.evaluate(
       (input: HTMLInputElement) => input.scrollLeft + input.clientWidth >= input.scrollWidth - 1,
     );
-  // The tooltip of a field is the absolute path of the file it found, and nothing else.
   const tooltip = (path: string) => new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
 
-  // "Definir como A" from the inspector fills the path relative to the project, which shows the name.
-  // The first click on the file in the tree selects it; a second one on it opens the inspector. The app
-  // opens on Home, where the explorer comes in when asked for.
   const claude = page.locator('.explorer').getByRole('button', { name: 'CLAUDE.md', exact: true });
   await page.getByRole('button', { name: 'Explorador', exact: true }).click();
   await claude.click();
@@ -210,7 +189,6 @@ test('trace fields show the end of a long path: the project-relative path, the a
   await expect(a).toHaveValue('loja/CLAUDE.md');
   await expect(a).toHaveAttribute('title', tooltip(join(loja, 'CLAUDE.md')));
 
-  // A typed absolute path longer than the field shows its end once the field is left.
   await b.fill(record);
   expect(await b.evaluate((input: HTMLInputElement) => input.scrollWidth > input.clientWidth)).toBe(
     true,
@@ -252,7 +230,6 @@ test('trace fields: a chosen file keeps designating it, or leaves the field, whe
   await api.open(v1);
   await page.goto('/');
   const tree = page.locator('.explorer');
-  // Home (where the app opens, and where a selection that left goes) shows the tree when asked for.
   const showTree = async () => {
     await expect(page.locator('.home-list, .map-workspace').first()).toBeVisible();
     if (await page.locator('.home-list').count())
@@ -271,7 +248,6 @@ test('trace fields: a chosen file keeps designating it, or leaves the field, whe
         input.scrollWidth > input.clientWidth &&
         input.scrollLeft + input.clientWidth >= input.scrollWidth - 1,
     );
-  // The first click on the file in the tree selects it; a second one on it opens the inspector.
   const claude = tree.getByTitle(join(v1, 'CLAUDE.md'), { exact: true });
   await showTree();
   await claude.click();
@@ -280,14 +256,12 @@ test('trace fields: a chosen file keeps designating it, or leaves the field, whe
   await setAs(page, 'A');
   await expect(a).toHaveValue('loja/CLAUDE.md');
 
-  // Its project closes and another one holds the same relative path: the field never moves to it.
   await call('open', mono);
   await call('close', v1);
   await reread();
   await expect(tree.locator('.root-overview strong')).toHaveText(['mono']);
   await expect(a).toHaveValue('');
 
-  // With the relative path naming two files, "Definir como A" fills the absolute one and shows its end.
   await call('open', v1);
   await reread();
   await showTree();
@@ -296,7 +270,6 @@ test('trace fields: a chosen file keeps designating it, or leaves the field, whe
   await expect(a).toHaveValue(join(v1, 'CLAUDE.md'));
   await expect.poll(showsEnd).toBe(true);
 
-  // Unique again, it is written relative; a second "loja" opens: absolute again, never ambiguous.
   await call('close', mono);
   await reread();
   await expect(a).toHaveValue('loja/CLAUDE.md');
@@ -319,7 +292,6 @@ test('trace: suggestions and steps written relative to their project, after its 
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const base = mkdtempSync(join(tmpdir(), 'aae-trace-relative-'));
-  // A chain of nine files: a trace of eight steps, wider than the window at the zoom of a file's map.
   const chain = ['CLAUDE.md', ...'abcdefgh'.split('').map((letter) => `docs/${letter}.md`)];
   const tree: Record<string, string> = {};
   chain.forEach((file, index) => {
@@ -338,7 +310,6 @@ test('trace: suggestions and steps written relative to their project, after its 
   await page.getByRole('button', { name: 'Caminho', exact: true }).click();
   const a = page.getByLabel('Arquivo de origem A'),
     b = page.getByLabel('Arquivo de destino B');
-  // The suggestions of a field: the project's name, then the path inside it; never the absolute path.
   await a.fill('docs/b');
   const options = page.locator('#start-files option');
   await expect(options).toHaveCount(1);
@@ -347,7 +318,6 @@ test('trace: suggestions and steps written relative to their project, after its 
   expect(
     await options.evaluateAll((list) => list.map((o) => (o as HTMLOptionElement).value)),
   ).toEqual(['cadeia/CLAUDE.md']);
-  // The absolute path is suggested when it is what is typed.
   await a.fill(`${root}/docs/c`);
   await expect(options).toHaveCount(1);
   expect(await options.first().getAttribute('value')).toBe('cadeia/docs/c.md');
@@ -355,7 +325,6 @@ test('trace: suggestions and steps written relative to their project, after its 
   await b.fill('cadeia/docs/h.md');
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   await expect(page.locator('.trace-summary')).toContainText('8 passos');
-  // Each step on one line, written as the fields write it; the absolute path in its tooltip.
   const steps = page.locator('.trace-step > button:not(.step-evidence)');
   await expect(steps).toHaveCount(9);
   await expect(steps.first()).toHaveText('cadeia/CLAUDE.md');
@@ -365,8 +334,6 @@ test('trace: suggestions and steps written relative to their project, after its 
     const box = (await step.boundingBox())!;
     expect(box.height).toBeLessThan(24);
   }
-  // The map of the trace opens at a readable zoom: the smallest text of a card at 11 physical px or more,
-  // its first file in view; Fit shows the whole.
   const map = page.locator('.react-flow__viewport').last();
   await expect(page.locator('.react-flow__node-file').first()).toBeVisible();
   await page.waitForTimeout(800);

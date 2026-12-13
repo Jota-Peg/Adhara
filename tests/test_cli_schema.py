@@ -1,4 +1,3 @@
-"""The discovery contract must be executable by a builder without guessing fields."""
 import json
 from pathlib import Path
 import subprocess
@@ -28,7 +27,6 @@ class CliSchemaTests(unittest.TestCase):
         self.assertEqual([step.split('.')[0] for step in schema['workflow']['overhaul']], ['1', '2', '3', '4'])
         self.assertNotIn('actionsContract', schema)
         self.assertEqual(set(schema['examples']), {'files', 'suite', 'frozenRequirement', 'cli'})
-        # Every documented invocation names a command the CLI has.
         self.assertEqual({line.split()[1] for line in schema['examples']['cli']} - set(schema['commands']), set())
         examples = schema['examples']
         suite_contract.validate_suite(examples['suite'])
@@ -44,7 +42,6 @@ class CliSchemaTests(unittest.TestCase):
             code, audit = self.command('audit', '--root', str(root), '--suite', str(suite))
             self.assertEqual((code, audit['status']), (0, 'pass'))
             self.assertIn('requirement-unbound', {f['code'] for f in audit['findings']})
-            # The documented freeze example produces a suite the audit accepts, bound to the content.
             code, frozen = self.command('freeze', '--root', str(root), '--suite', str(suite))
             self.assertEqual((code, frozen['status']), (0, 'pass'))
             self.assertEqual(frozen['suite']['scenarios'][0]['required'][0], examples['frozenRequirement'])

@@ -1,12 +1,10 @@
-/* Structure list of a view. Colours come only from tokens, which change with the theme. */
 :root {
   --structure-selected: #dce8f6;
 }
 :root[data-theme='dark'] {
   --structure-selected: #173b65;
 }
-/* Positioned, so that what it holds out of sight (the .visually-hidden names of the rows) scrolls and is
-   clipped with it, instead of stretching the grid of views below the list. */
+
 .structure-view {
   position: relative;
   container-type: inline-size;
@@ -26,8 +24,7 @@
   color: var(--muted);
   font-size: var(--fs-meta);
 }
-/* Each number column is as wide as its longest heading in either language, so a heading is never cut;
-   the name column gives way, and in a narrow view the class column shares the room with it. */
+
 .structure-grid,
 .structure-row {
   display: grid;
@@ -48,7 +45,7 @@
   gap: 2px 10px;
   min-width: 0;
 }
-/* Whole: in the narrowest views a heading takes a second line, between words. */
+
 .structure-heading {
   min-width: 0;
   line-height: 1.1;
@@ -87,9 +84,7 @@
   min-width: 0;
   overflow: hidden;
 }
-/* Count of a folder, next to its name: quiet ("2 itens", "vazia"); in a narrow view it gives way before
-   the name (the larger shrink factor), cut with an ellipsis and whole in its tooltip, never drawn over the
-   numbers; with no room left at all, the tooltip of the folder's name says it. */
+
 .structure-items {
   flex-shrink: 100;
   min-width: 0;
@@ -155,8 +150,7 @@
 .structure-row.kind-entry .structure-open {
   font-weight: 600;
 }
-/* One line inside its column, like the headings: a label longer than the column is cut with an ellipsis
-   (whole in its tooltip), never drawn over the numbers beside it. */
+
 .structure-class {
   display: flex;
   gap: 0 4px;
@@ -166,7 +160,6 @@
 .structure-kind,
 .structure-state,
 .structure-own-entry {
-  /* Quiet labels: colour and word, no outline (outlines are for what toggles). */
   min-width: 0;
   padding: 0;
   font-size: var(--fs-meta);
@@ -175,8 +168,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* A class is the word in the text colour (muted for a plain file); its colour is the icon's, as in the
-   tree, so the accent stays the colour of what can be clicked. */
+
 .structure-kind {
   color: var(--muted);
 }
@@ -186,7 +178,7 @@
 .structure-state {
   color: var(--muted);
 }
-/* Labels are plain words: a middle dot keeps two of them apart ("Symlink · not followed"). */
+
 .structure-class > * + *::before {
   content: '· ';
   color: var(--muted);
@@ -194,7 +186,7 @@
 .structure-own-entry {
   color: var(--text);
 }
-/* A folder the inventory limit cut (level 2): the text in the warning tone; never "vazia". */
+
 .structure-listing {
   display: inline-flex;
   flex-shrink: 0;
@@ -207,7 +199,7 @@
 .structure-name .structure-listing {
   margin-left: 2px;
 }
-/* Numbers in columns: right-aligned, same width figures; zero (or "–", not applicable) stays quiet. */
+
 .structure-count {
   color: var(--text);
   font-size: var(--fs-ui);
@@ -246,7 +238,7 @@
   color: var(--muted);
   font-size: var(--fs-ui);
 }
-/* Narrow views: the numbers shrink first, then the class column leaves (its words stay in the row title). */
+
 @container (max-width: 640px) {
   .structure-grid,
   .structure-row {
@@ -264,8 +256,7 @@
     display: none;
   }
 }
-/* Narrowest views: a heading takes two lines, between words, and its column is as wide as its longest
-   word. */
+
 @container (max-width: 400px) {
   .structure-grid,
   .structure-row {

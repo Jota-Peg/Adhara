@@ -1,9 +1,3 @@
-"""The starter text of a created architecture: what the reader sees in it, in both languages.
-
-A created directory is only Markdown (no manifest): the links are the one source of its relations. The entry
-file holds only gaps and pointers; each drawn relation is one sentence with one link; `governs` is written in
-the governed file. A description typed by the user becomes the Map line of its file and never a relation.
-"""
 import io
 import itertools
 import json
@@ -43,7 +37,6 @@ SIX = {
         {'source': 'revisao', 'target': 'glossario', 'type': 'references'},
     ],
 }
-# The example of the design: one node of each type, the four verbs.
 EXAMPLE = {
     'name': 'my-architecture',
     'primitives': [
@@ -62,7 +55,6 @@ EXAMPLE = {
         {'source': 'release', 'target': 'search', 'type': 'uses'},
     ],
 }
-# Headings of each node type, in order, by language.
 SECTIONS = {
     'en': {'agent': ['Purpose', 'Instructions'], 'memory': ['Purpose', 'How to use this memory', 'Entries'],
            'tool': ['Purpose', 'How to use this tool'], 'policy': ['Purpose', 'Rules'],
@@ -85,13 +77,11 @@ SIGNS_MESSAGE = 'do not use backticks, brackets, @ or the signs < and >.'
 CONTROL_MESSAGE = 'use a single line, without control characters.'
 LENGTH_MESSAGE = f'use up to {DESCRIPTION_MAX} characters.'
 LANGUAGE_MESSAGE = 'Invalid language of the starting text: use "en" or "pt".'
-# Accepted descriptions that look like paths, markup or templates (design, 4.2): they stay text.
 HOSTILE_ACCEPTED = [
     'memory/context.md', 'rules.md', 'AGENTS.md e CLAUDE.md', 'x.md:41', 'docs/guia.md#parte', 'https://example.com/a/b.md',
     '{name} {map} {path}', '# título', '* item', 'a | b', '$HOME', 'a \\n b', 'ends with a backslash \\', 'emoji \U0001F600 ok',
     '~~~', '~~~ md', '---', '***', '!--', 'x' * DESCRIPTION_MAX,
 ]
-# Refused descriptions and the end of their message (design, 4.2).
 HOSTILE_REFUSED = [
     ('[x](y.md)', SIGNS_MESSAGE), ('[[wiki]]', SIGNS_MESSAGE), ('[a]: b.md', SIGNS_MESSAGE), ('`x`', SIGNS_MESSAGE),
     ('see `notes.md`', SIGNS_MESSAGE), ('<b>x</b>', SIGNS_MESSAGE), ('<!-- hidden -->', SIGNS_MESSAGE), ('-->', SIGNS_MESSAGE),
@@ -107,7 +97,6 @@ HOSTILE_REFUSED = [
 ]
 
 
-# Node names: words of the texts, type folders, names special elsewhere, templates and limits.
 NAMES = ['AGENTS', 'CLAUDE', 'SKILL', 'agents', 'Agents', 'claude', 'Claude', 'AGENTS-x', 'AGENTS_', 'CLAUDE-local', 'CLAUDE_local',
          'xAGENTS', 'AGENT', 'CLAUD', 'skill', 'Skill', 'SKILLS', 'README', 'readme', 'index', 'INDEX', 'MEMORY', 'memory', 'Memory',
          'memoria', 'memories', 'GEMINI', 'CODEX', 'agent-architecture', 'manifest', 'plugin', 'mcp', 'marketplace', 'settings', 'config',
@@ -116,12 +105,10 @@ NAMES = ['AGENTS', 'CLAUDE', 'SKILL', 'agents', 'Agents', 'claude', 'Claude', 'A
          'N', 'X', 'NN-XX', '0', '1', '00', 'true', 'null', 'None', 'con', 'nul', 'aux', 'a', 'A', 'a-', 'a_', 'a--b', 'a__b', '9', 'x' * 60,
          'md', 'json', 'txt', 'http', 'file', 'TODO-TODO']
 RESERVED = {'AGENTS': 'entry file', 'CLAUDE': 'entry file', 'GEMINI': 'entry file', 'SKILL': 'skill'}
-# The same, as a Portuguese interface words it (the kind is a phrase of its own, but for the name Skill).
 RESERVED_PT = {'AGENTS': 'arquivo de entrada', 'CLAUDE': 'arquivo de entrada', 'GEMINI': 'arquivo de entrada', 'SKILL': 'skill'}
 
 
 def with_language(payload, language=None, descriptions=True):
-    """`payload` in `language` (None: no field, the old body), with or without the descriptions."""
     result = json.loads(json.dumps(payload))
     if language is not None:
         result['language'] = language
@@ -132,8 +119,6 @@ def with_language(payload, language=None, descriptions=True):
 
 
 def drawn_edges(payload):
-    """The relations the reader must see in a created directory, computed from the payload alone:
-    the Map links of the entry, one link per drawn relation (in the governed file for governs) and the import."""
     path = {p['name']: f'{p["type"]}/{p["name"]}.md' for p in payload['primitives']}
     edges = [('AGENTS.md', path[p['name']], 'markdown') for p in payload['primitives']]
     for rel in payload.get('relationships', []):
@@ -185,8 +170,6 @@ class CreationDefaultsTests(unittest.TestCase):
         return sorted((os.path.relpath(e['source'], root), os.path.relpath(e['target'], root), e['kind']) for e in model['edges'])
 
     def check_clean(self, payload):
-        """Created directory: preview == written, no observation, every document reachable, no logical object,
-        only the drawn links and the import, and no manifest."""
         root = self.create(payload)
         written = self.written(root)
         self.assertEqual(written, blueprint({**payload, 'name': root.name}))
@@ -200,15 +183,12 @@ class CreationDefaultsTests(unittest.TestCase):
         return root, model
 
     def audit(self, root):
-        """`aae audit --root` as a person runs it: the JSON report of the CLI."""
         done = subprocess.run([sys.executable, str(REPO / 'scripts/aae.py'), 'audit', '--root', str(root)],
                               capture_output=True, text=True, check=True)
         return json.loads(done.stdout)
 
     def findings(self, root):
         return sorted((f['code'], f.get('path'), f.get('line')) for f in self.audit(root)['findings'])
-
-    # Files and reading
 
     def test_files_are_the_nodes_and_the_two_entry_files(self):
         for language in LANGUAGES:
@@ -237,7 +217,6 @@ class CreationDefaultsTests(unittest.TestCase):
                 self.assertTrue(text.startswith(f'# {item["name"]}\n'))
                 self.assertNotRegex(text, r'(?m)^(Type|Tipo):')
                 self.assertNotIn('None yet.\n\n## Relations', text)
-            # The policy governs: it holds no line; the governed agent does.
             self.assertNotIn('](', files['policy/regras.md'])
             self.assertIn(SENTENCE[language]['reads'].format(name='contexto', path='../memory/contexto.md'), files['agent/pesquisador.md'])
 
@@ -274,15 +253,12 @@ class CreationDefaultsTests(unittest.TestCase):
         root, model = self.check_clean(payload)
         self.assertEqual(sorted((s['code'], os.path.relpath(s['node'], root)) for s in model['signals']),
                          [('cycle', 'agent/a.md'), ('repeated-reference', 'agent/a.md')])
-        # Eleven nodes: no signal (the entry cites eleven files). Twelve: the entry is a high fan-out.
         many = {'name': 'onze', 'primitives': [{'name': f'n{i}', 'type': 'document'} for i in range(11)], 'relationships': []}
         root, model = self.check_clean(many)
         self.assertEqual(model['signals'], [])
         many = {'name': 'doze', 'primitives': [{'name': f'n{i}', 'type': 'document'} for i in range(12)], 'relationships': []}
         root, model = self.check_clean(many)
         self.assertEqual([(s['code'], os.path.relpath(s['node'], root)) for s in model['signals']], [('high-fanout', 'AGENTS.md')])
-
-    # Names
 
     def test_awkward_but_accepted_names(self):
         payload = {'name': 'A_b-9', 'primitives': [{'name': 'Z9_a-b', 'type': 'agent'}, {'name': '0-x_Y', 'type': 'tool'}],
@@ -309,7 +285,6 @@ class CreationDefaultsTests(unittest.TestCase):
         self.assertNotIn('None yet.', text)
 
     def serve(self):
-        """POST to an in-process server of the app (the routes /api/blueprint and /api/create): (status, body)."""
         state = Path(tempfile.mkdtemp(dir=self.tmp.name, prefix='state-'))
         server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(Workspace(state), self.parent, 'tok'))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -333,10 +308,6 @@ class CreationDefaultsTests(unittest.TestCase):
         return post
 
     def test_a_name_whose_file_the_reader_treats_specially_is_refused(self):
-        # The reader takes the instruction files of the harness tables (AGENTS.md, CLAUDE.md, GEMINI.md) as entry files
-        # and SKILL.md as a skill, by exact name (scanner.kind).
-        # A node with one of these names would be a second entry in a subfolder, or a skill and a logical object nobody
-        # drew. The preview and the creation refuse it, over HTTP too, with a message that says why.
         post = self.serve()
         for name, typ in (('AGENTS', 'agent'), ('CLAUDE', 'policy'), ('GEMINI', 'document'), ('SKILL', 'tool'), ('AGENTS', 'document'), ('SKILL', 'memory')):
             payload = {'parent': str(self.parent), 'name': 'reservado', 'primitives': [{'name': 'ok', 'type': 'agent'}, {'name': name, 'type': typ}]}
@@ -346,14 +317,12 @@ class CreationDefaultsTests(unittest.TestCase):
                     with self.assertRaises(ValueError) as caught:
                         function(payload)
                     self.assertEqual(str(caught.exception), message)
-                # Over HTTP the sentence comes with its phrase, and a Portuguese interface words it as before.
                 kind = RESERVED[name] if name == 'SKILL' else {'phrase': RESERVED[name]}
                 phrase = {'phrase': 'Node name {name}: reserved, because the file {name}.md would be read as {kind}.', 'params': {'name': name, 'kind': kind}}
                 for route in ('/api/blueprint', '/api/create'):
                     self.assertEqual(post(route, payload), (400, {'error': message, 'errorPhrase': phrase}))
                 self.assertEqual(portuguese(message, phrase), f'Nome do nó {name}: reservado, porque o arquivo {name}.md seria lido como {RESERVED_PT[name]}.')
                 self.assertFalse((self.parent / 'reservado').exists())
-        # Names that do not become a special file stay accepted (the reader compares the exact name).
         alike = ['agents-notes', 'claude2', 'agents', 'claude', 'Agents', 'Claude', 'AGENTS2', 'CLAUDE_md', 'AGENTSx', 'skill', 'Skill', 'SKILLS']
         payload = {'name': 'parecidos', 'primitives': [{'name': n, 'type': 'document'} for n in alike]}
         status, body = post('/api/create', {**payload, 'parent': str(self.parent)})
@@ -364,7 +333,6 @@ class CreationDefaultsTests(unittest.TestCase):
         self.assertEqual(sorted(os.path.relpath(s['node'], root) for s in model['stats']['reachability']['starts']), ['AGENTS.md', 'CLAUDE.md'])
 
     def test_without_the_refusal_a_node_would_be_a_second_entry_or_a_skill(self):
-        # Why the names are refused: a tree with those names, built by hand.
         root = self.create({'name': 'motivo', 'primitives': [{'name': 'ok', 'type': 'agent'}]})
         for folder, name in (('policy', 'CLAUDE'), ('tool', 'SKILL')):
             (root / folder).mkdir()
@@ -431,7 +399,6 @@ class CreationDefaultsTests(unittest.TestCase):
                 else:
                     self.assertEqual(preview[0], 200)
                     self.assertEqual(self.written(self.parent / body['name']), preview[1]['files'])
-                    # A creation also opens the new root, and the app keeps at most 12 open: close it.
                     self.assertEqual(post('/api/close', {'path': str(self.parent / body['name'])})[0], 200)
 
     def test_each_language_writes_its_own_text_and_no_local_path(self):
@@ -442,8 +409,6 @@ class CreationDefaultsTests(unittest.TestCase):
                     self.assertNotIn(fragment, text, (language, relative))
                 self.assertNotIn('/home/', text)
                 self.assertNotIn('Descreva', text)
-
-    # The two sets of text
 
     def test_both_languages_have_the_same_structure(self):
         self.assertEqual(LANGUAGES, ('en', 'pt'))
@@ -469,8 +434,6 @@ class CreationDefaultsTests(unittest.TestCase):
                     self.assertEqual(found, [('{path}', 'markdown')], (language, key))
                 else:
                     self.assertEqual(found, [], (language, key))
-
-    # Relations
 
     def test_governs_is_written_in_the_governed_file(self):
         payload = {'name': 'regra', 'primitives': [{'name': 'a', 'type': 'agent'}, {'name': 'p', 'type': 'policy'}],
@@ -503,17 +466,11 @@ class CreationDefaultsTests(unittest.TestCase):
                    'relationships': [{'source': 'a', 'target': 'p', 'type': 'references'}, {'source': 'p', 'target': 'a', 'type': 'governs'}]}
         root, model = self.check_clean(payload)
         self.assertEqual([(s['code'], os.path.relpath(s['node'], root)) for s in model['signals']], [('repeated-reference', 'agent/a.md')])
-        # A policy that governs itself is a self link: counted, no signal.
         payload = {'name': 'proprio', 'primitives': [{'name': 'p', 'type': 'policy'}], 'relationships': [{'source': 'p', 'target': 'p', 'type': 'governs'}]}
         root, model = self.check_clean(payload)
         self.assertEqual(model['signals'], [])
 
-    # Descriptions and language
-
     def test_governs_counts_in_the_direction_it_is_written(self):
-        # For the reader, governs is a link from the governed file to its policy. So governs with another relation in
-        # the same drawn direction is a cycle, and in opposite drawn directions a repeated reference; a drawn loop that
-        # goes through a governs is no loop for the reader.
         cases = [
             ([('p', 'a', 'governs'), ('p', 'a', 'references')], [('cycle', 'agent/a.md')]),
             ([('a', 'p', 'references'), ('p', 'a', 'governs')], [('repeated-reference', 'agent/a.md')]),
@@ -528,12 +485,10 @@ class CreationDefaultsTests(unittest.TestCase):
                 self.assertEqual(sorted((s['code'], os.path.relpath(s['node'], root)) for s in model['signals']), signals)
 
     def test_the_starter_texts_are_kept(self):
-        # Golden files: the example of the design, in both languages, with and without descriptions, byte for byte.
         self.assertEqual(set(GOLDEN_PAYLOADS), {'en', 'pt', 'en-without-descriptions', 'pt-without-descriptions'})
         for key, payload in GOLDEN_PAYLOADS.items():
             with self.subTest(key):
                 self.assertEqual(blueprint(payload), GOLDEN_FILES[key])
-        # The description lives only in the Map line, never in the file of its node.
         for item in GOLDEN_PAYLOADS['en']['primitives']:
             self.assertEqual(sum(text.count(item['description']) for text in GOLDEN_FILES['en'].values()), 1)
 
@@ -577,12 +532,10 @@ class CreationDefaultsTests(unittest.TestCase):
                 blueprint({'name': 'idioma', 'language': value, 'primitives': [{'name': 'a', 'type': 'agent'}]})
             self.assertEqual(str(caught.exception), LANGUAGE_MESSAGE)
         self.assertEqual(blueprint(with_language(EXAMPLE)), blueprint(with_language(EXAMPLE, 'en')))
-        # The limit, as a number: 200 characters accepted, 201 refused.
         self.assertEqual(DESCRIPTION_MAX, 200)
         blueprint({'name': 'limite', 'primitives': [{'name': 'a', 'type': 'agent', 'description': 'x' * 200}]})
         with self.assertRaisesRegex(ValueError, 'use up to 200 characters'):
             blueprint({'name': 'limite', 'primitives': [{'name': 'a', 'type': 'agent', 'description': 'x' * 201}]})
-        # Order of the checks: name of the directory, then language, then the nodes.
         with self.assertRaisesRegex(ValueError, '^Folder name'):
             blueprint({'name': '../x', 'language': 'fr', 'primitives': []})
         with self.assertRaisesRegex(ValueError, '^Invalid language'):
@@ -592,7 +545,6 @@ class CreationDefaultsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '^Description of a'):
             blueprint({'name': 'x', 'primitives': [{'name': 'a', 'type': 'agent', 'description': 5}],
                        'relationships': [{'source': 'a', 'target': 'nope'}]})
-        # Unknown fields are still ignored.
         self.assertEqual(blueprint({**with_language(EXAMPLE, 'en'), 'extra': 1}), blueprint(with_language(EXAMPLE, 'en')))
 
     def test_old_body_is_accepted(self):
@@ -623,11 +575,7 @@ class CreationDefaultsTests(unittest.TestCase):
                 size = len(blueprint(with_language(payload, language, False))['AGENTS.md'].encode('utf-8'))
                 self.assertLess(size, 1000, (payload['name'], language))
 
-    # The description never makes a relation
-
     def test_no_description_makes_a_relation_nobody_drew(self):
-        """For many hostile texts, also generated by combination, the server either refuses the description or the
-        created directory holds exactly the drawn relations, no observation and no signal."""
         fragments = [
             '', 'a', ' ', 'x.md', 'AGENTS.md', 'CLAUDE.md', 'memory/m.md', 'agent/a.md', './', '../', '~/', '/', '/etc/x', '\\',
             '.', '..', '...', '…', '#', '##', '-', '*', '+', '1.', '|', ':', '(', ')', '(x.md)', ']', '[', '`', '<', '>', '@', '!',
@@ -660,12 +608,8 @@ class CreationDefaultsTests(unittest.TestCase):
             self.assertEqual((model['issues'], model['signals']), ([], []), text)
             entry = self.written(root)['AGENTS.md']
             self.assertIn(f'- [a](agent/a.md): {text.strip() or GAP[payload["language"]]}\n', entry)
-            # One line per file: a description never adds a line to the entry.
             self.assertEqual(len(entry.splitlines()), len(blueprint(with_language(payload, None, False))['AGENTS.md'].splitlines()), text)
-        # Not vacuous: a good share of the hostile texts is accepted and goes through the reader.
         self.assertGreater(accepted, len(texts) // 4, (accepted, len(texts)))
-
-    # Sabotage of a created directory (test 1 of section G of the study): what `aae audit` reports
 
     def sabotage_root(self):
         root, _ = self.check_clean(with_language(EXAMPLE, 'en'))
@@ -683,7 +627,6 @@ class CreationDefaultsTests(unittest.TestCase):
         entry_text, agent_text = entry.read_text(encoding='utf-8'), agent.read_text(encoding='utf-8')
         pointer = next(line for line in entry_text.splitlines() if line.startswith('- [glossary]'))
         entry.write_text(entry_text.replace(pointer + '\n', ''), encoding='utf-8')
-        # Limit: glossary is still reached through the link of assistant, at two hops; nothing is reported.
         self.assertEqual(self.findings(root), [])
         self.assertEqual(self.audit(root)['metrics']['reachability']['hops']['max'], 2)
         agent.write_text(agent_text.replace('- See [glossary](../document/glossary.md) when relevant.\n', ''), encoding='utf-8')

@@ -1,9 +1,3 @@
-"""The name/suffix step of the cascade looks under the source's own skill first.
-
-Disposable trees only. Exactly one candidate under the nearest skill (the source folder
-included) resolves to it as skill-basename/skill-suffix; none there falls back to the
-whole root as before; two or more there stay ambiguous with every candidate of the root.
-"""
 import copy
 from pathlib import Path
 import sys
@@ -58,7 +52,6 @@ class SkillFirstResolutionTests(unittest.TestCase):
                  ('skills/a/references/guia.md', 'checar.py'): ('skills/a/scripts/checar.py', 'skill-basename'),
                  ('skills/b/SKILL.md', 'checar.py'): ('skills/b/scripts/checar.py', 'skill-basename'),
                  ('skills/a/SKILL.md', 'lib/run.sh'): ('skills/a/tools/lib/run.sh', 'skill-suffix'),
-                 # Unique in the whole root too: the label still says where it was found.
                  ('skills/a/SKILL.md', 'so-aqui.md'): ('skills/a/notas/so-aqui.md', 'skill-basename'),
                  ('docs/x.md', 'unico.md'): ('docs/sub/unico.md', 'basename')}
         for (source, raw), (target, mode) in cases.items():
@@ -85,7 +78,6 @@ class SkillFirstResolutionTests(unittest.TestCase):
         self.assertEqual(named[('skills/a/SKILL.md', 'checar.py')], ('basename-resolved', 'skill-basename', 'skills/a/scripts/checar.py'))
         self.assertEqual(named[('docs/x.md', 'unico.md')], ('basename-resolved', 'basename', 'docs/sub/unico.md'))
         self.assertEqual(report['metrics']['resolution']['skill-basename'], 4)
-        # The label never enters the id: the same edge resolved by the plain step gives the same finding id.
         relabelled = copy.deepcopy(self.model)
         for edge in relabelled['edges']:
             if edge['resolvedBy'] in {'skill-basename', 'skill-suffix'}:

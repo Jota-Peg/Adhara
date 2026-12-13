@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Headless launcher usable from the checkout and installed copy."""
 import sys
 from pathlib import Path
 

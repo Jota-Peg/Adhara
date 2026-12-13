@@ -1,14 +1,3 @@
-"""Harness conventions: the files each harness loads by itself, from fixed, versioned tables.
-
-`TABLES` covers the AGENTS.md convention, Claude Code and its plugins, Codex, Cursor and Antigravity: per
-working folder, what a harness loads at the start, as a description, on demand, as configuration or never,
-or that no source says, each rule with the evidence it comes from (rules: docs/reading-model.md, section
-"Harness conventions"). The scanner labels each file by the first table that names it and starts the reading
-at the files a detected harness loads; `context.py` answers what a harness loads in a session at a folder,
-and `always_loaded` sums its start for the audit. Detection is by existence only (`detect` of each table).
-Also here: the hook commands of the Claude Code settings and of a plugin, and the path fields of a plugin
-manifest, which are relative to the plugin root.
-"""
 from __future__ import annotations
 
 import functools
@@ -28,61 +17,29 @@ except ImportError:
 
 CLAUDE_MEMORY = ('CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md')
 PLUGIN_MANIFEST = '.claude-plugin/plugin.json'
-# Path fields of plugin.json, relative to the plugin root (`./…`).
 PLUGIN_FIELDS = ('commands', 'agents', 'skills', 'hooks', 'mcpServers', 'outputStyles', 'lspServers')
-# Field -> (the plugin rule it sets, patterns below a folder it names, whether a `.md` value is one file,
-# how it combines with the rule's default folder). Claude Code plugins reference, "How each key combines
-# with its default location" and "Path-only fields": `agents` takes only `.md` files, `skills` only folders.
 PLUGIN_FOLDERS = {'commands': ('commands', ('**/*.md',), True, 'replace'),
                   'agents': ('agents', (), True, 'replace'),
                   'skills': ('skills', ('*/SKILL.md', 'SKILL.md'), False, 'add'),
                   'outputStyles': ('output-styles', ('*.md',), True, 'replace')}
-# Claude Code settings that hold hooks, relative to the project folder (the one that holds `.claude/`).
 SETTINGS = ('.claude/settings.json', '.claude/settings.local.json')
 LOCAL_SETTINGS = '.claude/settings.local.json'
 
 
-# The tables. A table has its `version`, a `label`, the harness version its runs used (`tested`), `detect`
-# (where to look, `root`, an opened root, or `folder`, every folder, and the paths any of which shows the
-# harness, a folder when it ends in '/') and `notes`, what the app never knows of that harness (NOTES).
-# A rule names the files that `patterns` match, relative to each folder its `anchor` gives (ANCHORS), and
-# says how the harness loads them:
-# - `load` (LOADS), with `trigger` when on demand and `reason` when never; `unknown` when no source says;
-# - `order`, the place of a start file among the messages: a group, or a pair (group, step) whose files go
-#   folder by folder from the top of the chain and, within a folder, by step; None where no source orders
-#   them. Files of one rule follow its folders from the top, then its patterns, then the path;
-# - `layer`, a layer of its own before the messages, outside `order` (LAYERS);
-# - `limit`, the limits the harness applies; `condition`, what must hold of the file (CONDITIONS);
-# - `unknown`, the case of UNKNOWNS the result reports for this rule; `reach`, whether a match starts the
-#   reachability; `read`, what the app reads of the file: its `content`, or its `presence` and size only.
-# In a table the first rule that holds names the file.
-# `evidence` names the facts behind the rule: rows of the harness's documentation or source code (SOURCES),
-# and runs of the real harness on a synthetic tree with marker files, written `test:<harness>:<id>`, at the
-# table's `tested` version. `source` is the URL of the first row cited or, when the grade is `observed`, the
-# first run.
 LOADS = ('start', 'description', 'demand', 'config', 'never', 'unknown')
 TRIGGERS = ('folder-read', 'paths', 'globs', 'model-decision', 'mention', 'invoke', 'listed')
 REASONS = ('masked', 'claude-memory-present', 'below-cwd', 'no-trigger', 'cut', 'disabled', 'excluded', 'untrusted', 'undecided',
            'not-selected', 'no-description', 'wrong-extension', 'never-read', 'budget', 'not-start-folder', 'cited-past-cut', 'no-name',
            'above-repository', 'import-elsewhere')
 GRADES = ('documented', 'code', 'observed', 'inferred')
-LAYERS = ('system', 'developer')  # Claude Code's system prompt; Codex's developer messages
+LAYERS = ('system', 'developer')
 READS = ('content', 'presence')
-# `cwd`: the working folder. `repo`: the repository root, the nearest folder, the working one or above, with a
-# `.git` (file or folder); without one the rule does not apply. `repo-cwd`: each folder from the repository
-# root down to the working one; without a repository, the working one only. `disk-cwd`: each folder from the
-# disk root down to the working one. `below`: the folders below the working one. `root` and `below-root`: the
-# opened root that holds the working folder, and the folders below it. `above-cwd`: the folders of that root above
-# the working one, from the root down; none at the root. `below-start`: the folders below the working one, for
-# the files a session started there would read (`_beneath`), which the audit does not label. `memory`: the
-# project's memory folder. `plugin`: the plugin root. `user:<base>` and `managed:<base>`: a folder of the user or
-# of the system. A folder of another branch, neither above the working one nor below it, is the anchor of no rule.
 ANCHORS = ('cwd', 'repo', 'repo-cwd', 'disk-cwd', 'below', 'root', 'below-root', 'above-cwd', 'below-start', 'memory', 'plugin')
 USER_BASES = ('claude', 'codex', 'agents', 'cursor', 'gemini')
 MANAGED_BASES = ('claude-managed', 'codex-managed', 'cursor-managed')
-LIMIT_UNITS = ('lines', 'bytes', 'chars', 'tokens', 'window')  # `window`: a fraction of the context window
+LIMIT_UNITS = ('lines', 'bytes', 'chars', 'tokens', 'window')
 LIMIT_SCOPES = ('file', 'chain', 'listing')
-LIMIT_EFFECTS = ('cut', 'skip', 'demote', None)  # None: the source does not say what happens past it
+LIMIT_EFFECTS = ('cut', 'skip', 'demote', None)
 CONDITIONS = {
     'not-excluded': 'no `claudeMdExcludes` pattern names the file',
     'no-paths': 'the frontmatter has no `paths`',
@@ -125,9 +82,7 @@ CONDITIONS = {
     'above-repository': 'the folder of the file is above the root of the repository of the working folder',
     'no-repository': 'the working folder is in no repository',
 }
-# Conditions the app cannot see: their state is always unknown, and the rule still names the file.
 UNSEEN_CONDITIONS = frozenset({'third-party-configs', 'workspace-trusted', 'app-only', 'cli-only'})
-# The cases, each depending on the files read, in which a rule's result is not known: sentences for a person.
 UNKNOWNS = {
     'worktree-main-checkout': ('The repository root is a linked worktree: the harness also reads these names in the main '
                                'checkout (settings.local.json; skills, agents and commands when the worktree has no '
@@ -145,7 +100,6 @@ UNKNOWNS = {
     'import-excluded': ('These files are imported from a folder the scope declaration leaves out (scope.exclude): they were not read, '
                         'so their size and their own imports are not known.'),
 }
-# What the app never knows of a harness, whatever the files: the interface shows them as fixed notes.
 NOTES = {
     'order-one-tree': ('The order is the documented one, seen in one tree only; where the auto memory falls against '
                        'the rules and CLAUDE.local.md was not observed.'),
@@ -169,49 +123,29 @@ NOTES = {
     'antigravity-token-budget': 'Tokens are not counted, so the 20,000-token budget is not applied.',
     'antigravity-includes': 'Includes written @[label](path) are not expanded.',
 }
-# The notes that leave unknown how the harness takes a kind of file: such a file, when it comes as its rule loads
-# it, carries the note as a condition whose state is unknown (`context.UNSURE` has its sentence). By note, the rules
-# and, where only some of their patterns are concerned, those patterns. The other notes stay notes only, as they hold
-# alike for any project: an option of the session that is on by default (the AGENTS.md plugin, the Skill tool, Cursor's
-# Third-Party Imports), the environment, the flags, the profiles and the account; the order, the budget, the includes and the knowledge items
-# are not a file's; `cursor-nested-claude` adds nothing to `below-undocumented` on the one line it would touch;
-# `codex-system-skills` names files that are left out.
 NOTE_RULES = {
     'antigravity-ide': {'global-instructions': ('config/AGENTS.md', 'config/GEMINI.md')},
 }
 
 
 def note(code):
-    """The sentence of a note, for the interface to translate."""
     return say(NOTES[code])
 
 
 def unknown(code):
-    """The sentence of a case of UNKNOWNS."""
     return say(UNKNOWNS[code])
 
 
-# Only the hooks of the settings files were confirmed in a run; for the other keys the same places are inferred.
 SETTINGS_OBSERVED_KEYS = ('hooks',)
-# Keys of Codex's config.toml the tables depend on, and the layers they count from; the project's
-# `.codex/config.toml` counts only when the project is trusted (project-doc-fallback-filenames,
-# project-root-markers, project-trust).
 CODEX_CONFIG_LAYERS = {'project_doc_fallback_filenames': ('user', 'managed', 'project'),
                        'project_doc_max_bytes': ('user', 'managed', 'project'),
                        'project_root_markers': ('user', 'managed')}
-# The Claude Code hook events whose plain output the harness adds to the context (cc-hooks-context): SessionStart's
-# before the first prompt, the others during the session.
 HOOK_CONTEXT_START = 'SessionStart'
 HOOK_CONTEXT_SESSION = frozenset({'UserPromptSubmit', 'UserPromptExpansion', 'PostModelSwitch'})
-# The keys a harness reads of a configuration file of another harness: Cursor takes only the hooks of the
-# Claude Code settings (ed-hooks-claude).
 FOREIGN_CONFIG_KEYS = {'cursor': {'claude-hooks': ('hooks',), 'user-claude-hooks': ('hooks',)}}
-# The events of those hooks the harness runs; the others are left out (ed-hooks-claude: Notification and
-# PermissionRequest are not supported).
 FOREIGN_HOOK_EVENTS = {'cursor': frozenset({'PreToolUse', 'PostToolUse', 'Stop', 'SubagentStop', 'SessionStart', 'SessionEnd', 'PreCompact',
                                             'UserPromptSubmit'})}
 
-# The URL of each row of documentation or source code the rules cite; `agents-md-site` is the convention's site.
 SOURCES = {
     'agents-md-site': 'https://agents.md',
     'cc-claude-md-managed': 'https://code.claude.com/docs/en/memory#deploy-organization-wide-claude-md',
@@ -355,18 +289,15 @@ def _rule(name, patterns, anchor, load, grade, evidence, order=None, layer=None,
 
 
 CLAUDE_MEMORY_SIZE = _limit('bytes', 4 * 1024 * 1024, 'file', 'skip', 'documented')
-CLAUDE_ON_DEMAND = (_limit('chars', 40_000, 'file', 'cut', 'documented'),)  # on a 200K window; more on 1M
+CLAUDE_ON_DEMAND = (_limit('chars', 40_000, 'file', 'cut', 'documented'),)
 CLAUDE_SKILL_LISTING = (_limit('chars', 1536, 'file', 'cut', 'documented'), _limit('window', 0.01, 'listing', 'demote', 'documented'))
 CLAUDE_MEMORY_INDEX = (_limit('lines', 200, 'file', 'cut', 'documented'), _limit('bytes', 25_000, 'file', 'cut', 'documented'))
 CODEX_CATALOG = (_limit('chars', 1024, 'file', 'cut', 'code'), _limit('window', 0.02, 'listing', 'cut', 'documented'))
-# What happens to a file past 24,000 bytes is not documented.
 ANTIGRAVITY_RULE_LIMITS = (_limit('bytes', 24_000, 'file', None, 'documented'), _limit('tokens', 20_000, 'chain', 'demote', 'documented'))
 CURSOR_RULE_FILES = ('.cursor/rules/**/*.mdc',)
-# Antigravity's project folder, then the older names it still recognizes for its rules, skills and agents.
 ANTIGRAVITY_FOLDERS = ('.agents', '.agent', '_agents', '_agent')
 ANTIGRAVITY_RULE_FILES = tuple(f'{folder}/rules/*.md' for folder in ANTIGRAVITY_FOLDERS)
 ANTIGRAVITY_LEGACY = ('discovery-scan-depth',)
-# Ids of the runs of the real harness on synthetic trees, cited as evidence of a rule: T for Claude Code, C for Codex.
 T1, T2, T3, T5, T6, T7, T8 = (f'test:claude-code:T{number}' for number in (1, 2, 3, 5, 6, 7, 8))
 C1, C2, C3, C4, C5, C6, C7 = (f'test:codex:C{number}' for number in range(1, 8))
 
@@ -380,13 +311,10 @@ TABLES = {
                     'detect': {'at': 'root', 'any': ('CLAUDE.md', 'CLAUDE.local.md', '.claude/')},
                     'notes': ('order-one-tree', 'agents-md-plugin', 'session-env', 'cli-flags', 'user-mcp', 'installed-plugins', 'skill-tool'),
                     'rules': (
-        # Imports (`@path`) are no rule: they follow from each start file, IMPORT_HOPS deep. One that leaves the working
-        # folder waits for an approval the app does not see, unless the importing file is the user's (cc-import-approval).
         _rule('managed-memory', ('CLAUDE.md',), 'managed:claude-managed', 'start', 'documented', ('cc-claude-md-managed',), order=10),
         _rule('user-memory', ('CLAUDE.md',), 'user:claude', 'start', 'documented', ('cc-claude-md-user',), order=20,
               limit=(CLAUDE_MEMORY_SIZE,), condition=('not-excluded',)),
         _rule('user-rules', ('rules/**/*.md',), 'user:claude', 'start', 'documented', ('cc-rules-user',), order=30, condition=('no-paths',)),
-        # The chain, folder by folder from the disk root down to the working one.
         _rule('memory', ('CLAUDE.md', '.claude/CLAUDE.md'), 'disk-cwd', 'start', 'documented', ('cc-claude-md-project', 'cc-claude-md-order', T1),
               order=(40, 1), limit=(CLAUDE_MEMORY_SIZE,), condition=('not-excluded',)),
         _rule('rules', ('.claude/rules/**/*.md',), 'disk-cwd', 'start', 'documented', ('cc-rules-unscoped', T1), order=(40, 2),
@@ -395,7 +323,6 @@ TABLES = {
               limit=(CLAUDE_MEMORY_SIZE,), condition=('not-excluded',)),
         _rule('agents-md', ('AGENTS.md', '.claude/AGENTS.md'), 'disk-cwd', 'start', 'documented', ('cc-agents-md', 'cc-agents-md-setting', T2),
               order=(40, 4), condition=('claude-fallback', 'not-excluded')),
-        # After the chain, in the one tree observed (no rules, no CLAUDE.local.md).
         _rule('auto-memory', ('MEMORY.md',), 'memory', 'start', 'observed', ('cc-memory-index', T5), order=50,
               limit=(_limit('lines', 200, 'file', 'cut', 'observed'), _limit('bytes', 25_000, 'file', 'cut', 'observed')),
               condition=('memory-enabled',)),
@@ -434,7 +361,6 @@ TABLES = {
         _rule('nested-agents-md', ('**/AGENTS.md',), 'below', 'demand', 'documented', ('cc-agents-md-nested',), trigger='folder-read',
               condition=('claude-fallback', 'no-claude-memory-here')),
         _rule('nested-skills', ('**/.claude/skills/*/SKILL.md',), 'below', 'demand', 'observed', ('cc-skill-nested', T8), trigger='folder-read'),
-        # A topic is read on demand, whether or not MEMORY.md cites it (cc-memory-topics); none comes in at the start.
         _rule('memory-topics', ('*.md',), 'memory', 'demand', 'observed', ('cc-memory-topics', T5), trigger='listed', reach=False,
               condition=('memory-enabled',)),
         _rule('subagent-memory', ('.claude/agent-memory/*/MEMORY.md',), 'cwd', 'demand', 'documented', ('cc-subagent-memory-project',),
@@ -443,13 +369,11 @@ TABLES = {
               trigger='invoke', limit=CLAUDE_MEMORY_INDEX, condition=('memory-enabled',)),
         _rule('user-subagent-memory', ('agent-memory/*/MEMORY.md',), 'user:claude', 'demand', 'documented', ('cc-subagent-memory-user',),
               trigger='invoke', limit=CLAUDE_MEMORY_INDEX, condition=('memory-enabled',)),
-        # Settings: observed for the hooks only (SETTINGS_OBSERVED_KEYS).
         _rule('user-settings', ('settings.json',), 'user:claude', 'config', 'documented', ('cc-settings-user',)),
         _rule('settings', ('.claude/settings.json',), 'cwd', 'config', 'observed', ('cc-settings-project', 'cc-hooks-context', T6)),
         _rule('local-settings', ('.claude/settings.local.json',), 'cwd', 'config', 'observed', ('cc-settings-local', T6)),
         _rule('repo-local-settings', ('.claude/settings.local.json',), 'repo', 'config', 'observed', ('cc-settings-local', T6),
               unknown='worktree-main-checkout'),
-        # The settings of a folder above the working one do not apply, but the local ones of the repository root do.
         _rule('ancestor-settings', ('.claude/settings.json',), 'disk-cwd', 'never', 'observed', ('cc-settings-project', T6),
               reason='not-start-folder'),
         _rule('ancestor-local-settings', ('.claude/settings.local.json',), 'disk-cwd', 'never', 'observed', ('cc-settings-local', T6),
@@ -478,7 +402,6 @@ TABLES = {
               'notes': ('codex-overrides', 'codex-system-skills'), 'rules': (
         _rule('global-instructions', ('AGENTS.override.md', 'AGENTS.md'), 'user:codex', 'start', 'observed', ('global-agents-md', C5), order=10,
               condition=('first-non-empty',)),
-        # `project_doc_max_bytes` sets the limit; 0 turns the project's files off.
         _rule('project-instructions', ('AGENTS.override.md', 'AGENTS.md'), 'repo-cwd', 'start', 'observed',
               ('project-agents-md', 'project-doc-fallback-filenames', 'project-root-markers', C1, C2, C3, C4), order=20,
               limit=(_limit('bytes', 32_768, 'chain', 'cut', 'observed'),), condition=('one-per-folder', 'not-untrusted'),
@@ -507,7 +430,6 @@ TABLES = {
         _rule('hooks', ('.codex/hooks.json',), 'repo-cwd', 'config', 'documented', ('hooks-json',), condition=('trusted',)),
         _rule('user-hooks', ('hooks.json',), 'user:codex', 'config', 'documented', ('hooks-json',)),
         _rule('managed-hooks', ('hooks.json',), 'managed:codex-managed', 'config', 'documented', ('hooks-json',)),
-        # A session started in their folder loads them: never from this one, yet starting points of the reading.
         _rule('below', ('**/AGENTS.md', '**/AGENTS.override.md'), 'below', 'never', 'observed', ('agents-md-below-cwd', C1), reason='below-cwd',
               reach=True),
     )},
@@ -556,7 +478,6 @@ TABLES = {
         _rule('indexing-ignore', ('.cursorindexingignore',), 'cwd', 'config', 'inferred', ('ed-indexingignore',)),
         _rule('user-permissions', ('permissions.json', 'sandbox.json'), 'user:cursor', 'config', 'documented', ('ed-permissions', 'ed-sandbox')),
     )},
-    # One table for the App and the CLI; where they differ, an unseen condition says which one reads the file.
     'antigravity': {'version': 1, 'label': 'Antigravity', 'tested': None,
                     'detect': {'at': 'root', 'any': ('GEMINI.md', '.agents/GEMINI.md', '.agents/rules/',
                                                      *(f'{folder}/{kind}/' for folder in ANTIGRAVITY_FOLDERS[1:] for kind in ('rules', 'skills')))},
@@ -585,7 +506,6 @@ TABLES = {
               trigger='mention', condition=('trigger-manual', 'app-only')),
         _rule('global-rules-untriggered', ('config/rules/*.md',), 'user:gemini', 'never', 'documented', ('rules-global-modular',),
               reason='no-trigger', condition=('no-valid-trigger',)),
-        # A workspace opened in their folder loads them (rules-subfolders-not-loaded).
         _rule('nested', ('**/AGENTS.md', '**/GEMINI.md'), 'below', 'never', 'documented', ('rules-subfolders-not-loaded',),
               reason='below-cwd', reach=True),
         _rule('skills', tuple(f'{folder}/skills/*/SKILL.md' for folder in ANTIGRAVITY_FOLDERS), 'repo-cwd', 'description', 'documented',
@@ -607,7 +527,6 @@ TABLES = {
         _rule('mcp', ('.agents/mcp_config.json',), 'cwd', 'config', 'documented', ('mcp-ws',)),
         _rule('user-mcp', ('config/mcp_config.json',), 'user:gemini', 'config', 'documented', ('mcp-global',)),
         _rule('config', ('.gemini/config.json',), 'repo', 'config', 'documented', ('config-repo-json',)),
-        # The documentation places it at the repository root; one in the working folder elsewhere is not covered.
         _rule('config-elsewhere', ('.gemini/config.json',), 'cwd', 'unknown', 'documented', ('config-repo-json',),
               unknown='outside-repository-root'),
         _rule('user-config', ('config/config.json',), 'user:gemini', 'config', 'documented', ('config-global-json',)),
@@ -620,16 +539,10 @@ TABLES = {
 
 
 def _above(name, rule_id, anchors, load, grade, evidence, **options):
-    """A rule of the folders of the opened project above the working one (`above-cwd`), with the patterns of the
-    rules of table `name` anchored at `anchors`: what becomes of those files past the folders those rules reach."""
     patterns = tuple(dict.fromkeys(pattern for rule in TABLES[name]['rules'] if rule['anchor'] in anchors for pattern in rule['patterns']))
     return _rule(rule_id, patterns, 'above-cwd', load, grade, evidence, **options)
 
 
-# A file of the project above the working folder that no rule reaches is said, never dropped: past the repository
-# root where the harness stops there, in the working folder alone where it reads only that one without a
-# repository, and unknown where its documentation does not say (Cursor names its files at the root of the folder
-# it opens; Claude Code's .mcp.json; Antigravity's hooks and MCP of a folder below the repository root).
 TABLES['claude-code']['rules'] += (
     _above('claude-code', 'above-repository', ('repo-cwd',), 'never', 'documented', ('cc-skill-project', 'cc-agent-project'),
            reason='above-repository', condition=('above-repository',)),
@@ -639,7 +552,6 @@ TABLES['claude-code']['rules'] += (
 TABLES['codex']['rules'] += (
     _above('codex', 'above-repository', ('repo-cwd',), 'never', 'code', ('project-root-markers', 'skills-repo-agents'),
            reason='above-repository', condition=('above-repository',)),
-    # Without a marker, "only the current working directory is considered" (project-root-markers), as a run confirmed.
     _above('codex', 'above-project', ('repo-cwd',), 'never', 'observed', ('project-root-markers', C1), reason='not-start-folder',
            condition=('no-repository',)),
 )
@@ -661,10 +573,6 @@ TABLES['antigravity']['rules'] += (
 
 
 def _beneath(name, rule_id, ids, load, grade, evidence, **options):
-    """The rules of the folders below the working one (`below-start`), with the patterns of the rules `ids` of table
-    `name`: what becomes, in this session, of the files a session started in one of those folders would read.
-    A pattern of a rule the table gives as never read stays never read there: that reason prevails over `below-cwd`,
-    so the rule of those comes first."""
     owners, unread = {}, {}
     for rule in TABLES[name]['rules']:
         if rule['id'] in ids:
@@ -674,15 +582,11 @@ def _beneath(name, rule_id, ids, load, grade, evidence, **options):
     rules = []
     for found, reason in ((unread, 'never-read'), (owners, 'below-cwd' if load == 'never' else None)):
         if found:
-            # `from`: the rule each pattern comes from, which gives the kind of its files.
             rules.append({**_rule(rule_id if reason != 'never-read' else rule_id + '-never-read', tuple(found), 'below-start', load, grade,
                                   evidence, reason=reason, reach=load == 'never' and reason == 'below-cwd', **options), 'from': tuple(found.values())})
     return tuple(rules)
 
 
-# A file below the working folder that a session started in its folder would read, and that no rule above
-# names, is said, never dropped: Claude Code and Codex read these names from the working folder up, Antigravity
-# does not search below the workspace folder; the other cases are not documented (Claude Code's commands, Cursor).
 TABLES['claude-code']['rules'] += (
     *_beneath('claude-code', 'below-start-folder', ('output-style', 'agents', 'subagent-memory', 'local-subagent-memory', 'settings',
                                                     'local-settings', 'mcp', 'never-agents'), 'never', 'inferred',
@@ -703,32 +607,20 @@ TABLES['antigravity']['rules'] += (
                                                         if rule['anchor'] in {'cwd', 'repo', 'repo-cwd'}), 'never', 'documented',
              ('rules-subfolders-not-loaded', 'discovery-parents')),
 )
-# A node takes one label, from the first of these tables that names it: the AGENTS.md convention first.
 HARNESSES = tuple(TABLES)
-# The rules whose files are instructions, though their id may say another kind (`context.kind`).
 INSTRUCTION_RULES = frozenset({'memory', 'local-memory', 'user-memory', 'managed-memory', 'nested-memory', 'agents-md', 'nested-agents-md',
                                'instructions', 'nested-instructions', 'global-instructions', 'project-instructions', 'below', 'claude-md',
                                'cursorrules', 'nested', 'import'})
-# The patterns of a project table under a folder of a harness (`.claude/skills/*/SKILL.md`), as segments.
 _CONFIG_PATTERNS = tuple(pattern.split('/') for table in TABLES.values() for rule in table['rules'] for pattern in rule['patterns']
                          if '/' in pattern and pattern[:1] in {'.', '_'} and not rule['anchor'].startswith(('user:', 'managed:', 'plugin')))
-# The folders of a project a harness reads its configuration from (`.claude`, `.codex`, `.agents`, `.cursor`,
-# `.gemini`, …): the first folder of each of those patterns, and of the plugin manifest. A declared `exclude`
-# that may name one is refused (`scope._exclude`), since a session would load what the reading left out.
+# Excluding a harness configuration folder could hide files the session still loads.
 CONFIG_FOLDERS = frozenset({PLUGIN_MANIFEST.split('/')[0]} | {parts[0] for parts in _CONFIG_PATTERNS})
-# The patterns of the plugin table, from a plugin root, which may be any folder (`skills/*/SKILL.md`).
 _PLUGIN_PATTERNS = tuple(pattern.split('/') for table in TABLES.values() for rule in table['rules'] for pattern in rule['patterns']
                          if '/' in pattern and rule['anchor'].startswith('plugin'))
-# The folders those patterns name, as segments: below a folder of a harness, `('.claude', 'skills')` and
-# `('.claude', 'skills', '*')` of the skills, `('.claude', 'agents', '**')` of the agents at any depth; in a plugin,
-# `('skills',)`, `('hooks',)` and the like. A declared `exclude` that may name one is refused too; a folder there
-# that no pattern names (`.claude/worktrees`) is not.
 CONFIG_PATHS = tuple(sorted({tuple(parts[:end]) for parts in _CONFIG_PATTERNS for end in range(2, len(parts) + (parts[-1] == '**'))}
                             | {tuple(parts[:end]) for parts in _PLUGIN_PATTERNS for end in range(1, len(parts) + (parts[-1] == '**'))}))
-# The names of the instruction files some harness loads: the file class Instructions (`scanner.kind`).
 INSTRUCTION_NAMES = frozenset(pattern.rsplit('/', 1)[-1] for table in TABLES.values() for rule in table['rules']
                               if rule['id'] in INSTRUCTION_RULES and rule['load'] != 'never' for pattern in rule['patterns'])
-# The cuts by lines of a start file: the scanner records where each falls in bytes in the files outside the projects.
 START_LINE_CUTS = frozenset(limit['value'] for table_ in TABLES.values() for rule in table_['rules'] if rule['load'] == 'start'
                             for limit in rule['limit'] if limit['unit'] == 'lines' and limit['effect'] == 'cut' and limit['scope'] == 'file')
 
@@ -738,17 +630,12 @@ def table(harness):
 
 
 def signature():
-    """Hash of every table as written, of how a plugin manifest changes the plugin table and of the
-    data that decides a condition or a grade: a report whose tables differ was read by other conventions."""
     data = {'tables': TABLES, 'pluginFolders': PLUGIN_FOLDERS, 'unseen': sorted(UNSEEN_CONDITIONS),
             'settingsObserved': SETTINGS_OBSERVED_KEYS, 'codexConfig': CODEX_CONFIG_LAYERS}
     return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
 def plugin_fields(data, locations):
-    """[(field, value, offset)] of the path fields of a parsed plugin.json (`locations`: its strings with their
-    JSON route and offset), each value a string or an item of a list of strings. An inline object (hooks,
-    mcpServers) is not a path."""
     if not isinstance(data, dict):
         return []
     return [(route[0], value, offset) for route, value, offset in locations
@@ -756,9 +643,6 @@ def plugin_fields(data, locations):
 
 
 def plugin_folder(value, root=False):
-    """A plugin path field value as a normalized path relative to the plugin root, or None (absolute,
-    above the root, a URL, a variable or a glob). With `root`, `.` and `./` are the root itself, `.`: only
-    the `skills` field accepts them (plugins reference, "Path rules")."""
     value = value.strip()
     if not value or value.startswith(('/', '~')) or '$' in value or re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', value) or any(c in value for c in '*?[]{}'):
         return None
@@ -775,13 +659,6 @@ def plugin_folder(value, root=False):
 
 
 def plugin_rules(data, fields, skills_folder):
-    """{rule id: patterns} of the plugin table as a parsed plugin.json sets them; `fields`: its plugin_fields,
-    `skills_folder`: whether the plugin root has a `skills/` folder.
-
-    A key that replaces its default folder (PLUGIN_FOLDERS) replaces it even when no value of it is a usable
-    path, as Claude Code does not scan the folder once the key is set. Without the `skills/` folder and the
-    `skills` key, the `SKILL.md` at the plugin root is the plugin's one skill, the rule `root-skill` (plugins
-    reference, "Standard layout")."""
     rules = {rule['id']: list(rule['patterns']) for rule in TABLES['claude-plugin']['rules']}
     keys = data if isinstance(data, dict) else {}
     for field, (rule, _, _, combine) in PLUGIN_FOLDERS.items():
@@ -805,8 +682,6 @@ def plugin_rules(data, fields, skills_folder):
 
 
 def hook_commands(data, locations):
-    """(event, matcher, command, offset) of each hook of type `command` (route `hooks.<Event>[i].hooks[j].command`)
-    of a parsed settings file, plugin hooks file or plugin.json (inline `hooks`); `locations` as in plugin_fields."""
     events = data.get('hooks') if isinstance(data, dict) else None
     if not isinstance(events, dict):
         return []
@@ -829,14 +704,9 @@ def hook_commands(data, locations):
     return result
 
 
-# What a hook command runs: its first token, or the script an interpreter (or a runner such as npx) is given.
 INTERPRETER = re.compile(r'(?:python[\d.]*|pypy[\d.]*|node|nodejs|bash|sh|zsh|dash|ksh|fish|deno|bun|bunx|ruby|perl|php|'
                          r'uv|uvx|npx|pnpx|pnpm|yarn|tsx|ts-node|pwsh|powershell)')
-# Runners whose first operand is a package to fetch (`npx @biomejs/biome`), never a file of the project;
-# `pnpm dlx` and `yarn dlx` too.
 PACKAGE_RUNNER = {'npx', 'pnpx', 'bunx', 'uvx'}
-# Commands that run the command after them, each with the options that take a value; `timeout` also
-# takes its duration before the command.
 WRAPPER = {'env': {'-u', '--unset', '-C', '--chdir'}, 'exec': {'-a'}, 'time': {'-f', '--format', '-o', '--output'},
            'nohup': set(), 'nice': {'-n', '--adjustment'}, 'timeout': {'-s', '--signal', '-k', '--kill-after'},
            'sudo': {'-u', '--user', '-g', '--group', '-h', '--host', '-p', '--prompt', '-C', '--close-from',
@@ -852,10 +722,6 @@ PLUGIN_ROOT = re.compile(r'\$(?:\{CLAUDE_PLUGIN_ROOT\}|CLAUDE_PLUGIN_ROOT(?!\w))
 
 
 def inline_code(name, token):
-    """Whether `token` gives the interpreter `name` its code inline, so that what follows is code, not a file:
-    `-c` of a shell or of Python, also among other short options (`bash -lc`, `python3 -Bc`); `-e` of the others
-    (`node -e`, `perl -ne`; for a shell, `-e` only stops at the first error), `-p` of Node, `-r` of PHP;
-    `-Command` of PowerShell; `--eval` and `--command`."""
     if token in {'--eval', '--command', '--print'}:
         return True
     if name in {'pwsh', 'powershell'}:
@@ -869,8 +735,6 @@ def inline_code(name, token):
 
 
 def program(tokens):
-    """Index of the program a command runs: past the `VAR=value` assignments and the wrappers (`env`,
-    `nice -n 10`, `timeout 5`, `sudo -u root`…) with their options."""
     index = 0
     while index < len(tokens):
         token = tokens[index]
@@ -884,27 +748,14 @@ def program(tokens):
         duration = os.path.basename(token) == 'timeout'
         while index < len(tokens) and (tokens[index].startswith('-') or duration):
             if not tokens[index].startswith('-'):
-                duration = False  # the duration of `timeout`
+                duration = False
             elif tokens[index] in wrapper:
-                index += 1  # the option's value
+                index += 1
             index += 1
     return index
 
 
 def hook_target(command, project, plugin=None):
-    """What a hook command names as a file: ('target', token, path, direct) or (why, token, None, False).
-
-    The command is split as POSIX shell up to the first operator, and the program is the first token past
-    the assignments and the wrappers (`program`). `$CLAUDE_PROJECT_DIR` is the project folder in the project's
-    settings; in a plugin hook it is the user's project, which the reader does not know, and only
-    `${CLAUDE_PLUGIN_ROOT}`, the plugin root, is expanded. A relative path is from the project folder (the
-    working directory of the session), so in a plugin hook it is not known either. A program with a `/` or a script extension is the target itself
-    (`direct`: it needs the execute bit); one that is not an interpreter is a program on the PATH. After an
-    interpreter, the target is the first argument with a script extension or, with none, the first with a
-    `/`; options, a package (`@scope/pkg`, `npm:x`, `jsr:@std/x`, the operand of npx, `pnpm dlx`…) and what
-    follows inline code (`inline_code`) are not. Why there is no target: `variable` (another variable or a command
-    substitution), `shell` (the text does not split as shell) or `none`.
-    """
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
     try:
@@ -919,13 +770,12 @@ def hook_target(command, project, plugin=None):
 
     def found(token, expanded, direct):
         if plugin is not None and not PLUGIN_ROOT.search(token) and not expanded.startswith(('/', '~')):
-            # The shell of a plugin hook runs in the project of whoever uses the plugin, which is not known.
             return 'variable', token, None, False
         path = expanded if expanded.startswith(('/', '~')) else posixpath.normpath(posixpath.join(project, expanded))
         return 'target', token, path, direct
 
     start = program(tokens)
-    if start >= len(tokens):  # a wrapper's option without its value (`nice -n`) runs no program
+    if start >= len(tokens):
         return 'none', None, None, False
     expanded, opaque = expand(tokens[start])
     if opaque:
@@ -934,7 +784,7 @@ def hook_target(command, project, plugin=None):
     if not INTERPRETER.fullmatch(name):
         if '/' in expanded or expanded.endswith(SCRIPT):
             return found(tokens[start], expanded, True)
-        return 'none', None, None, False  # a program on the PATH (`prettier --write`): no file of the project
+        return 'none', None, None, False
     package = name in PACKAGE_RUNNER
     script = slashed = variable = None
     operands = 0
@@ -949,17 +799,17 @@ def hook_target(command, project, plugin=None):
             continue
         if package:
             package = False
-            continue  # the package the runner fetches
+            continue
         expanded, opaque = expand(token)
         if not opaque and (token.startswith('@') or ':' in token):
-            continue  # a package, not a file
+            continue
         candidate = (token, expanded, opaque)
         if expanded.endswith(SCRIPT):
             script = script or candidate
         elif '/' in expanded:
             slashed = slashed or candidate
         elif opaque:
-            variable = variable or token  # `$(…)` splits into `$` and an operator
+            variable = variable or token
     chosen = script or slashed
     if chosen is None:
         return ('variable', variable, None, False) if variable else ('none', None, None, False)
@@ -969,31 +819,23 @@ def hook_target(command, project, plugin=None):
 
 
 def hook_evidence(event, matcher, command):
-    """`Event[matcher]: command`, the evidence of a hook relation."""
     return f'{event}[{matcher}]: {command}' if matcher else f'{event}: {command}'
 
 
-# Claude Code expands `@path` imports up to this many hops from the file that is loaded.
 IMPORT_HOPS = 4
+
+
 def loaded_import(edge):
-    """Whether Claude Code loads the target of an `import` relation: it resolves `@path` from the importing
-    file only, so a target the reader found by another step (the root, a unique name or suffix…) is not
-    loaded. An unresolved target counts when it is the path written from that file (outside the open
-    projects, not inventoried), not when it is one the probe found above the root."""
     if edge['resolvedBy'] is not None:
         return edge['resolvedBy'] == 'file'
     return edge['target'] == import_path(edge)
 
 
 def import_path(edge):
-    """Where Claude Code looks for the target of an `import` relation: the path written, from the importing file."""
     return os.path.abspath(os.path.join(os.path.dirname(edge['source']), os.path.expanduser(edge['raw'])))
 
 
-
-
 def matches(patterns, relative):
-    """Whether a path relative to a folder is named by one of `patterns`."""
     target = '/' + relative
     return any(compiled(pattern).fullmatch(target) for pattern in patterns)
 
@@ -1004,12 +846,10 @@ def compiled(pattern):
 
 
 def cursor_type(fields):
-    """How a Cursor rule applies, from its frontmatter: `always`, `globs`, `description`, `mention` or `unclear`."""
     if fields.get('alwaysApply') is True:
         return 'always'
     if fields.get('alwaysApply') is not False:
         return 'unclear'
-    # An empty `globs:` counts as left out; with patterns, the description does not matter (ed-rules-types).
     globs, description = fields.get('globs', []), fields.get('description', False)
     if globs is None:
         return 'unclear'
@@ -1019,8 +859,6 @@ def cursor_type(fields):
 
 
 def trigger_type(fields):
-    """The `trigger` of an Antigravity rule when the harness knows it and the rule has what it asks for, else `none`;
-    `unclear` for `trigger: glob` with a `globs` that was not read."""
     trigger = fields.get('trigger')
     if trigger == 'always_on' or trigger == 'manual':
         return trigger
@@ -1031,7 +869,6 @@ def trigger_type(fields):
     return 'none'
 
 
-# The conditions that tell rules of one pattern apart by the file's own frontmatter, as a test of its fields.
 SELECTORS = {
     'no-paths': lambda fields: 'paths' not in fields,
     'paths': lambda fields: 'paths' in fields,
@@ -1049,16 +886,6 @@ SELECTORS = {
 
 
 def always_loaded(model):
-    """What each detected harness loads at the start of a session at an opened root, from a scanned model:
-    {harness: {table, files, complete, unknown}}.
-
-    files: [{node, source: convention|import, rule | via}], each file once: the `start` of `context.resolve`
-    with the working folder at each root, over the model without what lies outside the projects. `complete`
-    is false when a size or a part of the start is not known, the user's settings, taken at their defaults
-    (`user-settings-default`), included. `unknown`: the codes of what the sessions could not tell, each once.
-    Only the roots of the model count: a part of a model (one root of several, in the reading of changes)
-    keeps the stats of the whole.
-    """
     try:
         from . import context, scanner
     except ImportError:
@@ -1082,8 +909,6 @@ def always_loaded(model):
             complete = complete and answer['totals']['start']['complete']
             unknown += [notice['code'] for notice in answer['unknown'] if notice['code'] not in unknown]
             for entry in answer['start']:
-                # An import outside the scan is named in the session, but has no file to count here; nor has the
-                # output of a hook, nor a file whose load no source gives.
                 if (entry['node'] is None or entry['node'] in seen or 'hook' in entry or context.undocumented(entry)
                         or 'via' in entry and status.get(entry['node']) != 'resolved'):
                     continue

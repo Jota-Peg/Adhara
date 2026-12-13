@@ -1,16 +1,10 @@
-// Synthetic folders for the tests of the map of a folder: random ones from a fixed seed, and a few made
-// to stress the room of the drawing. Each case is a list of items (a name with a dot is a file, one
-// without is a folder) and the references between them, summed by pair.
-
 export type FolderCase = {
   id: string;
   items: string[];
   arrows: [string, string, number][];
-  /** Items that are instructions (AGENTS.md, CLAUDE.md). */
   entries: string[];
 };
 
-/** xorshift32 from a seed: the same seed gives the same folders on every machine. */
 export function random(seed: number) {
   let s = Math.imul(seed ^ 0x9e3779b9, 2654435761) >>> 0 || 1;
   const next = () => {
@@ -25,7 +19,7 @@ export function random(seed: number) {
   return next;
 }
 const pick = <T>(r: () => number, list: T[]) => list[Math.floor(r() * list.length)];
-/** Most pairs have one reference, some tens, a few hundreds. */
+
 function countOf(r: () => number) {
   const u = r();
   if (u < 0.55) return 1;
@@ -61,7 +55,6 @@ function merged(id: string, items: string[], arrows: [string, string, number][])
   };
 }
 
-/** A random folder from a seed: 3 to 30 items, a density from 5% to 100%, four kinds of topology. */
 export function randomCase(seed: number): FolderCase {
   const r = random(seed);
   const n = 3 + Math.floor(r() * 28);
@@ -90,11 +83,6 @@ export function randomCase(seed: number): FolderCase {
   return merged(`seed ${seed} (${n} items, ${mode})`, items, arrows);
 }
 
-/**
- * Folders made to stress the room: an arrow that skips a column over a full corridor, a dense cycle,
- * 24 cards with hundreds of arrows, a chain with skips and a hub, five files that all reference each
- * other.
- */
 export function stressCases(): FolderCase[] {
   const cases: FolderCase[] = [];
   {

@@ -1,4 +1,3 @@
-"""The suite contract: validation, and how the structural audit applies a suite."""
 import copy
 from pathlib import Path
 import sys
@@ -48,7 +47,6 @@ class SuiteContractTests(unittest.TestCase):
         self.assertEqual(report['status'], 'pass')
         self.assertEqual(report['paths'][0]['hops'], 1)
         self.assertEqual(report['paths'][0]['steps'][0]['line'], 2)
-        # Audit v2 steps are relative to the root; the absolute root appears only in roots[].path.
         self.assertEqual((report['paths'][0]['steps'][0]['origin'], report['paths'][0]['steps'][0]['target']), ('AGENTS.md', 'rules.md'))
         for edge in self.model['edges']:
             edge['kind'] = 'scope'
@@ -82,14 +80,12 @@ class SuiteContractTests(unittest.TestCase):
         clean = audit.run([str(self.root)], self.suite)
         self.assertEqual(clean['status'], 'pass')
         self.assertFalse({'policy-excluded', 'snapshot-partial'} & set(self.codes(clean)))
-        # A file under the read policy (.codex) is excluded explicitly: a warning, and the audit still passes.
         (self.root / '.codex').mkdir()
         (self.root / '.codex/config.toml').write_text('synthetic = true\n')
         excluded = audit.run([str(self.root)], self.suite)
         self.assertEqual(excluded['status'], 'pass')
         self.assertEqual([(f['severity'], f['count']) for f in excluded['findings'] if f['code'] == 'policy-excluded'], [('warning', 1)])
         self.assertNotIn('snapshot-partial', self.codes(excluded))
-        # A permitted document the snapshot could not hold is loss, not policy: the audit is inconclusive.
         (self.root / 'large.md').write_text('x' * (300 * 1024))
         partial = audit.run([str(self.root)], self.suite)
         self.assertEqual(partial['status'], 'inconclusive')
@@ -105,7 +101,6 @@ class SuiteContractTests(unittest.TestCase):
                 forged = {**honest, 'excludedPolicy': [{'path': path, 'reason': 'sensitive-path'}]}
                 findings, partial = _completeness(forged)
                 self.assertEqual(([f['code'] for f in findings], partial), (['snapshot-partial'], True))
-        # An exclusion that no omission accounts for is not reported; a malformed list counts the omission as loss.
         self.assertEqual(_completeness({**honest, 'omitted': 0}), ([], False))
         findings, partial = _completeness({**honest, 'excludedPolicy': ['.codex/config.toml']})
         self.assertEqual(([f['code'] for f in findings], partial), (['snapshot-partial'], True))

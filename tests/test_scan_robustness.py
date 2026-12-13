@@ -1,4 +1,3 @@
-"""Malformed document data must be audited without aborting the inventory."""
 import sys
 import tempfile
 import unittest

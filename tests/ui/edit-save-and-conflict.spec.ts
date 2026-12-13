@@ -16,10 +16,6 @@ import {
   startEditing,
 } from './edit-helpers';
 
-// Editing-screen cases, one test each: a save without change keeps the undo; Ctrl+S anywhere saves; the
-// focus never falls to the page; no ligatures in the editor, the preview and the differences; the
-// refusals in the interface language; nothing jumps when a note appears; the conflict actions as text
-// buttons of 24 px; a second click on the same line; the review against the disk of now.
 const files = {
   'AGENTS.md': '# Projeto\n[Guia](guia.md)\n',
   'guia.md': '# Guia\n\nUm.\n\nLeia [o anexo](anexo-ausente.md) depois.\n\nFim.\n',
@@ -42,7 +38,7 @@ async function editing(page: Page, extra: Record<string, string> = {}) {
   await page.reload();
   return { root, file: join(root, 'guia.md'), cleanup };
 }
-/** The element with the focus, as "TAG.class". */
+
 const focused = (page: Page) =>
   page.evaluate(() => {
     const active = document.activeElement;
@@ -63,26 +59,20 @@ test('a save without change keeps the outcome and the undo of the last save (Ctr
     await text.press('Control+End');
     await page.keyboard.type('Mais.\n');
     await text.press('Control+s');
-    // The reading after the save is done (nothing resolved, nothing new): the sentence and its undo.
     const sentence = outcome(page).locator('.editor-status-text');
     await expect(sentence).toHaveText('Gravado · +1 −0');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
-    // Ctrl+S once more, nothing typed: said in place of the
-    // outcome, whose undo stays.
     await text.press('Control+s');
     await expect(sentence).toHaveText('Nada novo a gravar');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
-    // Triple click on Gravar and Ctrl+S held (25 key repeats): not one more request.
     const save = page.locator('.inspector .inspector-edit .edit-save');
     await save.click({ clickCount: 3 });
     for (let repeat = 0; repeat < 25; repeat++) await page.keyboard.press('Control+s');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
     expect(saves).toHaveLength(1);
-    // The undo still gives the text before the save.
     await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
     await expect(outcome(page)).toContainText('Gravação desfeita');
     expect(readFileSync(file, 'utf8')).toBe(files['guia.md']);
-    // Typing again clears the mark; a new save is a real one.
     await text.press('Control+End');
     await page.keyboard.type('Outra.\n');
     await expect(outcome(page)).not.toContainText('Nada novo a gravar');
@@ -98,11 +88,9 @@ test('Ctrl+S saves from anywhere in the window while an editor is open, never re
   try {
     await selectFile(page, file);
     const text = await startEditing(page, 'guia.md');
-    // Records whether the page let the key reach the browser (default not prevented).
     await page.evaluate(() => {
       (window as unknown as { prevented: boolean[] }).prevented = [];
       window.addEventListener('keydown', (event) => {
-        // Read once the event went through every listener of the page.
         if (event.ctrlKey && event.key === 's')
           setTimeout(() =>
             (window as unknown as { prevented: boolean[] }).prevented.push(event.defaultPrevented),
@@ -112,7 +100,6 @@ test('Ctrl+S saves from anywhere in the window while an editor is open, never re
     const prevented = () =>
       page.evaluate(() => (window as unknown as { prevented: boolean[] }).prevented);
     await text.fill(files['guia.md'].replace('Um.', 'Um, mudado.'));
-    // The focus on the page itself, then on a tab of the inspector: Ctrl+S saves.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     expect(await focused(page)).toBe('BODY.');
     await page.keyboard.press('Control+s');
@@ -122,8 +109,6 @@ test('Ctrl+S saves from anywhere in the window while an editor is open, never re
     await expect.poll(prevented).toEqual([true, true]);
     await page.locator('.inspector-tabs').getByRole('button', { name: 'Arquivo' }).click();
 
-    // A conflict and "Manter meu texto": the focus goes to the text,
-    // and Ctrl+S opens the review.
     await text.fill(files['guia.md'].replace('Fim.', 'Fim, meu.'));
     writeFileSync(file, files['guia.md'].replace('Um.', 'Um, de fora.'));
     await text.press('Control+s');
@@ -135,18 +120,15 @@ test('Ctrl+S saves from anywhere in the window while an editor is open, never re
     await page.keyboard.press('Control+s');
     const review = page.getByRole('dialog', { name: 'Gravar sobre a versão do disco?' });
     await expect(review.getByRole('button', { name: 'Cancelar' })).toBeFocused();
-    // Leaving the dialog: the focus goes back to where it came from.
     await page.keyboard.press('Escape');
     await expect(text).toBeFocused();
     await page.keyboard.press('Control+s');
     await review.getByRole('button', { name: 'Confirmar gravação' }).click();
     await expect(outcome(page)).toContainText('Gravado');
     expect(await focused(page)).not.toBe('BODY.');
-    // Fechar editor, by keyboard: the focus goes to Editar.
     await page.locator('.inspector .editor-status .editor-status-close').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.inspector .edit-button')).toBeFocused();
-    // The same by mouse.
     await page.keyboard.press('Enter');
     await expect(text).toBeFocused();
     await page.locator('.inspector .editor-status .editor-status-close').click();
@@ -174,7 +156,6 @@ test('the editor, the read-only text and the lists of the conflict draw characte
           const computed = getComputedStyle(element);
           return [computed.fontVariantLigatures, computed.fontFeatureSettings];
         });
-    // The browser lists the features in its own order.
     const none = ['none', '"calt" 0, "clig" 0, "dlig" 0, "liga" 0'];
     expect(await style('.inspector .source-code code')).toEqual(none);
     const text = await startEditing(page, 'guia.md');
@@ -190,10 +171,8 @@ test('the editor, the read-only text and the lists of the conflict draw characte
   }
 });
 
-/** Selects a file by the search, in English (the helper of the suite uses the Portuguese labels). */
 async function pick(page: Page, name: string) {
   await page.keyboard.press('Control+k');
-  // The search field is not translated yet: its label is the same in both languages.
   await page.getByLabel(/^(Search files|Buscar arquivos)$/).fill(name);
   const result = page.locator('.search-results button', { hasText: name }).first();
   await result.click();
@@ -205,7 +184,6 @@ async function pick(page: Page, name: string) {
 }
 
 test.describe('in English', () => {
-  // A new profile, in English (as tests/ui/language.spec.ts).
   test.use({ storageState: newProfile });
 
   test("refusals of the edit routes are said in the interface's language, and so is the server's text on hover", async ({
@@ -215,29 +193,24 @@ test.describe('in English', () => {
     linkSync(join(root, 'ligado.md'), join(root, '..', 'outro-nome.md'));
     await page.reload();
     try {
-      // Refused when Edit is clicked (a hard link).
       await pick(page, 'ligado.md');
       await page.locator('.inspector .edit-button').click();
       const note = page.locator('.inspector-scroll > .edit-note[role="alert"]');
       await expect(note).toHaveText(
         'The file has more than one name (a hard link); saving would split the names.',
       );
-      // The server says the same sentence, in English too: there is nothing else to show on hover.
       expect(await note.locator('span').getAttribute('title')).toBeNull();
-      // Refused when saving (a BOM pasted at the start).
       await pick(page, 'guia.md');
       await page.locator('.inspector .edit-button').click();
       const text = page.getByRole('textbox', { name: 'Text of guia.md' });
       await text.press('Control+Home');
       await page.keyboard.insertText('﻿');
       await text.press('Control+s');
-      // A short sentence in the state line; the whole one, and the server's text, on hover.
       await expect(outcome(page)).toContainText('A character that cannot be saved');
       const sentence = outcome(page).locator('.editor-status-text');
       expect(await sentence.getAttribute('title')).toContain(
         'The text cannot be saved: it starts with a BOM (U+FEFF), or has a null byte or a character that does not exist in UTF-8.',
       );
-      // The server's own sentence, which says more, is English too, and only on hover.
       expect(await sentence.getAttribute('title')).toContain(
         'The text sent starts with a BOM (U+FEFF); the text always goes without it, and the BOM of the file is the one on disk.',
       );
@@ -267,12 +240,10 @@ test('when a note appears, nothing already on the screen moves: neither the name
       foot: Math.round((await page.locator('.inspector > .editor-foot').boundingBox())!.y),
       editor: Math.round((await text.boundingBox())!.y),
     });
-    // A click in the text and the cursor at its end: taking the focus does not scroll the inspector.
     await text.click();
     await text.press('Control+End');
     const before = await where();
     expect(before.scroll).toBe(0);
-    // "Nada novo a gravar", a real save, and a refusal with a long sentence.
     await text.press('Control+s');
     await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
     expect(await where()).toEqual(before);
@@ -285,8 +256,6 @@ test('when a note appears, nothing already on the screen moves: neither the name
     expect(await where()).toEqual(before);
     await page.unrouteAll();
     await text.press('Control+s');
-    // The observation was resolved: with the list closed the state line says it, and the list keeps it on
-    // its line, marked.
     await expect(outcome(page)).toContainText('Gravado');
     await expect(outcome(page)).toContainText('L5 resolvida');
     expect(await where()).toEqual(before);
@@ -308,20 +277,16 @@ test('the ways out of the conflict are the buttons of its dialog, every text but
     await auditRow(page, 'anexo-ausente.md').first().locator('.file-observation-line').click();
     const text = await startEditing(page, 'guia.md');
     expect((await selection(page, 'guia.md')).text).toBe('anexo-ausente.md');
-    // The cursor moved away, then a click on the same line number brings it back.
     await text.press('Control+Home');
     expect((await selection(page, 'guia.md')).start).toBe(0);
     await openLine(page, 5);
     await expect.poll(async () => (await selection(page, 'guia.md')).text).toBe('anexo-ausente.md');
 
-    // The text buttons of the state line are click targets of at least 24 px.
     await text.fill(files['guia.md'].replace('Um.', 'Um, meu.'));
     await text.press('Control+s');
     expect(
       (await outcome(page).getByRole('button', { name: 'Desfazer' }).boundingBox())!.height,
     ).toBeGreaterThanOrEqual(24);
-    // The ways out of the conflict are the footer of its dialog: Copiar meu texto a text button,
-    // the decisions buttons; all at least 24 px.
     await text.fill(files['guia.md'].replace('Um.', 'Um, meu de novo.'));
     writeFileSync(file, files['guia.md'].replace('Fim.', 'Fim, de fora.'));
     await text.press('Control+s');
@@ -336,8 +301,6 @@ test('the ways out of the conflict are the buttons of its dialog, every text but
     await expect(actions.first()).toHaveClass('text-button');
     for (const action of await actions.all())
       expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(24);
-    // Kept my text, then the disk changed again before saving: the save shows
-    // the new conflict, never the review of the old version.
     await dialog.getByRole('button', { name: 'Manter meu texto' }).click();
     writeFileSync(file, files['guia.md'].replace('Fim.', 'Fim, de fora outra vez.'));
     await text.press('Control+s');
@@ -356,9 +319,6 @@ test('the ways out of the conflict are the buttons of its dialog, every text but
   }
 });
 
-// The session sentence, a review with no difference, a project moved, Ctrl+S during a save. The case that
-// needs a server restart is in edit-server.spec.ts.
-
 test('Gravar with nothing typed looks at the disk first; a file changed by another program is shown, never "nothing to save"', async ({
   page,
 }) => {
@@ -366,13 +326,11 @@ test('Gravar with nothing typed looks at the disk first; a file changed by anoth
   try {
     await selectFile(page, file);
     const text = await startEditing(page, 'guia.md');
-    // Nothing typed, another program writes the file, Ctrl+S.
     writeFileSync(file, '# Guia\n\nDe outro programa.\n');
     await text.press('Control+s');
     await expect(outcome(page)).toContainText('Mudou no disco desde que você abriu');
     await expect(outcome(page)).not.toContainText('Nada novo a gravar');
     const conflict = page.getByRole('dialog', { name: 'O arquivo mudou no disco' });
-    // Nothing typed: nothing of the user's to keep, only the version on disk to take.
     await expect(conflict.locator('.modal-footer button')).toHaveText([
       'Decidir depois',
       'Recarregar do disco',
@@ -384,7 +342,6 @@ test('Gravar with nothing typed looks at the disk first; a file changed by anoth
     await conflict.getByRole('button', { name: 'Recarregar do disco' }).click();
     await expect(text).toHaveValue('# Guia\n\nDe outro programa.\n');
     await expect(conflict).toHaveCount(0);
-    // The variant: a save, another program, Ctrl+S with nothing typed.
     await text.press('Control+End');
     await page.keyboard.type('Meu.\n');
     await text.press('Control+s');
@@ -392,7 +349,6 @@ test('Gravar with nothing typed looks at the disk first; a file changed by anoth
     writeFileSync(file, '# Guia\n\nOutra vez de fora.\n');
     await text.press('Control+s');
     await expect(outcome(page)).toContainText('Mudou no disco desde que você abriu');
-    // Unchanged on disk: then, and only then, "nothing new to save".
     await conflict.getByRole('button', { name: 'Recarregar do disco' }).click();
     await text.press('Control+s');
     await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
@@ -418,14 +374,12 @@ for (const size of [
       'outro.md': '# Outro\n[x](falta-outro.md)\n',
     });
     try {
-      // The main path: the observation, its line number, Editar.
       await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
       await showAudit(page, 'Problemas');
       await auditRow(page, 'anexo-ausente.md').first().locator('.file-observation-line').click();
       await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
       const text = await startEditing(page, 'guia.md');
       const status = page.locator('.inspector .editor-status');
-      // The text grows as it is typed (the area scrolls, not the editor): its top and the rest stay.
       const where = () =>
         page.evaluate(() => {
           const top = (selector: string) =>
@@ -437,8 +391,6 @@ for (const size of [
             text: top('.file-editor .editor-text'),
           };
         });
-      // At rest (in the small window the text slides up when the editor opens), at least eight lines
-      // of text in view above the state line.
       const fit = () =>
         text.evaluate((area) => {
           const box = area.closest('.inspector-scroll')!.getBoundingClientRect();
@@ -448,8 +400,6 @@ for (const size of [
         });
       await expect.poll(fit).toBeGreaterThanOrEqual(8);
       await expect(status).toHaveCSS('height', '28px');
-      // Typing at the end brings the end into view (the gesture); each save is measured from there:
-      // the save, the reading after it, a refusal and the save that resolves the observation.
       const saved = async (expected: () => Promise<void>) => {
         const before = await where();
         await text.press('Control+s');
@@ -458,7 +408,6 @@ for (const size of [
       };
       await text.press('Control+End');
       await page.keyboard.type('Mais uma.\n');
-      // The reading after the save is done: nothing resolved, nothing new.
       await saved(() =>
         expect(outcome(page).locator('.editor-status-text')).toHaveText('Gravado · +1 −0'),
       );
@@ -470,8 +419,6 @@ for (const size of [
       await page.unrouteAll();
       await text.fill(lines.join('\n').replace('anexo-ausente.md', 'guia.md') + '\n');
       await saved(() => expect(outcome(page)).toContainText('Gravado · +1 −2'));
-      // In the small window the line has no room for it beside Desfazer and Fechar editor: it waits
-      // whole in the "…".
       const more = outcome(page).locator('.editor-status-more');
       if (await more.isVisible()) {
         await more.click();
@@ -492,7 +439,6 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
   try {
     await selectFile(page, file);
     const text = await startEditing(page, 'guia.md');
-    // SIMULATED delay: the real save answers after 800 ms.
     const saves: string[] = [];
     page.on('request', (request) => {
       if (request.url().endsWith('/api/edit/save')) saves.push(request.url());
@@ -508,14 +454,11 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
     await page.keyboard.type('Dois.\n');
     await text.press('Control+s');
     await expect(outcomeText(page)).toHaveText('Gravando…');
-    // The second Ctrl+S waited for the first save and then saved the text typed meanwhile.
     await expect(outcome(page)).toContainText('Gravado · ');
     expect(saves).toHaveLength(2);
     expect(readFileSync(file, 'utf8')).toBe(`${files['guia.md']}Um.\nDois.\n`);
     await page.unrouteAll();
 
-    // "Manter meu texto", then the text made equal to the disk: no review, nothing new to save. (Text
-    // typed first: with everything saved, the conflict has nothing of the user's to keep.)
     await page.keyboard.type('Três.\n');
     writeFileSync(file, '# Guia\n\nDe fora.\n');
     await text.press('Control+s');
@@ -528,7 +471,6 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
     await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    // The project moved while editing: the sentence says so, and offers no permission (it would fail).
     await text.press('Control+End');
     await page.keyboard.type('Depois.\n');
     renameSync(root, `${root}-movido`);
@@ -557,7 +499,6 @@ test.describe('in English, the session', () => {
       const text = page.getByRole('textbox', { name: 'Text of guia.md' });
       await text.press('Control+End');
       await page.keyboard.type('More.\n');
-      // SIMULATED: every save answers a refused session, so the one repetition is refused too.
       await page.route('**/api/edit/save', (route) =>
         route.fulfill({
           status: 403,

@@ -11,11 +11,6 @@ import { t } from './i18n';
 import { serverText } from './serverText';
 import type { ServerPhrase } from './serverText';
 
-/**
- * A request the server refused: its HTTP status and, when the server gives one, the stable `code`.
- * The client decides by the code, never by the status (409 means four things) nor by the text. The
- * message is the server's sentence in the interface language (`serverText`).
- */
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -45,7 +40,6 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   try {
     result = await response.json();
   } catch (error) {
-    // An answer that is not JSON (a proxy, a server that died while answering): its status is all there is.
     if (response.ok) throw error;
   }
   if (!response.ok)
@@ -59,11 +53,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   return result as T;
 }
 
-/**
- * Every call to the server. A refused session (`code: 'session'`: the server restarted and issued a new
- * token) renews it and repeats the request once; then the `onReconnect` listeners are told the server
- * is another process.
- */
+// A session refusal happens before dispatch, so retrying even a write is safe.
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   try {
     return await request<T>(path, body);
@@ -102,11 +92,9 @@ export async function editDisable(root: string) {
   return (await api<{ editing: Model['editing'] }>('edit/disable', { root })).editing;
 }
 export const editRead = (path: string) => api<EditText>('edit/read', { path });
-/** Saves `text` if the bytes on disk still hash to `baseSha256`. */
 export const editSave = (path: string, baseSha256: string, text: string) =>
   api<EditSaved>('edit/save', { path, baseSha256, text });
 
-/** What `harness` loads in a session started at the opened folder `path`. */
 export const readContext = (harness: ContextHarness, path: string) =>
   api<SessionContext>(
     `context?harness=${encodeURIComponent(harness)}&path=${encodeURIComponent(path)}`,
@@ -116,7 +104,7 @@ type ModelInput = Partial<Omit<Model, 'stats' | 'scope'>> & {
   stats?: Partial<Stats>;
   scope?: Partial<Model['scope']> | null;
 };
-/** Single entry point of the model into the UI: a partial model gets the neutral value of each missing block. */
+
 function normalizeModel(raw: ModelInput): Model {
   const stats = raw.stats ?? {};
   const reachability = stats.reachability

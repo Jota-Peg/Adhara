@@ -1,4 +1,3 @@
-"""Persistent reference readings: saved per root in the state directory, loaded as untrusted input."""
 import gzip
 import hashlib
 import http.client
@@ -75,7 +74,6 @@ class SavedReferenceTests(unittest.TestCase):
         self.assertEqual(warning['root'], str(self.root))
         self.assertIn(fragment, warning['message'])
         self.assertIn('This scan was saved in its place', warning['message'])
-        # A Portuguese interface words the warning, reason included, as the server did before.
         said = portuguese(warning['message'])
         self.assertRegex(said, r'^Leitura salva ignorada: [a-zà-ú][^.]+\. Esta leitura foi salva no lugar dela\.$')
         self.assertNotIn(fragment, said)
@@ -89,7 +87,6 @@ class SavedReferenceTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.saved().parent.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(self.ws.state_file.stat().st_mode), 0o600)
         self.edit('[Obsoleto](obsoleto/ausente.md)', '[Novo](notas/rascunho.md)')
-        # "Restart": a new Workspace over the same state directory restores the open case at startup.
         restarted = Workspace(self.state)
         delta = restarted.snapshot()['delta']
         self.assertEqual(delta['roots'], [{'path': str(self.root), 'name': 'atlas', 'referenceAt': first['reference']['at'],
@@ -98,10 +95,8 @@ class SavedReferenceTests(unittest.TestCase):
         self.assertEqual(delta['reference']['at'], first['reference']['at'])
         self.assertEqual([(item['raw'], item['line']) for item in delta['relations']['added']], [('notas/rascunho.md', 4)])
         self.assertEqual([(item['raw'], item['line']) for item in delta['relations']['removed']], [('obsoleto/ausente.md', 4)])
-        # The reference findings came from the file: the link fixed one and reached the draft.
         self.assertEqual(sorted(item['code'] for item in delta['findings']['resolved']), ['broken', 'unreachable'])
         self.assertEqual([item['relative'] for item in delta['files']['changed']], ['AGENTS.md'])
-        # Rereading after the restart keeps comparing with the saved reference, without rewriting it.
         before = self.saved().stat().st_mtime_ns, self.saved().read_bytes()
         again = restarted.refresh()['delta']
         self.assertEqual((again['reference']['at'], again['relations']['totals']), (first['reference']['at'], {'added': 1, 'removed': 1}))
@@ -128,7 +123,6 @@ class SavedReferenceTests(unittest.TestCase):
         snapshot = restarted.forget(str(self.root))
         self.assertEqual(snapshot['restoreErrors'], [])
         self.assertFalse(self.saved().exists())
-        # The forgotten reference is gone from memory too: the case starts a new one, saved again.
         reopened = restarted.open(str(self.root))['delta']
         self.assertEqual(reopened['roots'][0]['referenceOrigin'], 'first-reading')
         self.assertGreater(reopened['reference']['at'], at)
@@ -177,7 +171,6 @@ class SavedReferenceTests(unittest.TestCase):
                 workspace = Workspace(self.state)
                 delta = workspace.open(str(self.root))['delta']
                 self.assertIgnored(delta, fragment)
-                # The new reference replaced the invalid file.
                 self.assertTrue(delta['roots'][0]['referenceSaved'])
                 self.assertEqual(self.document()['reference']['at'], delta['reference']['at'])
                 workspace.close(str(self.root))
@@ -187,7 +180,6 @@ class SavedReferenceTests(unittest.TestCase):
         self.ws.close(str(self.root))
         with patch.object(readings, 'MAX_STORED', 64):
             self.assertIgnored(Workspace(self.state).open(str(self.root))['delta'], 'ceiling of 32 MiB')
-        # A small file that expands far beyond the cap is cut while decompressing, not after.
         self.saved().write_bytes(gzip.compress(b' ' * (64 * 1024 * 1024), compresslevel=9))
         self.assertLess(self.saved().stat().st_size, 1024 * 1024)
         tracemalloc.start()
@@ -200,7 +192,6 @@ class SavedReferenceTests(unittest.TestCase):
         self.assertIsNone(reference)
         self.assertIn('128 MiB uncompressed', problem)
         self.assertLess(peak, 8 * 1024 * 1024)
-        # Above the cap when saving: kept in memory only, with a warning.
         with patch.object(readings, 'MAX_STORED', 64):
             delta = Workspace(self.state).open(str(self.root))['delta']
         self.assertFalse(delta['roots'][0]['referenceSaved'])
@@ -229,11 +220,9 @@ class SavedReferenceTests(unittest.TestCase):
                 workspace = Workspace(self.state)
                 delta = workspace.open(str(self.root))['delta']
                 self.assertIgnored(delta, fragment)
-                # The new reference replaced the entry itself; the outside file is untouched.
                 self.assertTrue(self.saved().is_file() and not self.saved().is_symlink())
                 self.assertEqual((elsewhere / 'valid.json.gz').read_bytes(), good)
                 workspace.close(str(self.root))
-        # A directory in place of the file: ignored, and the new reference cannot be saved there.
         self.saved().unlink()
         self.saved().mkdir()
         delta = Workspace(self.state).open(str(self.root))['delta']
@@ -263,13 +252,11 @@ class SavedReferenceTests(unittest.TestCase):
         self.assertEqual(portuguese(warning['message']), f'Leitura salva não gravada no diretório de estado do aplicativo ({self.state}): '
                                                          'falha de gravação (disco cheio). Ela vale só até reiniciar o servidor.')
         self.assertFalse(self.saved().exists())
-        self.assertEqual(list((self.state / 'references').iterdir()), [])  # no temporary left behind
-        # The reading keeps working against the in-memory reference; the warning stays with it.
+        self.assertEqual(list((self.state / 'references').iterdir()), [])
         self.edit('[Obsoleto](obsoleto/ausente.md)', '')
         again = self.ws.refresh()['delta']
         self.assertEqual(again['relations']['totals'], {'added': 0, 'removed': 1})
         self.assertEqual(again['warnings'], delta['warnings'])
-        # Adopting tries again and, once it works, the warning is gone.
         adopted = self.ws.adopt_reference()['delta']
         self.assertEqual((adopted['warnings'], adopted['roots'][0]['referenceSaved']), ([], True))
 
@@ -277,7 +264,6 @@ class SavedReferenceTests(unittest.TestCase):
         return json.loads((self.state / 'workspace.json').read_text(encoding='utf-8'))
 
     def refuse_update(self, workspace):
-        """Adopt a changed reading while the store cannot write: the update is refused, the earlier file stays."""
         self.edit('[Obsoleto](obsoleto/ausente.md)', '')
         workspace.refresh()
         with patch('delta.os.write', side_effect=OSError(28, 'No space left on device')):
@@ -295,10 +281,8 @@ class SavedReferenceTests(unittest.TestCase):
         self.assertEqual(self.saved().read_bytes(), good)
         refusal = self.state_file()['referenceRefusals'][str(self.root)]
         self.assertEqual(refusal['file'], hashlib.sha256(good).hexdigest())
-        # The reason is kept as the sentence and as its phrase, so the warning of a restart is worded in any language.
         self.assertEqual((refusal['reason'], refusal['phrase']),
                          ('write failure (disk full)', {'phrase': 'write failure ({cause})', 'params': {'cause': {'phrase': 'disk full'}}}))
-        # After a restart the earlier saved reference is back, and it says why.
         for _ in range(2):
             delta = Workspace(self.state).snapshot()['delta']
             self.assertEqual((delta['roots'][0]['referenceOrigin'], delta['relations']['totals']), ('persisted', {'added': 0, 'removed': 1}))
@@ -307,7 +291,6 @@ class SavedReferenceTests(unittest.TestCase):
             self.assertEqual(portuguese(delta['warnings'][0]['message']),
                              f'A última atualização desta leitura salva não foi gravada no diretório de estado do aplicativo ({self.state}): '
                              'falha de gravação (disco cheio). A comparação usa a leitura salva antes dela; este aviso sai quando uma leitura for salva de novo.')
-        # Closing and reopening keeps it; a reference saved at last clears it, also after a restart.
         workspace = Workspace(self.state)
         workspace.close(str(self.root))
         self.assertEqual([item['code'] for item in workspace.open(str(self.root))['delta']['warnings']], ['reference-update-not-saved'])
@@ -315,7 +298,6 @@ class SavedReferenceTests(unittest.TestCase):
         self.assertEqual((adopted['warnings'], adopted['roots'][0]['referenceSaved']), ([], True))
         self.assertNotIn('referenceRefusals', self.state_file())
         self.assertEqual(Workspace(self.state).snapshot()['delta']['warnings'], [])
-        # Forgetting the case erases its refusal with its reference.
         with patch('delta.os.write', side_effect=OSError(28, 'No space left on device')):
             workspace.adopt_reference()
         self.assertIn(str(self.root), self.state_file()['referenceRefusals'])
@@ -324,7 +306,6 @@ class SavedReferenceTests(unittest.TestCase):
         self.assertNotIn('referenceRefusals', self.state_file())
 
     def test_a_refusal_in_the_same_second_as_the_saved_reading_is_still_said(self):
-        # Reading times have one-second resolution: every reading of this test has the same time.
         with patch.object(readings, 'now', lambda: '2026-10-01T18:00:00-03:00'):
             workspace = Workspace(self.state)
             workspace.open(str(self.root))
@@ -334,8 +315,6 @@ class SavedReferenceTests(unittest.TestCase):
 
     @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'root ignores directory permissions')
     def test_a_saved_retry_whose_refusal_cannot_be_cleared_brings_no_warning_back(self):
-        # Real permissions: the store refuses the update, then the retry of the same reading is saved while the
-        # state directory refuses the write that clears the refusal.
         self.ws.open(str(self.root))
         self.edit('[Obsoleto](obsoleto/ausente.md)', '')
         self.ws.refresh()
@@ -351,7 +330,7 @@ class SavedReferenceTests(unittest.TestCase):
         retry = self.ws.adopt_reference()['delta']
         self.assertEqual((retry['warnings'], retry['roots'][0]['referenceSaved']), ([], True))
         self.state.chmod(0o700)
-        self.assertIn(str(self.root), self.state_file()['referenceRefusals'])  # left over, naming the replaced file
+        self.assertIn(str(self.root), self.state_file()['referenceRefusals'])
         delta = Workspace(self.state).snapshot()['delta']
         self.assertEqual(delta['warnings'], [])
         self.assertEqual(delta['relations']['totals'], {'added': 0, 'removed': 0})
@@ -386,7 +365,6 @@ class SavedReferenceTests(unittest.TestCase):
         self.ws.open(str(self.root))
         self.ws.open(str(other))
         written = (self.state / 'workspace.json').read_bytes()
-        # The other project is away (an unmounted disk) and no reference of this one can be saved at start.
         other.rename(self.base / 'outro-fora')
         self.saved().unlink()
         store = self.state / 'references'
@@ -445,19 +423,16 @@ class SavedReferenceTests(unittest.TestCase):
         self.ws.open(str(self.root))
         self.root.rename(self.base / 'atlas-movido')
         self.root.symlink_to(other, target_is_directory=True)
-        # The case open at shutdown is not restored through the link, so no reference is loaded for it.
         restarted = Workspace(self.state)
         self.assertIsNone(restarted.snapshot()['delta'])
         self.assertTrue(restarted.snapshot()['restoreErrors'])
-        # Opening the link resolves to the other directory, with a reference of its own.
         delta = restarted.open(str(self.root))['delta']
         self.assertEqual([item['path'] for item in delta['roots']], [str(other)])
         self.assertEqual((delta['roots'][0]['referenceOrigin'], delta['warnings']), ('first-reading', []))
         self.assertTrue(self.saved(other).is_file())
-        self.assertTrue(self.saved().is_file())  # the reference of the original path is kept for its case
+        self.assertTrue(self.saved().is_file())
 
 
-# Targets that POSIX normpath leaves with two leading slashes: a bare `//`, a network-style path, a protocol-relative URL.
 DOUBLE_SLASH = '# Entrada\nUse `//` como separador.\nVeja `//servidor/pasta/arquivo.md`.\n[x](//cdn.exemplo/lib.js)\n'
 ODD_TARGETS = [
     '[a](docs//dupla//barra.md)', '[b](./docs/./x.md)', '[c](../fora/x.md)', '[d](<docs/com espaço.md>)', '[e](docs/ação/ünï.md)',
@@ -474,9 +449,6 @@ def scanner_findings(model):
 
 
 class SavedReferenceRoundTripTests(unittest.TestCase):
-    """Paths outside the root written with two leading slashes are stored with one, so these saved references load
-    and show no change against the same reading."""
-
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='aae-reference-roundtrip-')
         self.addCleanup(temporary.cleanup)
@@ -503,7 +475,6 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
                 delta = readings.compare({root: loaded}, {root: compact}, model)
                 self.assertEqual(delta['files']['totals'], {'added': 0, 'removed': 0, 'changed': 0})
                 self.assertEqual(delta['relations']['totals'], {'added': 0, 'removed': 0})
-                # compare-audit is inconclusive, not failing, when the reading itself is partial or inconclusive.
                 incomplete = compact['audit']['partial'] or compact['audit']['status'] == 'inconclusive'
                 self.assertEqual((delta['findings']['totals'], delta['findings']['status']),
                                  ({'new': 0, 'resolved': 0}, 'inconclusive' if incomplete else 'pass'))
@@ -513,12 +484,10 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
         root = self.tree('barras', {'AGENTS.md': DOUBLE_SLASH})
         model, current = self.assertRoundTrip([root])
         targets = {edge['raw']: edge['target'] for edge in model['edges']}
-        # The reader keeps its target as written (normpath); only the compact reference is canonical.
         self.assertEqual(targets['//'], '//')
         self.assertEqual(targets['//servidor/pasta/arquivo.md'], '//servidor/pasta/arquivo.md')
         stored = {item['raw']: item['target'] for item in current[str(root)]['relations']}
         self.assertEqual((stored['//'], stored['//servidor/pasta/arquivo.md']), ('/', '/servidor/pasta/arquivo.md'))
-        # As the app does it: the next server process compares with the saved reference.
         state = self.base / 'state'
         Workspace(state).open(str(root))
         delta = Workspace(state).open(str(root))['delta']
@@ -550,7 +519,6 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
         self.assertGreater(len(current[str(root)]['relations']), len(ODD_TARGETS))
 
     def test_nul_in_written_text_round_trips_as_a_visible_marker(self):
-        # A NUL written in a reference stays in `raw` of a relation and in `target` and `message` of a finding.
         manifest = {'objects': [], 'relationships': [{'source': 'AGENTS.md', 'target': 'guia.md', 'type': 'usa\u0000'},
                                                      {'source': 'AGENTS.md', 'target': 'b\u0000.md'}]}
         text = '# Entrada\n[x](a\x00b.md)\n[Guia](guia.md#a\x00b)\n`docs/\x00.md`\n'
@@ -562,12 +530,9 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
         self.assertIn('guia.md#a␀b', {item['raw'] for item in compact['relations']})
         self.assertIn('usa␀', {item['raw'] for item in compact['relations']})
         self.assertTrue({'a␀b.md', 'b␀.md'} <= {item.get('target') for item in compact['audit']['findings']})
-        # The reader and the CLI keep the text as written; only the compact reading carries the marker.
         self.assertTrue(any('\x00' in str(item.get('target')) for item in scanner_findings(model)))
 
     def test_nul_marker_never_merges_two_written_texts(self):
-        # A real ␀ written in a document and a NUL are different texts: turning one into the other is a change, also
-        # next to the escape mark (`c␀d` against `c␛<NUL>d`) and in the type of a manifest relationship.
         manifest = lambda kind: json.dumps({'objects': [], 'relationships': [{'source': 'AGENTS.md', 'target': 'guia.md', 'type': kind}]})
         root = self.tree('injetiva', {'guia.md': '# Guia\n', 'AGENTS.md': '# E\n[Guia](guia.md#a␀b)\n[Esc](guia.md#c␀d)\n',
                                       'agent-architecture.json': manifest('usa␀')})
@@ -587,13 +552,11 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
             with self.subTest(reference=label):
                 delta = readings.compare({str(root): side}, current, model)
                 self.assertEqual(delta['relations']['totals'], {'added': 3, 'removed': 3})
-                # The delta shows each text as written: the NUL as in the model, the real ␀ as it was.
                 self.assertEqual(sorted(item['raw'] for item in delta['relations']['added']),
                                  ['guia.md#a\x00b', 'guia.md#c␛\x00d', 'usa\x00'])
                 self.assertEqual(sorted(item['raw'] for item in delta['relations']['removed']), ['guia.md#a␀b', 'guia.md#c␀d', 'usa␀'])
 
     def test_new_finding_with_a_nul_is_found_in_the_model(self):
-        # The panel finds the model observation of a delta finding by (code, node, line, target): the same text on both sides.
         root = self.tree('marca', {'AGENTS.md': '# E\n[g](guia.md)\n', 'guia.md': '# G\n'})
         reference = readings.read(scanner.scan([str(root)]), readings.now())[str(root)]
         state = self.base / 'state-marca'
@@ -611,7 +574,6 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
                 self.assertTrue(all((item['code'], item['node'], item.get('line'), item.get('target')) in issues for item in new))
 
     def test_names_ending_in_a_line_break_round_trip(self):
-        # A target written with an encoded line break, and files whose names end in one (a bare one, '.\n', '..\n').
         files = {'AGENTS.md': '# Entrada\n[x](docs/%0A)\n[y](docs/a%0A)\n[z](%2E%2E%0A)\n', 'docs/x.md': '# x\n',
                  '\n': 'quebra\n', '.\n': 'ponto\n', '..\n': 'pontos\n', 'docs/a\n': 'a\n'}
         root = self.tree('quebras', files)
@@ -632,7 +594,6 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
             self.assertEqual((len(compact['audit']['findings']), compact['audit']['omitted']), (5, total - 5))
             self.assertRoundTrip([root])
             Workspace(state).open(str(root))
-            # One broken link more and one less, among the first findings: neither is affirmed new or resolved.
             text = (root / 'AGENTS.md').read_text(encoding='utf-8')
             (root / 'AGENTS.md').write_text(text.replace('[q0](ausente-0.md)\n', '[n](nova-ausente.md)\n'), encoding='utf-8')
             delta = Workspace(state).open(str(root))['delta']
@@ -648,7 +609,6 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
         self.assertEqual((note['root'], note['sides']), (str(root), ['before', 'after']))
         self.assertIn('only the first 5', note['message'])
         self.assertIn('só as 5 primeiras', portuguese(note['message']))
-        # Under the cap nothing is marked: the same tree with the real cap.
         reading = readings.read(scanner.scan([str(root)]), readings.now())[str(root)]
         self.assertNotIn('omitted', reading['audit'])
         self.assertNotIn('findings-truncated', [item['code'] for item in readings.compare({str(root): reading}, {str(root): reading}, model)['findings']['context']])
@@ -672,9 +632,8 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
                 problem = store.save(str(root), broken)
                 self.assertIsNotNone(problem)
                 self.assertIn('would not pass validation', problem)
-                self.assertEqual(saved.read_bytes(), good)  # the previous file is kept as it was
-                self.assertEqual([path.name for path in saved.parent.iterdir()], [saved.name])  # no temporary left behind
-        # Through the app: kept in memory only, with the reason in the warning.
+                self.assertEqual(saved.read_bytes(), good)
+                self.assertEqual([path.name for path in saved.parent.iterdir()], [saved.name])
         other = self.base / 'state-guarda-app'
         with patch.object(readings, '_visible', lambda value: value):
             nul = self.tree('guarda-nulo', {'AGENTS.md': '# Entrada\n[Guia](guia.md#a\x00b)\n', 'guia.md': '# Guia\n'})
@@ -682,7 +641,6 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
         self.assertFalse(delta['roots'][0]['referenceSaved'])
         self.assertIn('would not pass validation', next(item['message'] for item in delta['warnings'] if item['code'] == 'reference-not-saved'))
         self.assertFalse((other / 'references' / readings.ReferenceStore.name(str(nul))).exists())
-        # The guard checks the reference already in memory: the serialized text is not parsed back.
         with patch.object(readings.json, 'loads', side_effect=AssertionError('reparsed')):
             self.assertIsNone(store.save(str(root), compact))
 
@@ -697,22 +655,18 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
         saved = state / 'references' / readings.ReferenceStore.name(str(root))
         document = json.loads(gzip.decompress(saved.read_bytes()))
         relation = document['reference']['relations'][0]
-        # '//x' is also what a reference saved before the canonical form holds: still refused, never loosened.
-        # A final line break does not hide an empty, '.' or '..' segment before it.
         for target in ('//x', '//', '/a//b', '///x', '../x', 'a/../b', 'a/./b', 'a\x00b', '/a\x00b', 5, None, ['a'],
                        '', '../x\n', 'a/./b\n', 'a//b\n', '/a//b\n', 'a/\n/../b', '\n/../x'):
             with self.subTest(target=target):
                 tampered = {**document, 'reference': {**document['reference'], 'relations': [{**relation, 'target': target}]}}
                 saved.write_bytes(gzip.compress(json.dumps(tampered).encode()))
                 self.assertEqual(store.load(str(root)), (None, readings.INVALID))
-        # The mark of findings left out above the cap: a positive count, or absent.
         audit = document['reference']['audit']
         for omitted in (0, -1, '3', True, 1.5, None, [1]):
             with self.subTest(omitted=omitted):
                 tampered = {**document, 'reference': {**document['reference'], 'audit': {**audit, 'omitted': omitted}}}
                 saved.write_bytes(gzip.compress(json.dumps(tampered).encode()))
                 self.assertEqual(store.load(str(root)), (None, readings.INVALID))
-        # Only a full list has findings left out: a mark next to fewer findings than the cap would silence the new ones.
         tampered = {**document, 'reference': {**document['reference'], 'audit': {**audit, 'omitted': 1}}}
         saved.write_bytes(gzip.compress(json.dumps(tampered).encode()))
         self.assertEqual(store.load(str(root)), (None, readings.INVALID))
@@ -720,7 +674,6 @@ class SavedReferenceRoundTripTests(unittest.TestCase):
         saved.write_bytes(gzip.compress(json.dumps(tampered).encode()))
         with patch.object(readings.audit_report, 'MAX_IMPORTED_FINDINGS', len(audit['findings'])):
             self.assertEqual(store.load(str(root))[0]['audit']['omitted'], 3)
-        # A reference without the mark, as every one saved before it, loads without it.
         saved.write_bytes(gzip.compress(json.dumps(document).encode()))
         self.assertNotIn('omitted', store.load(str(root))[0]['audit'])
 

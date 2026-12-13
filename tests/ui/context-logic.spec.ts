@@ -1,5 +1,3 @@
-// The Context view as pure functions (src/context.ts): the ruler, the paths shown, the default harness
-// and the phrases.
 import { expect, test } from '@playwright/test';
 import {
   MIN_BAR,
@@ -28,8 +26,6 @@ import { getLanguage, setLanguage } from '../../src/i18n';
 import { CONTEXT_REASONS } from '../../src/types';
 import type { ContextEntry, Model, SessionContext } from '../../src/types';
 
-// The phrases are checked in English, whatever language the run starts in. The worker runs the next spec
-// files in the same process, so the language goes back as it was.
 const before = getLanguage();
 test.beforeAll(() => setLanguage('en'));
 test.afterAll(() => setLanguage(before));
@@ -110,7 +106,6 @@ test.describe('ruler', () => {
   test('a small file keeps a minimum width', () => {
     const entries = [entry('a', { order: 1, bytes: 10000 }), entry('b', { order: 2, bytes: 10 })];
     const bar = rulerGeometry(entries, 'documented', null).bars.get('b')!;
-    // The floor is 3.5% of the 10,010 bytes: 350.35, on a ruler of 10,350.35.
     close(bar.size, 350.35 / 10350.35);
     close(bar.size * 10350.35, MIN_BAR * 10010);
   });
@@ -156,7 +151,6 @@ test.describe('ruler', () => {
     close(c.at, 0.8);
     close(c.size, 0);
     close(c.cut, 0.125);
-    // The ceiling falls where b stops entering: 20,000 + 12,000 of 40,000.
     close(ruler.ceiling!, 0.8);
   });
 
@@ -171,7 +165,6 @@ test.describe('ruler', () => {
       { by: 'bytes', limit: 4000, measured: true },
       0,
     );
-    // The chain starts at 1,000: its ceiling at 5,000, which is the whole ruler.
     close(ruler.ceiling!, 1);
     close(ruler.bars.get('p')!.at, 0.2);
   });
@@ -186,7 +179,6 @@ test.describe('ruler', () => {
       limit: 32768,
       measured: true,
     });
-    // Floor 3.5% of 32,768: 1,146.88; the ceiling at 1,146.88 + 32,768 = 33,914.88, the whole ruler.
     close(ruler.bars.get('p')!.size, 1146.88 / 33914.88);
     close(ruler.ceiling!, 1);
   });
@@ -211,7 +203,6 @@ test.describe('ruler', () => {
     const ruler = rulerGeometry(entries, 'none', null);
     close(ruler.bars.get('a')!.size, 1);
     expect([...ruler.bars.keys()]).toEqual(['a']);
-    // In order of reading, a row with no number and brought by no import takes no place either.
     const placed = rulerGeometry(
       entries.map((item, index) => (index ? item : { ...item, order: 1 })),
       'documented',
@@ -232,7 +223,6 @@ test.describe('ruler', () => {
     expect([...ruler.bars.keys()]).toEqual(['a', 'b']);
     close(ruler.bars.get('a')!.size, 0.5);
     close(ruler.bars.get('b')!.at, 0.5);
-    // A certain import keeps its place, as does a condition the app decided.
     const certain = rulerGeometry(
       entries.map((item) =>
         item.id === 'imported'
@@ -310,7 +300,6 @@ test.describe('phrases', () => {
         (p) => p.split('/').at(-1)!,
       ),
     ).toBe('masked by AGENTS.override.md');
-    // The file that masks is named from the folder of the row's own file.
     expect(
       reasonText(
         entry('web', {
@@ -388,12 +377,9 @@ test.describe('phrases', () => {
       keptBytes: 6,
       grade: 'documented',
     } as const;
-    // The size of the file is in the column beside: the cut does not say it again.
     expect(cutText(chain, null)).toBe('cut at the ceiling');
     expect(cutAwayText(entry('a', { bytes: 2054, cut: chain }))).toBe('2 KB after the ceiling');
-    // Byte 6 is the second byte of “é” (2 bytes in UTF-8), on line 2: lines 3 and 4 are left out.
     expect(cutLines(entry('a', { cut: chain }), 'ab\ncé\nd\ne')).toEqual({ from: 3, to: 4 });
-    // Byte 3 is the newline of line 1: lines 2 to 4 are left out.
     expect(cutLines(entry('a', { cut: { ...chain, keptBytes: 3 } }), 'ab\ncé\nd\ne')).toEqual({
       from: 2,
       to: 4,
@@ -405,7 +391,6 @@ test.describe('phrases', () => {
     expect(countLines('a\nb\n')).toBe(2);
     expect(countLines('\n')).toBe(1);
     const cut = { by: 'lines', limit: 2, scope: 'file', keptLines: 2, keptBytes: null } as const;
-    // The final line break opens no third line: nothing is left out of two lines.
     expect(cutLines(entry('a', { cut: cut as never }), 'a\nb\n')).toBeNull();
     expect(cutLines(entry('a', { cut: cut as never }), 'a\nb\nc\n')).toEqual({ from: 3, to: 3 });
     expect(cutLines(entry('a', { cut: cut as never }), '')).toBeNull();
@@ -420,7 +405,6 @@ test.describe('phrases', () => {
       ['above-repository', 'above the repository root'],
     ] as const)
       expect(reasonText(entry('a', { reason }))).toBe(text);
-    // Where the import points, as the view shows a path.
     expect(
       reasonText(
         entry('a', { reason: 'import-elsewhere', pointsTo: '/w/shop/docs/docs/naming.md' }),
@@ -465,7 +449,6 @@ test.describe('phrases', () => {
       'outside the index',
       'in the index, past the cut',
     ]);
-    // Any other file on demand: what brings it in.
     expect(
       demandText(
         entry('b', {
@@ -491,8 +474,6 @@ test.describe('phrases', () => {
     const long = commandText({ program: 'node', command: `node ${'x'.repeat(200)}` });
     expect(long).toHaveLength(80);
     expect(long.endsWith('…')).toBe(true);
-    // The output of a SessionStart hook at the start: no size, so an open mark after the files, of twice
-    // the minimum width, which the ruler holds.
     const hook = entry('hook', {
       bytes: null,
       kind: 'hooks',
@@ -503,11 +484,9 @@ test.describe('phrases', () => {
     expect([...ruler.bars.keys()]).toEqual(['a', 'hook']);
     const mark = ruler.bars.get('hook')!;
     expect(mark.open).toBe(true);
-    // The floor is 100 × MIN_BAR = 3.5 bytes, so the mark holds 7 after the file's 100: a ruler of 107.
     close(ruler.bars.get('a')!.size, 100 / 107);
     close(mark.at, 100 / 107);
     close(mark.size, 7 / 107);
-    // With no order there is no place to mark.
     expect(rulerGeometry([entry('a', { bytes: 100 }), hook], 'none', null).bars.has('hook')).toBe(
       false,
     );
@@ -592,7 +571,6 @@ test.describe('phrases', () => {
     ).toEqual([
       ['not read automatically', ['.cursor/rules · 3', 'CLAUDE.md · 2']],
       ['below the opened folder', ['api/AGENTS.md', 'web/AGENTS.md']],
-      // A file of this section always has a reason.
       ['not read automatically', ['notes.txt']],
     ]);
   });
@@ -633,10 +611,8 @@ test.describe('phrases', () => {
     expect(rowKind(file('memory'), '~/.claude/projects/…/memory/debug.md')).toBe('');
     expect(rowKind(file('workflow'), '.agent/workflows/release.md')).toBe('');
     expect(rowKind(file('output-style'), '.claude/output-styles/terse.md')).toBe('');
-    // A nested instructions file, and a kind its folder does not name.
     expect(rowKind(file('instructions'), 'web/CLAUDE.md')).toBe('instructions');
     expect(rowKind(file('memory'), '.claude/agent-memory/reviewer/MEMORY.md')).toBe('memory');
-    // The file's own name is no folder.
     expect(rowKind(file('rule'), 'rules')).toBe('rule');
   });
   test('a memory folder is shown without its slug', () => {

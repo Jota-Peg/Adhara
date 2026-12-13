@@ -173,16 +173,13 @@ test('canvas layout: the map of a trace leaves out the entry points of the proje
     nodes: [nodes[1].id, nodes[2].id],
     steps: [{ edge: 'e1', reverse: false }],
   };
-  // Nothing selected: the files of the trace only, not a.md (the entry of fixture) nor other's.
   expect(contextualGraph(m, '', trace, '').files.map((node) => node.id)).toEqual([
     nodes[1].id,
     nodes[2].id,
   ]);
-  // The map of a file keeps the entry point of each project as its context.
   expect(contextualGraph(m, nodes[1].id, null, '').files.map((node) => node.id)).toContain(
     nodes[3].id,
   );
-  // The scope relation from a.md is never a relation of the map.
   expect(
     contextualGraph(m, nodes[0].id, null, '').bundles.flatMap((bundle) => bundle.relations),
   ).toEqual([]);
@@ -217,8 +214,6 @@ test('canvas browser: repeated references expose each original evidence and inve
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByLabel('Caminho da pasta').fill(root);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-  // Opening selects no file; clicking AGENTS.md in the structure selects it (the list stays and the
-  // inspector opens), and the switch shows its map.
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await showFileMap(page);
@@ -288,7 +283,6 @@ test('canvas browser: self reference bends outside its own file tile', async ({ 
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByLabel('Caminho da pasta').fill(root);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-  // Opening selects no file; clicking AGENTS.md in the structure selects it, and the switch shows its map.
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await showFileMap(page);
   await expect(page.locator('.react-flow__edge-path')).toHaveCount(1);

@@ -1,12 +1,9 @@
-/* Loaded last: what does not exist stays apart from files, and the "Changes" tool. Both themes via tokens. */
-/* What went away is said by its word in the colour of the text: the warning tone is for warnings only. */
 html {
   --change-added: var(--accent);
   --change-removed: var(--text);
   --change-changed: var(--purple);
 }
 
-/* Unresolved destinations: collapsed under the real results, marked, never styled as files. */
 html .unresolved-group {
   border-top: 1px solid var(--line);
   color: var(--muted);
@@ -73,7 +70,7 @@ html .unresolved-tag {
   color: var(--text);
   white-space: nowrap;
 }
-/* Objects: the full relative path tells .agents/skills/x from .claude/skills/x. */
+
 html .object-list button small {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -245,15 +242,14 @@ html .change-tag.removed {
 html .change-tag.changed {
   color: var(--change-changed);
 }
-/* Observations: a new one in the colour of the text (its line says what it is), a resolved one in the
-   calm tone. */
+
 html .change-tag.added.finding {
   color: var(--text);
 }
 html .change-tag.removed.finding {
   color: var(--change-added);
 }
-/* A new observation marked as expected: neutral, dashed like the other marks of the app. */
+
 html .change-tag.added.finding.expected {
   color: var(--muted);
   border-style: dashed;
@@ -270,7 +266,6 @@ html .changes-more code {
   color: var(--text);
 }
 
-/* "N unsaved" in the bottom bar opens the list of unsaved documents: a link, not a raised button. */
 html .status-bar .status-link {
   display: inline;
   padding: 0;
@@ -292,8 +287,6 @@ html .status-bar .status-link:focus-visible {
   outline-offset: 1px;
 }
 
-/* Origin of the reference: "saved on disk" (loaded from the app state) or "of this session"; "not saved" when
-   kept in memory only. Quiet text after a dot, not a capsule. */
 html .changes-times .changes-origin {
   display: inline-block;
   margin-left: 4px;

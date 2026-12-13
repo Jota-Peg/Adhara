@@ -16,7 +16,6 @@ import { useI18n } from './i18n';
 import type { Translator } from './i18n';
 import type { Model } from './types';
 
-/** The dialogs on the screen, in the order they opened: only the last one answers the keyboard. */
 const openModals: object[] = [];
 
 export function Modal({
@@ -32,25 +31,21 @@ export function Modal({
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
-  /** The small dialog of a confirmation. */
   small?: boolean;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
-  // Read when a key arrives: a caller that passes a new function on each render does not move the focus.
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
     const token = {};
     openModals.push(token);
-    // The control marked `data-autofocus` (Cancel, in a confirmation), else the first one.
     (
       ref.current?.querySelector<HTMLElement>('[data-autofocus]') ??
       ref.current?.querySelector<HTMLElement>('input,button')
     )?.focus();
     const key = (event: KeyboardEvent) => {
-      // A dialog opened over another one (a confirmation) takes the keys; the one below waits.
       if (openModals.at(-1) !== token) return;
       if (event.key === 'Escape') close.current();
       if (event.key === 'Tab') {
@@ -78,8 +73,6 @@ export function Modal({
   return (
     <div
       className="modal-shade"
-      // A press on the shade (the second click of a double click that opened the dialog) keeps the focus
-      // where it is, on Cancel in a confirmation.
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) event.preventDefault();
       }}
@@ -216,10 +209,6 @@ export function OpenDialog({
   );
 }
 
-/**
- * The × that forgets a project (open or closed): the same icon button wherever a project is listed, with a
- * name that says what it does and to which project. It only asks; `ForgetDialog` does the rest.
- */
 export function ForgetButton({
   name,
   disabled,
@@ -248,15 +237,6 @@ export function ForgetButton({
   );
 }
 
-/**
- * "Forget": the project leaves the app, closed first when it is open. It always asks, in the small dialog of
- * the app, saying what is erased and what is not touched; Cancel has the focus, and Esc or Cancel change
- * nothing. When the project has notes (`notes`, counted by the server: what the option erases), a box
- * offers to erase them too, unchecked each time the dialog opens. Its sentence, shown when it is checked,
- * keeps its place while hidden, so checking the box never moves the buttons. `drafts`: unsaved note drafts of
- * the project, which are discarded either way. `edits`: documents of the project with unsaved edits, which
- * stay in the list of unsaved documents, only to copy.
- */
 export function ForgetDialog({
   name,
   notes,
@@ -269,7 +249,6 @@ export function ForgetDialog({
   notes: number;
   drafts: number;
   edits: number;
-  /** Resolves when the project left the app; a rejection is shown here and the dialog stays. */
   onForget: (eraseNotes: boolean) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -277,7 +256,6 @@ export function ForgetDialog({
   const [erase, setErase] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
-  // While the request runs, Esc and the × of the dialog wait for it.
   const busy = useRef(false);
   const close = () => {
     if (!busy.current) onClose();
@@ -381,12 +359,10 @@ export function CasesDialog({
   onClose: () => void;
   onAdd: () => void;
   onOpen: (path: string, replace?: boolean) => Promise<void>;
-  /** Asks to forget a saved project, in the dialog of the app, over this one. */
   onForget: (path: string) => void;
 }) {
   const { t } = useI18n();
   const [cases, setCases] = useState(model.savedCases);
-  // A project forgotten over this dialog leaves its list.
   useEffect(() => {
     setCases(model.savedCases);
   }, [model.savedCases]);
@@ -424,7 +400,6 @@ export function CasesDialog({
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      // Also when the switch was cancelled (unsaved documents in a project that would leave).
       setBusy(false);
     }
   }
@@ -512,7 +487,7 @@ export function CasesDialog({
 
 const nodeTypes = ['agent', 'memory', 'tool', 'policy', 'workflow', 'document'] as const;
 type NodeType = (typeof nodeTypes)[number];
-// The type of a node is a contract code; its label is resolved when shown.
+
 function nodeTypeLabel(type: NodeType, t: Translator['t']) {
   switch (type) {
     case 'agent':
@@ -540,12 +515,9 @@ export function CreateDialog({
 }) {
   const { t, language: interfaceLanguage } = useI18n();
   const [parent, setParent] = useState(initialParent);
-  // The default names and the starter text are in the language of the moment the dialog opens, so
-  // the review and the creation send the same one.
   const [language] = useState(interfaceLanguage);
   const [name, setName] = useState(() => t('my-architecture'));
-  // Each file has a stable id, never its name: the relations point to it, so typing a name that is
-  // for a moment equal to another file's cannot move that file's relations. Names enter only the body.
+  // A temporary name collision while typing must not redirect a relation.
   const nextId = useRef(3);
   const [primitives, setPrimitives] = useState(() => [
     {
@@ -573,7 +545,6 @@ export function CreateDialog({
   ]);
   const nameOf = (id: number) => primitives.find((p) => p.id === id)?.name ?? '';
   const fileList = useRef<HTMLDivElement>(null);
-  // After a file is removed, the focus goes to the control that took the place of its button.
   const [refocus, setRefocus] = useState<number>();
   useEffect(() => {
     if (refocus === undefined) return;
@@ -599,9 +570,7 @@ export function CreateDialog({
   };
   const currentPayload = useRef('');
   currentPayload.current = JSON.stringify(payload);
-  // While the server answers, the buttons stay focusable (aria-disabled): disabling them would drop
-  // the focus to the page. When the review appears, the focus goes to its open file in the list; back
-  // in the form, to its first field, as when the dialog opens.
+  // Disabling the focused button would move focus to the page while the server responds.
   const blueprintNav = useRef<HTMLElement>(null);
   const form = useRef<HTMLDivElement>(null);
   const reviewed = useRef(false);
@@ -611,7 +580,6 @@ export function CreateDialog({
       blueprintNav.current?.querySelector<HTMLElement>('.active')?.focus({ preventScroll: true });
     } else if (reviewed.current) form.current?.querySelector<HTMLElement>('input')?.focus();
   }, [preview]);
-  // The open file is brought into view inside the list, never by scrolling the dialog.
   useEffect(() => {
     const nav = blueprintNav.current;
     const item = nav?.querySelector<HTMLElement>('.active');
@@ -721,7 +689,6 @@ export function CreateDialog({
                   placeholder={t('When to open')}
                   maxLength={200}
                   value={p.description}
-                  // One line: a pasted tab becomes a space, as the browser already does with a line break.
                   onChange={(e) =>
                     changePrimitive(i, 'description', e.target.value.replace(/\p{Cc}/gu, ' '))
                   }

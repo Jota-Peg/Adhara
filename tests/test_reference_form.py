@@ -1,10 +1,3 @@
-"""The written form of a reference separates broken paths from unresolved names.
-
-Disposable trees only. A missing destination stays `broken` when the reference has the
-form of a path (a `/`, an anchor) or a syntax that always names a file (wikilink, @import,
-manifest, Markdown link to a name with an extension); a bare name in backticks/prose, or
-a Markdown link to a word without extension, becomes `unresolved-name` (info).
-"""
 import contextlib
 import io
 import json
@@ -21,34 +14,34 @@ from server import audit, cli, scanner
 
 ROOT_FILES = {
     'AGENTS.md': ('# Entrada\n'
-                  '`fantasma.md`\n'                    # 2 path, bare name with extension
-                  '[Link](url)\n'                      # 3 markdown, bare word
-                  '[Ref][definir]\n'                   # 4 markdown-reference, bare word
-                  '[definir]: DEFINIR\n'               # 5 the definition itself
-                  '[Irmão](irmao.md)\n'                # 6 markdown, bare name with extension
-                  '[Ref2][irmao]\n'                    # 7 markdown-reference with extension
-                  '[irmao]: irmao-ref.md\n'            # 8
-                  '[[fantasma-wiki]]\n'                # 9 wiki
-                  '@fantasma-import.md\n'              # 10 import
-                  '`docs/fantasma.md`\n'               # 11 path with /
-                  '[Pasta](docs/sem-extensao)\n'       # 12 markdown with /, no extension
-                  '`./ancorado.md`\n'                  # 13 anchored
-                  '[Aqui](./url)\n'                    # 14 anchored word
-                  '[Arquivo](file:fantasma-uri.md)\n'  # 15 file: URI
-                  'Veja ./prosa.md no texto.\n'        # 16 anchored path in prose
-                  '`~/fantasma-home.md`\n'             # 17 home-anchored (HOME is the root below)
-                  '[Sub](sub/doc.md)\n'),              # 18
+                  '`fantasma.md`\n'
+                  '[Link](url)\n'
+                  '[Ref][definir]\n'
+                  '[definir]: DEFINIR\n'
+                  '[Irmão](irmao.md)\n'
+                  '[Ref2][irmao]\n'
+                  '[irmao]: irmao-ref.md\n'
+                  '[[fantasma-wiki]]\n'
+                  '@fantasma-import.md\n'
+                  '`docs/fantasma.md`\n'
+                  '[Pasta](docs/sem-extensao)\n'
+                  '`./ancorado.md`\n'
+                  '[Aqui](./url)\n'
+                  '[Arquivo](file:fantasma-uri.md)\n'
+                  'Veja ./prosa.md no texto.\n'
+                  '`~/fantasma-home.md`\n'
+                  '[Sub](sub/doc.md)\n'),
     'agent-architecture.json': json.dumps({'objects': [{'name': 'x', 'path': 'fantasma-manifesto.md'}],
                                            'relationships': [{'source': 'AGENTS.md', 'target': 'fantasma-rel.md'}]}, indent=1),
     'sub/doc.md': ('# Ids de teste\n'
-                   '`tests/test_x.py::TestA::t_b`\n'     # 2 unanchored, exists from the root
-                   '`tests/test_y.py::TestA::t_b`\n'     # 3 unanchored, missing, has /
-                   '`../host/test_z.py::t_c`\n'          # 4 anchored, exists
-                   '`../host/test_w.py::t_c`\n'          # 5 anchored, missing
-                   '`app.py::main`\n'                    # 6 bare, missing
-                   '`test_x.py::TestA`\n'                # 7 bare, unique basename
-                   '[Teste](../tests/test_x.py::TestA::t_b)\n'  # 8 Markdown, anchored, exists
-                   '`tests/test_x.py:: TestA`\n'),       # 9 not a test id: whitespace
+                   '`tests/test_x.py::TestA::t_b`\n'
+                   '`tests/test_y.py::TestA::t_b`\n'
+                   '`../host/test_z.py::t_c`\n'
+                   '`../host/test_w.py::t_c`\n'
+                   '`app.py::main`\n'
+                   '`test_x.py::TestA`\n'
+                   '[Teste](../tests/test_x.py::TestA::t_b)\n'
+                   '`tests/test_x.py:: TestA`\n'),
     'tests/test_x.py': 'def test(): pass\n',
     'host/test_z.py': 'def t_c(): pass\n',
 }
@@ -91,18 +84,14 @@ class ReferenceFormTests(unittest.TestCase):
             (6, 'irmao.md'), (7, 'irmao-ref.md'), (8, 'irmao-ref.md'), (9, 'fantasma-wiki'), (10, 'fantasma-import.md'),
             (11, 'docs/fantasma.md'), (12, 'docs/sem-extensao'), (13, './ancorado.md'), (14, './url'),
             (15, 'file:fantasma-uri.md'), (16, './prosa.md'), (17, '~/fantasma-home.md')])
-        # Manifest values stay broken, also when written as a bare name; the declared
-        # relationship repeats the JSON value and adds no finding of its own.
         self.assertEqual([target for _, target in self.issues(model, 'broken', manifest)], ['fantasma-manifesto.md', 'fantasma-rel.md'])
         self.assertTrue(any(e['kind'] == 'declared' and e['target'] == str(self.root / 'fantasma-rel.md') for e in model['edges']))
-        # Same fields as broken (with evidence, syntax and form); the message does not claim what the name is.
         issue = next(i for i in model['issues'] if i['code'] == 'unresolved-name')
         self.assertEqual(set(issue), {'id', 'code', 'message', 'node', 'line', 'target', 'evidence', 'syntax', 'form'})
         self.assertEqual((issue['syntax'], issue['form']), ('path', 'name'))
         broken = next(i for i in model['issues'] if i['code'] == 'broken')
         self.assertEqual(set(broken), set(issue))
         self.assertIn('A name written without a folder matches no inventoried file: fantasma.md.', issue['message'])
-        # The placeholder still exists as a missing destination.
         statuses = {n['id']: n['status'] for n in model['nodes']}
         self.assertEqual((statuses[str(self.root / 'fantasma.md')], statuses[str(self.root / 'url')]), ('missing', 'missing'))
 
@@ -111,11 +100,9 @@ class ReferenceFormTests(unittest.TestCase):
         resolution = model['stats']['resolution']
         names = [e for e in model['edges'] if e['source'] == str(self.root / 'AGENTS.md') and e['raw'] in {'fantasma.md', 'url', 'DEFINIR'}]
         self.assertEqual(len(names), 4)
-        # sub/doc.md adds app.py::main: five name edges, all unresolved.
         self.assertEqual(resolution['unresolvedNames'], 5)
         self.assertEqual(resolution['unresolved'], sum(1 for e in model['edges'] if e['kind'] != 'scope' and e['resolvedBy'] is None))
         self.assertGreater(resolution['unresolved'], resolution['unresolvedNames'])
-        # Two names on one line share one edge: issues are per reference, the count per edge.
         root = make(self.folder / 'same-line', {'AGENTS.md': '`a.py::x` e `a.py::y`\n'})
         repeated = self.scan(root)
         self.assertEqual(self.issues(repeated, 'unresolved-name'), [(1, 'a.py::x'), (1, 'a.py::y')])
@@ -148,7 +135,6 @@ class ReferenceFormTests(unittest.TestCase):
         for raw, (target, mode) in expected.items():
             with self.subTest(raw=raw):
                 self.assertEqual((edges[raw]['target'], edges[raw]['resolvedBy']), (str(self.root / target), mode))
-        # Missing targets keep the reference as written, and its form decides the code.
         self.assertEqual(self.issues(model, 'broken', doc), [(3, 'tests/test_y.py::TestA::t_b'), (5, '../host/test_w.py::t_c')])
         self.assertEqual(self.issues(model, 'unresolved-name', doc), [(6, 'app.py::main')])
         self.assertEqual(edges['app.py::main']['target'], str(self.root / 'sub/app.py'))
@@ -185,7 +171,6 @@ class ReferenceFormTests(unittest.TestCase):
         self.assertIn('unresolvedNames', schema['auditContract']['metrics'])
 
     def test_compare_audit_against_the_previous_rule_shows_only_the_code_swap(self):
-        # The previous rule reported every missing destination as broken: NAME_FORMS empty.
         root = make(self.folder / 'delta', {
             'AGENTS.md': '# Entrada\n`irmao.md`\n[Irmão](irmao.md)\n`docs/ausente.md`\n[Link](url)\n[Doc](docs/a.md)\n',
             'docs/a.md': '# A\n`politica.md`\n', 'regras/politica.md': '# P\n', 'orfao.md': '# Órfão\n'})
@@ -202,7 +187,6 @@ class ReferenceFormTests(unittest.TestCase):
                          {'broken': {'new': 0, 'resolved': 2, 'persisting': 2}, 'unresolved-name': {'new': 2, 'resolved': 0, 'persisting': 0}})
         self.assertEqual(sorted(f['target'] for f in delta['new']), sorted(f['target'] for f in delta['resolved']))
         self.assertEqual(sorted(f['target'] for f in delta['new']), ['irmao.md', 'url'])
-        # Every finding whose code did not change keeps an id of the previous report.
         unchanged = {f['id'] for f in after['findings'] if f['code'] != 'unresolved-name'}
         self.assertLessEqual(unchanged, {f['id'] for f in before['findings']})
         self.assertEqual(len(unchanged) + 2, len(before['findings']))

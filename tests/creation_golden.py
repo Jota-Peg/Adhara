@@ -1,10 +1,4 @@
-"""Approved starter texts of a created architecture: the example of six nodes (one per type) and five relations
-(the four verbs), in both languages, with and without descriptions, exactly as the preview returns them.
-
-Reference data for tests/test_creation_defaults.py. Kept as a Python module, not as Markdown or JSON files: the
-reader scans those, and an AGENTS.md or CLAUDE.md here would be an entry file of this repository. A change of
-wording in server/creation_texts.py changes these texts on purpose, after review.
-"""
+"""Standalone Markdown fixtures would become entry files when the reader scans this repository."""
 
 PAYLOADS = {
     'en': {"name": "my-architecture", "language": "en", "primitives": [{"name": "assistant", "type": "agent", "description": "what this agent does and hands back; open it when you take this role."}, {"name": "context", "type": "memory", "description": "decisions in force; read before changing what was already decided."}, {"name": "search", "type": "tool", "description": "how to search the project records; open it before answering from memory."}, {"name": "rules", "type": "policy", "description": "rules the work must follow; read before you finish a task."}, {"name": "release", "type": "workflow", "description": "steps to publish a version; open it when asked to release."}, {"name": "glossary", "type": "document", "description": "terms of this project; open it when a word is unclear."}], "relationships": [{"source": "assistant", "target": "context", "type": "reads"}, {"source": "assistant", "target": "glossary", "type": "references"}, {"source": "assistant", "target": "search", "type": "uses"}, {"source": "rules", "target": "assistant", "type": "governs"}, {"source": "release", "target": "search", "type": "uses"}]},

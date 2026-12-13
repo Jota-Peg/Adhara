@@ -1,12 +1,3 @@
-// Compares the English phrases of the interface with a translation pack. Read-only.
-// Usage: npm run i18n:check [-- --strict] [--json] [--project tsconfig.json] [--pack src/i18n/pt-BR.ts]
-//
-// It lists (a) phrases of the code without an entry in the pack (they show in English), (b) entries
-// the code does not use (ignored), (c) entries whose translation has other parameters or tags than
-// the English phrase, or is malformed (it would show broken text), and (d) calls whose phrase or
-// context is not a literal (nothing can be checked for them). The calls are found with the
-// TypeScript compiler: every call that resolves to `t`, `plural` or `rich` of src/i18n/translate.ts.
-// Exit 0; with --strict, 1 when a list is not empty; 2 when the arguments or the files are wrong.
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +6,6 @@ import ts from 'typescript';
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const i18nDir = resolve(repo, 'src/i18n');
 const translateFile = resolve(i18nDir, 'translate.ts');
-// The same key format as src/i18n/translate.ts (PLURAL_SEPARATOR and packKey).
 const PLURAL_SEPARATOR = ' | ';
 const packKey = (phrase, context) => (context ? `[${context}] ${phrase}` : phrase);
 const CONTEXT_PREFIX = /^\[[^\]]*\] /;
@@ -50,7 +40,6 @@ const where = (node) => {
   };
 };
 
-// The program of the project, as `tsc` sees it.
 const config = ts.readConfigFile(options.project, ts.sys.readFile);
 if (config.error) fail(`cannot read ${options.project}`);
 const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, base);
@@ -60,7 +49,6 @@ const program = ts.createProgram({
 });
 const checker = program.getTypeChecker();
 
-/** The texts an argument can take when it is written as literals (a conditional of literals too). */
 function literals(node) {
   while (ts.isParenthesizedExpression(node)) node = node.expression;
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return [node.text];
@@ -71,7 +59,6 @@ function literals(node) {
   return null;
 }
 
-/** The context of the options argument: `undefined` when there is none, `null` when it is not a literal. */
 function contextOf(node) {
   if (!node) return undefined;
   if (ts.isObjectLiteralExpression(node)) {
@@ -84,7 +71,7 @@ function contextOf(node) {
   return checker.getTypeAtLocation(node).getProperty('context') ? null : undefined;
 }
 
-const uses = new Map(); // key → [{ file, line, plural }]
+const uses = new Map();
 const nonLiteral = [];
 const use = (key, node, plural) => {
   if (!uses.has(key)) uses.set(key, []);
@@ -126,7 +113,6 @@ for (const file of program.getSourceFiles())
   if (roots.has(resolve(file.fileName)) && !resolve(file.fileName).startsWith(i18nDir + '/'))
     visit(file);
 
-// The pack: the object literal of its exported constant.
 let packSource;
 try {
   packSource = ts.createSourceFile(
@@ -161,7 +147,7 @@ const PLACEHOLDER = /\{([^{}]*)\}/g;
 const TAG = /<([A-Za-z]\w*)>/g;
 const names = (text, pattern) =>
   [...new Set([...text.matchAll(pattern)].map((match) => match[1]))].sort();
-/** Why a text would not format whole: a stray brace, or a tag not closed in order. */
+
 function malformed(text) {
   if (/[{}]/.test(text.replace(/\{[A-Za-z]\w*\}/g, ''))) return 'a brace that is not a {parameter}';
   const open = [];

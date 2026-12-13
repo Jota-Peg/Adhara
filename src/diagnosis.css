@@ -1,4 +1,3 @@
-/* Diagnosis of observations, item markers, file classes and the class filter (both themes). */
 :root {
   --kind-entry: var(--brand-accent);
   --kind-memory: #0b6b62;
@@ -8,8 +7,6 @@
   --tone-problem: #9a4a12;
   --tone-warning: #7a5900;
   --tone-info: var(--muted);
-  /* Level-1 strip (and the few in-place error boxes): tinted background and line; the sentence takes the
-     colour of its tone (style.css, projects.css). */
   --banner-bg: #fff4e5;
   --banner-line: #ecdbc3;
 }
@@ -25,9 +22,7 @@
   --banner-bg: #3b2d24;
   --banner-line: #755c40;
 }
-/* Alerts are said by colour alone, never by an icon: the text or number that is already there takes the
-   tone (problem, warning; informative stays muted), and a word next to it, or the accessible name, says it
-   for those who do not tell the colours apart. An audit line: what is written, in the tone of the line. */
+
 html .audit-line.tone-problem :is(.file-observation-target, .file-observation-text) {
   color: var(--tone-problem);
 }
@@ -35,7 +30,6 @@ html .audit-line.tone-warning :is(.file-observation-target, .file-observation-te
   color: var(--tone-warning);
 }
 
-/* File classes: icon in the tree and the chips, top border of the map tile, legend swatch. */
 html .file-class {
   display: inline-flex;
   flex-shrink: 0;
@@ -93,9 +87,6 @@ html .canvas-legend .legend-manifest {
   background: var(--kind-manifest);
 }
 
-/* Marker of an item with a problem or a warning (tree, Structure, Home): the count of them in the strongest
-   tone, bold; the same count in words in the tooltip and the accessible name, the informative ones apart.
-   Informative ones alone have no marker. */
 html[data-theme] button.observation-marker {
   position: relative;
   display: inline-flex;
@@ -121,7 +112,7 @@ html[data-theme] .observation-marker.tone-problem {
 html[data-theme] .observation-marker.tone-warning {
   color: var(--tone-warning);
 }
-/* The sum of a folder in the Structure: the count of the marker, without the button. */
+
 html .observation-sum {
   padding: 0 3px;
   font-size: var(--fs-meta);
@@ -142,8 +133,6 @@ html .has-marker > .tree-item {
   padding-right: 44px;
 }
 
-/* Map tile badge: at most one per file; one click opens the observations in the inspector. The target
-   reaches 24×24px by padding, offset by negative margins, so the line of the tile keeps its height. */
 html[data-theme] .tile-kind button.tile-observations {
   display: inline-flex;
   align-items: center;
@@ -255,12 +244,11 @@ html .audit-diagnosis {
   padding: 2px 16px 11px 39px;
   background: var(--surface);
 }
-/* The file and line under each audit row: the theme's muted tone (the fixed gray read 3:1 on dark). */
+
 html .audit-row small {
   color: var(--muted);
 }
 
-/* Diagnosis of one occurrence: only facts, one short paragraph each, no labels. */
 html .diagnosis {
   display: grid;
   gap: 4px;
@@ -407,8 +395,7 @@ html[data-theme] :is(.file-observations, .audit-observations) button.observation
   padding: 4px 13px 4px 9px;
   text-align: left;
 }
-/* A group of the inspector: its title on the axis of its meaning and of the targets of its lines (49 px),
-   with the arrow just before it, over the column of line numbers; no gap where the tone icon was. */
+
 html[data-theme]
   .file-observations
   .observation-group:not(.expected)
@@ -476,7 +463,7 @@ html .file-observation-text {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A fact without a destination may take a second line before it is cut. */
+
 html .file-observation-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -527,13 +514,12 @@ html .observation-title strong {
   font-size: var(--fs-ui);
   font-weight: 600;
 }
-/* The mark form and note inside an open occurrence: no box of their own. */
+
 html .occurrence-detail .expected-form {
   padding: 4px 0 0;
   background: transparent;
 }
 
-/* Relations to a missing destination: "does not exist" × "name without a file"; evidence diagnosis. */
 html .name-dot {
   color: var(--muted);
 }
@@ -545,7 +531,6 @@ html .evidence-diagnosis {
   border-top: 1px dashed var(--line);
 }
 
-/* The class label of the inspector and of the Estrutura: memory, skill and agent with their own colors. */
 html[data-theme] .type-label.memory,
 html .structure-kind.memory {
   color: var(--kind-memory);
@@ -559,7 +544,6 @@ html .structure-kind.agent {
   color: var(--kind-agent);
 }
 
-/* Marked as expected: the action, its inline form, the note with the undo and the neutral chip. */
 html .expected-form {
   display: grid;
   gap: 5px;
@@ -607,7 +591,7 @@ html .expected-note q {
   color: var(--text);
   overflow-wrap: anywhere;
 }
-/* Audit: total of marks, the confirmation, and the collapsed sections "Expected" and orphan marks. */
+
 html .audit-summary button.audit-expected-total {
   display: inline;
   padding: 0;
@@ -717,7 +701,7 @@ html .scope-snippet pre {
   border-left: 2px solid var(--accent);
   background: var(--scope-soft);
 }
-/* The snippet wraps instead of hiding part of a long pattern behind a horizontal scroll. */
+
 html .scope-snippet pre code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -734,7 +718,7 @@ html .scope-choice legend {
   padding: 0 4px;
   color: var(--muted);
 }
-/* Inline flow, not flex: the label text and its code wrap as one sentence instead of narrow columns. */
+
 html .scope-choice label {
   display: block;
   padding-left: 20px;
@@ -775,9 +759,6 @@ html .scope-snippet [role='status'] {
   font-size: var(--fs-meta);
 }
 
-/* Audit: tabs by level (the name of a tone in its colour), the type of the level, one group per file and one
-   line per observation (the inspector rows above; a signal with its icon first), and the collapsed note on
-   how the numbers are counted. */
 html .audit-levels {
   display: flex;
   flex-wrap: wrap;
@@ -890,8 +871,6 @@ html .audit-counting {
   background: var(--surface);
 }
 
-/* Text buttons read as links in both themes: underlined at rest, a thicker line on hover, so they never
-   depend on color alone against the text around them. */
 html[data-theme]
   :is(
     .audit-explain,
@@ -930,15 +909,12 @@ html[data-theme]
   text-decoration: underline;
   text-decoration-thickness: 2px;
 }
-/* An observation with no line keeps the place of the line number, as text, not a link. */
+
 html[data-theme] .file-observation-row > span.file-observation-line {
   color: var(--muted);
   text-decoration: none;
 }
 
-/* Click targets of at least 24×24px, grown by padding, never by a larger letter: the line number of an
-   occurrence (also the icon-only "open file" of the audit), the markers of the tree and of the Estrutura,
-   the level tabs of the audit and the class filter of the explorer. */
 html[data-theme] :is(.file-observations, .audit-observations) button.file-observation-line,
 html[data-theme] button.file-observation-line {
   min-width: 24px;
@@ -965,8 +941,6 @@ html[data-theme] :is(.file-observations, .audit-observations) button.observation
   min-height: 24px;
 }
 
-/* Low windows: the audit tabs and choices scroll with the list instead of staying pinned over it, so
-   the first observations are visible as soon as the panel opens. */
 @media (max-height: 600px) {
   html .app-shell .tool-panel.tool-audit {
     min-height: 172px;
@@ -983,7 +957,6 @@ html[data-theme] :is(.file-observations, .audit-observations) button.observation
   html .tool-panel .audit-summary .audit-choices {
     flex-basis: auto;
   }
-  /* The choices share the first line here: the panel's × goes after them, at its right end. */
   html .tool-panel .audit-summary > .tool-panel-close {
     order: 1;
   }

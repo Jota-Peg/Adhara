@@ -6,9 +6,6 @@ import { join } from 'node:path';
 import { closeAllProjects, readable, sessionHeaders, setAs, writeTree } from './helpers';
 import { menuButton, runMoreAction, runProjectsAction } from './more-menu';
 
-// First use (no saved project) starts by choosing a folder; the map legend stays available with several
-// views and in narrow maps; no button promises a "complete map" the contextual canvas does not draw;
-// "Definir como A/B" is in the inspector's "…" next to Editar, without opening "Detalhes".
 function fixture() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-first-use-')), 'pacote');
   const tree: Record<string, string> = {
@@ -21,8 +18,6 @@ function fixture() {
   return root;
 }
 
-/** Text color against the first opaque background up the tree. */
-// openOnly of helpers.ts for one root; the closing function returns the response of the API.
 async function openOnly(page: Page, root: string) {
   const headers = await sessionHeaders(page);
   await closeAllProjects(page, headers);
@@ -37,7 +32,6 @@ test('first use: without saved projects the welcome starts with "Adicionar pasta
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // The test server keeps projects saved by other tests: the workspace answer decides what is saved.
   let saved: { path: string; name: string; available: boolean }[] = [];
   await page.route('**/api/workspace', async (route) => {
     const response = await route.fetch();
@@ -50,19 +44,14 @@ test('first use: without saved projects the welcome starts with "Adicionar pasta
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const welcome = page.locator('.welcome-actions');
   await expect(welcome.locator('button.primary')).toHaveText('Adicionar pasta');
-  // First use: one fact, no headline.
   await expect(page.locator('.welcome-content > p')).toHaveText('Nenhum projeto salvo.');
   await expect(welcome.getByRole('button', { name: /Abrir projeto/ })).toHaveCount(0);
   await expect(welcome.getByRole('button', { name: 'Nova arquitetura' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('welcome-first-use-dark.png') });
   await welcome.locator('button.primary').click();
   await expect(page.getByRole('dialog', { name: 'Adicionar pasta' })).toBeVisible();
-  // The dialog has no sentence that explains it: its title and its field say what it does.
   await expect(page.getByRole('dialog').locator('.modal-head p')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  // With nothing saved, "Abrir projeto" in the Projetos menu is disabled (an empty list would open),
-  // with no tooltip; choosing it does nothing; Ctrl+O still opens the list, which points to "Adicionar
-  // pasta".
   await menuButton(page, 'Projetos').click();
   const projectsMenu = page.getByRole('menu', { name: 'Projetos' });
   const openItem = projectsMenu.getByRole('menuitem', { name: /Abrir projeto/ });
@@ -83,16 +72,12 @@ test('first use: without saved projects the welcome starts with "Adicionar pasta
   await runMoreAction(page, 'Ativar tema claro');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  // With saved projects the list is the content: each row opens its project, so the actions above it
-  // only add a folder or create one, none of them filled, and "Abrir projeto" is not repeated.
   await expect(welcome.getByRole('button')).toHaveText(['Adicionar pasta', 'Nova arquitetura']);
   await expect(welcome.locator('button.primary')).toHaveCount(0);
-  // The list of Home: the row of a saved project opens it by its name, and its × forgets it (after asking).
   const savedList = page.getByRole('region', { name: 'Projetos' });
   await expect(savedList.getByRole('button', { name: 'Abrir projeto projeto-salvo' })).toHaveText(
     'projeto-salvo',
   );
-  // The × is an icon: what a screen reader hears says what it does, and to which project.
   const forget = savedList
     .locator('.home-row[data-project="/tmp/aae-projeto-salvo"]')
     .locator('.forget-button');
@@ -124,7 +109,6 @@ test('map: the legend opens in the view and in a narrow map; no "Ver mapa comple
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // A file inside a folder with its own CLAUDE.md stays in the one view, on its map.
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill('runbook');
   await page.locator('.search-results button').first().click();
@@ -142,7 +126,6 @@ test('map: the legend opens in the view and in a narrow map; no "Ver mapa comple
   const legend = pane.locator('.canvas-legend');
   await legend.locator('summary').click();
   await expect(legend.locator(':scope > div')).toBeVisible();
-  // Memory and skill have their own entries and colors.
   await expect(legend.locator(':scope > div > span')).toContainText([
     'Instruções',
     'Memória',
@@ -155,7 +138,6 @@ test('map: the legend opens in the view and in a narrow map; no "Ver mapa comple
     ['light', 'escuro'],
   ]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    // The click on Mais of the previous turn closed the legend, as a click outside closes a menu.
     if (!(await legend.locator(':scope > div').isVisible()))
       await legend.locator('summary').click();
     expect(
@@ -165,7 +147,6 @@ test('map: the legend opens in the view and in a narrow map; no "Ver mapa comple
     await page.screenshot({ path: test.info().outputPath(`legend-${theme}.png`) });
     await runMoreAction(page, `Ativar tema ${next}`);
   }
-  // The click on Mais closed it; Esc closes it too, with the focus back on it.
   await expect(legend.locator(':scope > div')).toBeHidden();
   await legend.locator('summary').click();
   await expect(legend.locator(':scope > div')).toBeVisible();
@@ -173,7 +154,6 @@ test('map: the legend opens in the view and in a narrow map; no "Ver mapa comple
   await expect(legend.locator(':scope > div')).toBeHidden();
   await expect(legend.locator('summary')).toBeFocused();
 
-  // "Definir como A/B", in the "…" next to Editar, without opening "Detalhes".
   await expect(page.locator('.inspector h2')).toHaveText('runbook.md');
   await expect(page.locator('.file-details')).toHaveCount(0);
   await expect(page.locator('.inspector .inspector-more')).toBeVisible();
@@ -182,12 +162,10 @@ test('map: the legend opens in the view and in a narrow map; no "Ver mapa comple
     'pacote/servicos/pagamentos/runbook.md',
   );
 
-  // A wide view: the legend shows its word; a narrow window keeps the icon.
   await page.getByRole('button', { name: 'Recolher painel inferior' }).click();
   await expect(page.locator('.canvas-legend-label')).toBeVisible();
   await page.setViewportSize({ width: 749, height: 396 });
   await expect(page.locator('.canvas-legend summary')).toBeVisible();
-  // In the narrow window, the opened legend stays inside the view.
   await page.locator('.canvas-legend summary').click();
   const [box, view] = await Promise.all([
     page.locator('.canvas-legend > div').boundingBox(),

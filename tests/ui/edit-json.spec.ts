@@ -13,10 +13,6 @@ import {
   startEditing,
 } from './edit-helpers';
 
-// The JSON files that harnesses read are edited in the same field as Markdown, with their text drawn by
-// syntax roles in a layer behind it, the keys of a code editor, and the place where the text stops being
-// JSON.
-// A file that was strict JSON on disk is never saved with invalid JSON; another one is saved unchecked.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -50,7 +46,6 @@ function project() {
   });
 }
 
-/** Opens `name` of `root` in the editor, with editing on. */
 async function openEditor(page: Page, root: string, name: string) {
   await selectFile(page, join(root, name));
   return startEditing(page, name);
@@ -72,10 +67,7 @@ test('a JSON file: its text drawn behind the field by syntax roles, in the place
     const layer = page.locator('.inspector .editor-code');
     await expect(layer).toHaveAttribute('aria-hidden', 'true');
     await expect(layer.locator('> div').first()).toHaveText('{');
-    // The field keeps the caret, the selection and the focus; its letters are transparent.
     expect(await text.evaluate((area) => getComputedStyle(area).color)).toBe('rgba(0, 0, 0, 0)');
-    // The structure in the colour of the line numbers (the marks), keys and strings in two other hues,
-    // numbers and literals in the text colour.
     const mark = await page
       .locator('.inspector .editor-gutter > span:not(.is-current, .is-pointed)')
       .first()
@@ -96,7 +88,6 @@ test('a JSON file: its text drawn behind the field by syntax roles, in the place
     expect(new Set([mark, key, string, plain]).size).toBe(4);
     await expect(layer.locator('.syn-literal')).toHaveText(['true', 'null']);
     expect(await colour('.syn-literal')).toBe(plain);
-    // The weight of the file text, never the second one: a bold letter could change its width.
     expect(
       await layer.evaluate((box) =>
         [...box.querySelectorAll('span')].every(
@@ -105,7 +96,6 @@ test('a JSON file: its text drawn behind the field by syntax roles, in the place
       ),
     ).toBe(true);
 
-    // Pixel for pixel: the layer's lines, as plain text in a copy, against the field's own letters.
     await text.evaluate((area) => area.blur());
     await page.addStyleTag({ content: '.editor-text { caret-color: transparent !important; }' });
     const heights = await layer.evaluate((box) => {
@@ -118,12 +108,10 @@ test('a JSON file: its text drawn behind the field by syntax roles, in the place
         [...element.children].map((line) => line.getBoundingClientRect().height);
       return { spans: measure(box), plain: measure(copy) };
     });
-    // The spans of the tones wrap each line as its plain text does.
     expect(heights.spans).toEqual(heights.plain);
     expect(heights.plain.some((height) => height > 30)).toBe(true);
     const lines = page.locator('.inspector .editor-lines');
     const drawn = await lines.screenshot();
-    // The field's letters in the colour of the layer's text.
     await page.addStyleTag({
       content: `.editor-text.is-coded { color: ${plain} !important; } .pixel-copy { visibility: hidden; }`,
     });
@@ -153,14 +141,12 @@ test('the keys of a JSON file: pairs, indent on Enter and Tab, Ctrl+Z step by st
     await page.keyboard.type('1');
     const typed = '{\n  "hooks": [\n    1\n  ]\n}\n';
     await expect(text).toHaveValue(typed);
-    // Backspace in an empty pair takes both.
     await page.keyboard.type(', [');
     await expect(text).toHaveValue('{\n  "hooks": [\n    1, []\n  ]\n}\n');
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Backspace');
     await expect(text).toHaveValue(typed);
-    // The browser's own undo, one step at a time, back to the file as it was.
     const steps: string[] = [];
     for (let index = 0; index < 30 && (await text.inputValue()) !== '{}\n'; index++) {
       await page.keyboard.press('Control+z');
@@ -170,19 +156,16 @@ test('the keys of a JSON file: pairs, indent on Enter and Tab, Ctrl+Z step by st
     expect(steps.length).toBeGreaterThan(3);
     for (let index = 0; index < steps.length; index++) await page.keyboard.press('Control+Shift+z');
     await expect(text).toHaveValue(typed);
-    // Tab and Shift+Tab indent the selected lines.
     await text.evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(2, 17));
     await page.keyboard.press('Tab');
     await expect(text).toHaveValue('{\n    "hooks": [\n      1\n  ]\n}\n');
     await page.keyboard.press('Shift+Tab');
     await expect(text).toHaveValue(typed);
-    // Tab stays in the text; Esc then Tab goes on to the next control.
     await page.keyboard.press('Tab');
     await expect(text).toBeFocused();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Tab');
     await expect(text).not.toBeFocused();
-    // What the field holds is what is saved.
     await text.focus();
     await page.keyboard.press('Control+s');
     await expect(outcome(page)).toContainText('Gravado');
@@ -218,10 +201,8 @@ test('invalid JSON: its line number and place in the problem tone, the line and 
     expect(await place.evaluate((mark) => getComputedStyle(mark).textDecorationColor)).toBe(
       problem,
     );
-    // No icon, no box: the tone is on the text that is already there.
     await expect(status.locator('svg')).toHaveCount(0);
 
-    // Saving: the server refuses, and the file on disk is the one it was.
     await page.keyboard.press('Control+s');
     await expect(status).toContainText('Não gravado · JSON inválido: linha 3, coluna 3');
     await expect(status.locator('.editor-status-text')).toHaveAttribute(
@@ -230,7 +211,6 @@ test('invalid JSON: its line number and place in the problem tone, the line and 
     );
     expect(readFileSync(join(root, 'settings.json'), 'utf8')).toBe('{\n  "a": 1\n}\n');
 
-    // Fixed: the mark leaves at once, and so does the refusal, which spoke of the text before.
     await text.evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(10, 10));
     await page.keyboard.type(',');
     await expect(place).toHaveCount(0);
@@ -240,17 +220,14 @@ test('invalid JSON: its line number and place in the problem tone, the line and 
     await page.keyboard.press('Control+s');
     await expect(status).toContainText('Gravado');
     expect(readFileSync(join(root, 'settings.json'), 'utf8')).toBe('{\n  "a": 1,\n  "b": 2\n}\n');
-    // NaN is not JSON either.
     await editorText(page, 'settings.json').fill('{"a": NaN}\n');
     await expect(status).toContainText('JSON inválido: linha 1, coluna 7');
-    // Refused, then typed on and still not JSON: where it stops being JSON, with no refusal of before.
     await page.keyboard.press('Control+s');
     await expect(status).toContainText('Não gravado · JSON inválido: linha 1, coluna 7');
     await text.evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(0, 0));
     await page.keyboard.type(' ');
     await expect(status).toContainText('JSON inválido: linha 1, coluna 8');
     await expect(status).not.toContainText('Não gravado');
-    // Back to the text on disk: nothing to say.
     await text.fill('{\n  "a": 1,\n  "b": 2\n}\n');
     await expect(status).not.toContainText('JSON inválido');
   } finally {
@@ -277,7 +254,6 @@ test('never worse: a JSON file that was not strict JSON on disk is saved without
     expect(readFileSync(join(root, '.mcp.json'), 'utf8')).toBe(
       '{\n  // servers\n  "mcpServers": { "docs": {} },\n}\n',
     );
-    // Another JSON file is not editable; Markdown has its layer too, by its own roles.
     await selectFile(page, join(root, 'dados.json'));
     await expect(page.locator('.inspector .edit-button')).toHaveAttribute('aria-disabled', 'true');
     await openEditor(page, root, 'AGENTS.md');
@@ -307,7 +283,6 @@ test('the read-only text of JSON and TOML in the inspector: the structure and co
     const header = code.locator('.code-header');
     await expect(header).toHaveText('mcp_servers.docs');
     expect(await header.evaluate((span) => getComputedStyle(span).fontWeight)).toBe('600');
-    // The text is the file's, whole: copying a line gives it as written.
     await expect(code.locator('[data-line="6"] code')).toHaveText('args = ["-y", \'x\']');
     await selectFile(page, join(root, 'dados.json'));
     await expect(code.locator('[data-line="1"] code')).toHaveText('{"a": [1, 2]}');

@@ -1,12 +1,3 @@
-"""The Portuguese of the server texts as the interface words them, for the tests.
-
-`block()` reads the `ptBRServer` block at the end of src/i18n/pt-BR.ts and `interface()` the pack of the
-interface above it; `pack()` is what a server phrase is looked up in (the block, then the interface pack,
-which already has some of the same sentences). `portuguese()` applies the rule of src/serverText.ts: the
-phrase of the pack with its parameters, a text parameter worded on its own, a number written for the
-language, a sentence an earlier server saved (`earlier`) as it came, and English for what the pack does not have. A test that states the Portuguese a
-person reads goes through here, so the pack is checked with the sentences the server really writes.
-"""
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -19,7 +10,6 @@ ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', '\\': '\\', "'": "'", '"': '"', '`':
 
 
 def _strings(source):
-    """Every string literal of a piece of TypeScript, in order, comments skipped."""
     position, found = 0, []
     while position < len(source):
         char = source[position]
@@ -47,7 +37,6 @@ def _strings(source):
 
 
 def _entries(start):
-    """{English phrase: Portuguese} of the object literal that starts at `start`; a phrase written twice is an error."""
     source = PACK_FILE.read_text(encoding='utf-8')
     body = source[source.index(start) + len(start):]
     body = body[:body.index('\n};')]
@@ -62,19 +51,16 @@ def _entries(start):
 
 @lru_cache(maxsize=1)
 def block():
-    """The server block of the pack."""
     return _entries(BLOCK)
 
 
 @lru_cache(maxsize=1)
 def interface():
-    """The pack of the interface (the phrases of `t()`, `plural()` and `rich()`)."""
     return _entries(INTERFACE)
 
 
 @lru_cache(maxsize=1)
 def pack():
-    """Where a server phrase is looked up: the server block, then the interface pack."""
     return {**interface(), **block()}
 
 
@@ -96,11 +82,6 @@ def _worded(wire):
 
 
 def portuguese(text, phrase=None):
-    """What a Portuguese interface shows for a sentence of the server.
-
-    `text` is a text of the server (`texts.say`), or the English sentence of an API answer with its `phrase`
-    (the `<key>Phrase` next to it, None when the answer has none).
-    """
     if phrase is None and getattr(text, 'phrase', None) is not None:
         if isinstance(getattr(text, 'number', None), int):
             return _number(text.number)
@@ -120,7 +101,6 @@ def _wire(value):
 
 
 def english(phrase):
-    """The English sentence a phrase of an API answer stands for: its parameters filled in, as the server writes it."""
     if set(phrase) == {'number'}:
         return f'{phrase["number"]:,}'
     values = {name: english(value) if isinstance(value, dict) else str(value) for name, value in phrase.get('params', {}).items()}

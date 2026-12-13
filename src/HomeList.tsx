@@ -11,13 +11,11 @@ import { Count } from './StructureView';
 import { ForgetButton } from './Dialogs';
 import './structure.css';
 
-/** A path under the home folder written from `~`, as the user types it; any other path as it is. */
 function shortPath(path: string, home: string) {
   if (!home || home === '/') return path;
   return path === home ? '~' : path.startsWith(home + '/') ? `~${path.slice(home.length)}` : path;
 }
 
-/** Home: the open projects, one row each, then the saved and closed ones. Never a canvas or a card per project. */
 export default function HomeList({
   model,
   observations,
@@ -33,7 +31,6 @@ export default function HomeList({
   onCreate,
 }: {
   model: Model;
-  /** Active observations: the ones marked as expected are left out. */
   observations: Issue[];
   home: string;
   busy: boolean;
@@ -41,9 +38,7 @@ export default function HomeList({
   onShow: (path: string) => void;
   onOpen: (path: string) => void;
   onForget: (path: string) => void;
-  /** The Audit of one project, on the level of the strongest observation its marker counts. */
   onAudit: (path: string, level: Tone) => void;
-  /** The Audit of all projects, on the line of one observation. */
   onAuditIssue: (issue: Issue) => void;
   onAdd: () => void;
   onCreate: () => void;
@@ -63,8 +58,6 @@ export default function HomeList({
       if (node.kind === 'entry' && node.status === 'resolved')
         item.instructions.push(node.relative);
     }
-    // Only what is in the files of each project: an observation without a file (the relation cap) is of the
-    // whole scan, and the header says it once.
     for (const issue of observations) {
       const root = projectOf(model.roots, issue.node);
       if (root) byRoot.get(root.path)?.issues.push(issue);
@@ -72,7 +65,6 @@ export default function HomeList({
     return byRoot;
   }, [model, observations]);
   const cap = observations.find((issue) => !issue.node && issue.code === 'limit');
-  // In the words and numbers of the Summary.
   const capFact = cap && partialFacts(model).find((fact) => fact.cause === 'relations');
   const opened = new Set(model.roots.map((root) => root.path));
   const closed = model.savedCases.filter((item) => !opened.has(item.path));
@@ -84,7 +76,6 @@ export default function HomeList({
         <div
           className={`structure-row home-row ${open ? 'is-folder' : 'is-closed'}${available ? '' : ' is-unavailable'}`}
           data-project={path}
-          // Anywhere on the row does what its name does; the controls on it keep their own action.
           onClick={(event) => {
             if (!(event.target as Element).closest('button, a, input')) go();
           }}

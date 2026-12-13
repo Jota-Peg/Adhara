@@ -1,13 +1,3 @@
-"""No file of the project is dropped from a session, at the root or below it (server/context.py).
-
-Two properties, for every harness. A file whose path from the working folder a pattern of the table names is in a
-section, and so is every file a notice names: one whose load no source gives stands where the rule that would name it
-puts it, as an unknown condition. A file that a session at one folder of the project places in a section is placed again
-by a session at any folder above or below it (anchors `above-cwd` and `below-start`), unless a written rule puts it out
-of reach: a file of another branch, whose folder is neither above the working one nor below it. The tree holds a file
-for every pattern of every table anchored in the project, in the root, in the folders between it and the working one,
-below and beside it.
-"""
 import os
 from pathlib import Path
 import sys
@@ -26,7 +16,6 @@ FRONTMATTER = '---\nname: x\ndescription: Does x\nalwaysApply: true\ntrigger: al
 
 
 def examples(pattern):
-    """Relative paths that `pattern` matches: `**` as no folder or as one, `*` as `x`, a pattern ending in `**` as a file."""
     pattern = pattern.removeprefix('**/')
     pattern = pattern[:-2] + 'x.md' if pattern.endswith('/**') else pattern
     shapes = {pattern.replace('/**/', '/'), pattern.replace('/**/', '/x/')}
@@ -39,7 +28,6 @@ def text(path):
 
 
 def holder(path, rule, top):
-    """The folder a nested rule takes `path` from: the deepest one where the rest of a pattern matches."""
     folder = os.path.dirname(path)
     while folder.startswith(top):
         relative = os.path.relpath(path, folder)
@@ -50,7 +38,6 @@ def holder(path, rule, top):
 
 
 def related(folder, cwd):
-    """Whether `folder` is the working one, above it or below it."""
     return folder == cwd or cwd.startswith(folder + '/') or folder.startswith(cwd + '/')
 
 
@@ -67,7 +54,6 @@ class Descent(Tree):
             self.write(self.top / name, text(name))
 
     def placed(self, result):
-        """{path of the project: the rule of its first entry}."""
         top = str(self.top) + '/'
         found = {}
         for section in context.SECTIONS:
@@ -77,15 +63,12 @@ class Descent(Tree):
         return found
 
     def unlisted(self, result):
-        """The files of the project a notice names that are in no section."""
         top = str(self.top) + '/'
         lines = {entry['path'] for section in context.SECTIONS for entry in result[section]}
         return sorted(path for notice in result['unknown'] for path in notice.get('paths') or ()
                       if path.startswith(top) and os.path.isfile(path) and path not in lines)
 
     def dropped(self, folders):
-        """{harness: (from, to, path) of each path placed by a session at one of `folders` and dropped by one at
-        another, without a rule that puts it out of reach}."""
         model = self.model(self.top)
         lost = {}
         for name in context.HARNESSES:
@@ -104,7 +87,6 @@ class Descent(Tree):
         return lost
 
     def unnamed(self, cwd):
-        """{harness: the files whose path from `cwd` a pattern of the table names, or that a notice names, in no section}."""
         model = self.model(self.top)
         files = [str(path) for path in self.top.rglob('*') if path.is_file()]
         missing = {}
@@ -126,7 +108,6 @@ class Descent(Tree):
         self.assertEqual(self.dropped([self.top / folder for folder in FOLDERS]), {})
 
     def test_a_file_the_table_gives_as_never_read_is_not_below_the_opened_folder(self):
-        # `never-read` prevails over `below-cwd`: it would not enter in a session opened in its own folder either.
         self.folder(self.top, git=True)
         model = self.model(self.top)
         wrong = {}
@@ -158,8 +139,6 @@ class Descent(Tree):
 
 
 class AboveTheFolder(Tree):
-    """What each harness does with the files of the root when the session starts in packages/api."""
-
     def setUp(self):
         super().setUp()
         self.top = self.work / 'loja'
@@ -168,7 +147,6 @@ class AboveTheFolder(Tree):
             self.write(self.top / name, text(name))
 
     def answer(self, name):
-        """{path relative to the root: (section, reason)}, and {path: code} of the notices."""
         result = self.resolve(self.cwd, self.top, name=name)
         sections = {os.path.relpath(entry['path'], self.top): (section, entry.get('reason'))
                     for section in context.SECTIONS for entry in result[section] if entry['path'].startswith(str(self.top) + '/')}
@@ -192,7 +170,6 @@ class AboveTheFolder(Tree):
             unsure = {item['code']: item.get('message') for item in entry['conditions'] if item['state'] == 'unknown'}
             self.assertEqual((entry['rule'], unsure['above-undocumented']), ('above-unknown', context.UNSURE['above-undocumented']))
             self.assertTrue(context.undocumented(entry))
-        # Out of the totals, which say they are not complete; the start has no number where no source gives the order.
         self.assertEqual(result['totals']['start'], {'files': 0, 'bytes': 0, 'complete': False})
         self.assertEqual(result['totals']['description'], {'files': 0, 'bytes': 0, 'complete': False})
 
@@ -214,7 +191,6 @@ class AboveTheFolder(Tree):
         self.assertEqual(self.answer('codex')[0]['.agents/skills/k/SKILL.md'], ('never', 'above-repository'))
         self.assertEqual(self.answer('antigravity')[0]['.agents/hooks.json'], ('never', 'above-repository'))
         self.assertEqual(self.answer('claude-code')[0]['.claude/skills/deploy/SKILL.md'], ('never', 'above-repository'))
-        # .mcp.json goes at the project root; its case in a folder above is not written.
         self.assertEqual(self.answer('claude-code')[1]['.mcp.json'], 'above-undocumented')
         self.assertEqual(self.answer('claude-code')[0]['.mcp.json'], ('config', None))
 

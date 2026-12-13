@@ -6,9 +6,6 @@ import { join } from 'node:path';
 import { ALERT_ICONS, openOnly, readable, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// Type scale and alert contrast: four sizes with nothing visible below 11px, in the default window and in
-// the compact one, two weights, the bundled Inter on screen, no horizontal scroll at 749×396, and the alert
-// texts and icons readable in the light theme.
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-visual-scale-'));
   const tree: Record<string, string> = {
@@ -22,8 +19,6 @@ function fixture() {
   return join(base, 'exemplo');
 }
 
-/** Text (or icon) color against the first opaque background up the tree. */
-/** Visible text below `min` px: "font-size · text" of each offender (visually hidden text excluded). */
 async function smallText(page: Page, min: number) {
   return page.evaluate((min) => {
     const visible = (element: Element) => {
@@ -53,10 +48,8 @@ async function smallText(page: Page, min: number) {
   }, min);
 }
 
-/** A project open, AGENTS.md selected with its relations in the inspector and the audit open. */
 async function openWorkspace(page: Page, root: string) {
   await page.goto('/');
-  // The app opens on Home, where the explorer comes in when asked for.
   await page.getByRole('button', { name: 'Explorador', exact: true }).click();
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
@@ -117,7 +110,6 @@ test('the interface is drawn in the bundled Inter, with two weights, and file te
   const close = await openOnly(page, [root]);
   await openWorkspace(page, root);
   await page.locator('.inspector').getByRole('button', { name: 'Arquivo', exact: true }).click();
-  // The font file is part of the app: loaded from the app itself, never from the network.
   expect(await page.evaluate(() => document.fonts.check("12px 'Inter Variable'"))).toBe(true);
   const fonts = await page.evaluate(() =>
     [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family),
@@ -141,7 +133,6 @@ test('the interface is drawn in the bundled Inter, with two weights, and file te
   });
   expect(census.weights).toEqual(['400', '600']);
   expect(census.families).toEqual(['Inter Variable', 'JetBrains Mono Variable']);
-  // What is written in a file is in the monospace: the text of the File tab.
   expect(
     await page
       .locator('.inspector .source-code code')
@@ -173,7 +164,6 @@ test('alerts in the light theme: banner text, “não existe” and the problem 
   expect(await readable(problemLine), 'problem line of the audit').toBeGreaterThanOrEqual(4.5);
   await expect(page.locator('.audit-line').locator(ALERT_ICONS)).toHaveCount(0);
 
-  // A failed reread shows the error strip: its sentence in the problem colour, no icon.
   await page.route('**/api/refresh', (route) =>
     route.fulfill({
       status: 500,

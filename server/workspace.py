@@ -1,5 +1,3 @@
-"""App-owned state (projects, notes, marks, the roots where editing is enabled) and transactional creation of new
-architecture directories."""
 import errno
 import fcntl
 import json
@@ -24,24 +22,17 @@ from protected import MESSAGE as PROTECTED_MESSAGE, contains, default_state_dir,
 from texts import is_text, of, plural, restored, say, unwire, wire
 
 TYPES = {'agent', 'memory', 'tool', 'policy', 'workflow', 'document'}
-# Paths of `stats.inventory.entriesOmitted` sent to the interface, which shows only the count;
-# the CLI keeps all of them.
 ENTRIES_OMITTED_SHOWN = 20
-# Field of workspace.json with the last refused update of a saved reference per root (see `Workspace._persist`).
 REFUSALS = 'referenceRefusals'
-# Field of workspace.json with the roots where the user enabled editing: {root: {at, dev, ino, listed?}}.
 EDITING = 'editing'
-# Answers of /api/context kept per scan: a tab or a folder visited again is not computed again.
 CONTEXT_CACHE = 32
 
 
 def _inside(path, root):
-    """Whether the absolute `path` (a note key) is `root` or below it; lexical, like the ids of the reading."""
     return path == root or path.startswith(root if root.endswith('/') else root + '/')
 
 
 def interface_stats(stats):
-    """`stats` with `inventory.entriesOmitted.paths` cut to its first ENTRIES_OMITTED_SHOWN (`count` stays the total)."""
     omitted = stats['inventory'].get('entriesOmitted')
     if not omitted or len(omitted['paths']) <= ENTRIES_OMITTED_SHOWN:
         return stats
@@ -50,18 +41,12 @@ def interface_stats(stats):
 
 
 def state_problem(directory, exc):
-    """Why the app state could not be written, naming the state directory."""
     reason = (say('the directory does not exist') if exc.errno == errno.ENOENT
               else readings._cause(exc) if exc.errno else say('write failure'))
     return say('Could not write to the state directory of the app ({directory}): {reason}.', directory=directory, reason=reason)
 
 
 def _refusals(value):
-    """The valid entries of `referenceRefusals` in a loaded state: {root: {'reason': text, 'file': sha256, 'phrase'?}}.
-
-    `phrase` is the reason as `texts.wire` writes it, so that the warning a restart brings back is worded in the
-    language of the interface; an entry without one, or with an invalid one, keeps the reason as it was saved.
-    """
     if not isinstance(value, dict):
         return {}
     return {root: {'reason': item['reason'], 'file': item['file'], **({'phrase': item['phrase']} if unwire(item.get('phrase')) is not None else {})}
@@ -71,11 +56,6 @@ def _refusals(value):
 
 
 def _grants(value):
-    """(valid grants, how many were dropped) of `editing` in a loaded state:
-    {root: {'at': text, 'dev': int, 'ino': int, 'listed'?: True}}, `listed` for the base of a list outside the projects.
-
-    A grant is never repaired: a root that is not absolute and canonical, or a field of the wrong type, drops it.
-    """
     if value is None:
         return {}, 0
     if not isinstance(value, dict):
@@ -96,8 +76,6 @@ def _grants_message(dropped):
 
 
 class StateWriteError(OSError):
-    """A failed write of the app state; `message` says so and names the state directory."""
-
     def __init__(self, directory, cause):
         super().__init__(cause.errno, cause.strerror)
         self.message = state_problem(directory, cause)
@@ -107,24 +85,17 @@ SERVER_LOCK = 'server.lock'
 
 
 class ContentRefused(ValueError):
-    """A file whose text the content route does not serve, with the code the interface reads: `external-config`, a
-    file of a list outside the projects that is not Markdown."""
-
     def __init__(self, code, message):
         super().__init__(message)
         self.code = code
 
 
 def guard_state(state_dir):
-    """Refuses to write the state if it is protected or if the configuration is broken (fails closed)."""
     if is_protected(state_dir):
         raise ValueError(say('The app state cannot be kept here. {reason}', reason=PROTECTED_MESSAGE))
 
 
 def keep_private(directory):
-    """Take from group and others every permission on the state folder, when it belongs to this user: the folder
-    made with the umask of the session, and the one that was already there. The state names the folders the user
-    opened and holds the notes. A folder of another owner is left as it is; a failure goes to the log."""
     try:
         fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
@@ -138,13 +109,6 @@ def keep_private(directory):
 
 
 def hold_state(state_dir):
-    """Take the state folder for this process: an exclusive lock on ``server.lock``, kept until the process ends.
-
-    Returns the descriptor, or ``None`` while another process holds the lock: two servers on one state would each
-    save their own copy of it over the other's. The lock ends with the process, even a killed one, and the descriptor
-    is not inherited by child processes. The folder is checked against the protected paths before anything is
-    written in it, and kept to its owner (`keep_private`).
-    """
     directory = Path(state_dir).expanduser().resolve()
     guard_state(directory)
     directory.mkdir(parents=True, exist_ok=True)
@@ -184,12 +148,10 @@ class Workspace:
         self.state = {**state, 'roots': roots, 'savedCases': list(dict.fromkeys(saved + roots)),
                       'notes': {key: value for key, value in notes.items() if isinstance(value, str)} if isinstance(notes, dict) else {},
                       'expected': expected}
-        # An invalid refusal is dropped: it only brings back a warning.
         refusals = _refusals(state.get(REFUSALS))
         self.state.pop(REFUSALS, None)
         if refusals:
             self.state[REFUSALS] = refusals
-        # Roots where editing was enabled: an invalid entry is dropped with a warning, never kept as it was.
         grants, dropped = _grants(state.get(EDITING))
         self.state.pop(EDITING, None)
         if grants:
@@ -198,7 +160,6 @@ class Workspace:
             self.restore_errors.append(_grants_message(dropped))
         valid, errors = self._available_roots(roots)
         self.restore_errors.extend(errors)
-        # References per root are saved in the state directory: restored cases compare with them already.
         self.store = readings.ReferenceStore(self.state_dir)
         self.references, self.current, self.delta, self.reference_status = {}, {}, None, {}
         self.model, reading, errors = self._read(valid, starting=True)
@@ -269,19 +230,9 @@ class Workspace:
             raise StateWriteError(self.state_dir, exc) from exc
 
     def _scan(self, roots):
-        """The reading of the opened `roots`, with what the harnesses read outside them (`model.external`)."""
         return scan(roots, external=True, state_dirs=self._state_dirs())
 
     def _read(self, roots, required=None, starting=False):
-        """(model, reading, errors) of `roots`: their scan and its comparison with the saved ones (`_reading`).
-
-        A root whose scan fails, alone, is left out with a warning, and the others are read without it: a file
-        that arrives in one opened project never keeps the server from starting nor closes the other projects.
-        The project stays in the saved list, closed. The failure of `required`, the folder being opened now, is
-        raised instead: nothing was open to keep. When the roots fail only together, the failure is raised too,
-        except with `starting`, where none is opened: the server always starts. The log gets the type of each
-        failure and where it was raised, never a text of a document.
-        """
         def read(paths):
             model = self._scan(paths)
             return model, self._reading(model)
@@ -295,7 +246,7 @@ class Workspace:
             return *read(roots), []
         except Exception as failure:
             if required is not None:
-                read([required])  # its own failure is the answer, before any other root is read again
+                read([required])
             kept, errors = [], []
             for root in roots:
                 try:
@@ -306,7 +257,7 @@ class Workspace:
                     errors.append(left_out(root, exc))
             try:
                 if len(kept) == len(roots):
-                    raise failure  # no root fails alone: there is none to leave out
+                    raise failure
                 return *read(kept), errors
             except Exception as exc:
                 if not starting:
@@ -314,10 +265,6 @@ class Workspace:
                 return *read([]), errors + [left_out(root, exc) for root in kept]
 
     def _annotated(self):
-        """(issues, signals, facts) of the current model with stable keys; computed once per model.
-
-        The marks are of the projects alone (`opened_only`); the findings of the files outside them follow,
-        without a key: no project keeps a mark of them."""
         if getattr(self, '_annotation', (None,))[0] is not self.model:
             issues, signals, facts = marks.annotate(opened_only(self.model))
             outside = self.model['stats'].get('external')
@@ -327,15 +274,7 @@ class Workspace:
         return self._annotation[1:]
 
     def context(self, harness_id, folder):
-        """What the harness `harness_id` loads in a session started at the folder `folder` of an opened project
-        (`context.resolve` of the current model); raises `context.Refused` with the code of the API.
-
-        The last CONTEXT_CACHE answers are kept, by (model, harness, folder): a new scan is a new model, which
-        empties them. Takes the workspace lock itself, only to read the model and the answers kept: the caller must
-        not hold it. The calculation runs outside it, so a long one holds up no other route; no route changes a
-        model, which a scan replaces whole, and an answer for a model replaced meanwhile is given but not kept.
-        The caller does not change what it gets.
-        """
+        """Scans replace the entire model, so resolution can safely run outside the lock."""
         key = (harness_id, folder)
         with self.lock:
             model = self.model
@@ -343,7 +282,7 @@ class Workspace:
                 self._contexts = (model, {})
             answers = self._contexts[1]
             if key in answers:
-                answers[key] = answers.pop(key)  # The most recent last: the oldest leaves first.
+                answers[key] = answers.pop(key)
                 return answers[key]
         answer = sessions.resolve(model, harness_id, folder)
         with self.lock:
@@ -364,8 +303,6 @@ class Workspace:
                 'expected': self._expected(opened), 'editing': self._editing(), 'delta': self.delta}
 
     def _own_notes(self, path):
-        """Keys of the notes of saved project `path` alone: on its files, but not on a file that also lies inside
-        another saved project (a parent or a nested one), which keeps it. What forgetting with `notes` erases."""
         others = [case for case in self.state['savedCases'] if case != path]
         return [key for key in self.state.get('notes', {})
                 if _inside(key, path) and not any(_inside(key, other) for other in others)]
@@ -375,21 +312,13 @@ class Workspace:
         return {root: stored[root] for root in opened if stored.get(root)}
 
     def _editing(self):
-        """The grants of the opened roots and list bases whose editing is not refused now: {root: {at}}."""
         return editing.honored(self.model, self.state.get(EDITING, {}), self._state_dirs())
 
     def _state_dirs(self):
-        # The state of version 1.0.0, kept next to the new one or reached through its link, is the app's state too.
         legacy = legacy_state_dir()
         return [self.state_dir, default_state_dir()] + ([legacy] if os.path.isdir(legacy) else [])
 
     def enable_editing(self, root):
-        """Enable editing on the opened `root`, or on the base of a list outside the projects (`model.external`),
-        until it is disabled or the project forgotten; returns {editing}.
-
-        Only the app state changes. Enabling again replaces the grant, with the identity of the folder there now
-        and the kind of folder it is (`listed`). A base is no project: no project's forgetting takes its grant.
-        """
         record = editing.grant(self.model, root, self._state_dirs())
         state = {**self.state, EDITING: {**self.state.get(EDITING, {}), root: {'at': readings.now(), **record}}}
         self.save(state)
@@ -397,7 +326,6 @@ class Workspace:
         return {'editing': self._editing()}
 
     def disable_editing(self, root):
-        """Disable editing on `root`, opened or not; disabling what is not enabled is harmless and writes nothing."""
         if not isinstance(root, str):
             raise editing.Refusal('not-in-workspace', say('Give the path of a project.'))
         grants = self.state.get(EDITING, {})
@@ -411,20 +339,11 @@ class Workspace:
         return {'editing': self._editing()}
 
     def edit_read(self, path):
-        """Text of a document for editing, under the grant that applies to it (`editing.granting_root`)."""
         root = editing.granting_root(self.model, self.state.get(EDITING, {}), path)
         return editing.read_for_edit(self.model, root, path, self._state_dirs())
 
     def edit_save(self, path, base_sha256, text):
-        """Save a document under the grant that applies to it; the core refuses unless the disk still has `base_sha256`.
-
-        Takes the workspace lock itself, once per attempt; the caller must not hold it, or the other routes wait
-        too. While another program (or another instance of the app) holds the folder lock, the workspace lock is
-        released between attempts, so the other routes go on, and each attempt is a whole one: grant, model,
-        protection and disk are checked again from the start. Up to `editing.LOCK_WAIT` seconds in all, with an
-        interval that doubles from `editing.LOCK_RETRY` up to `editing.LOCK_RETRY_MAX`: many saves waiting in a
-        large project would otherwise keep a core busy repeating whole attempts.
-        """
+        """Call without the workspace lock. Other requests must run between folder lock attempts."""
         deadline = time.monotonic() + editing.LOCK_WAIT
         interval = editing.LOCK_RETRY
         while True:
@@ -439,15 +358,7 @@ class Workspace:
             interval = min(interval * 2, editing.LOCK_RETRY_MAX)
 
     def _reading(self, model):
-        """(references, current, delta, fresh) for a new scan, without mutating the workspace or the disk.
-
-        At the first reading of a root in this server process, its saved reference
-        is loaded when valid (origin `persisted`, original time); otherwise this
-        reading becomes the reference and is saved after the commit. Closing and
-        reopening the root keeps it. Only `adopt_reference` advances it.
-        `fresh` holds the store status of the roots whose reference was set here.
-        """
-        model = opened_only(model)  # the delta compares the projects alone: the home folder never changes it
+        model = opened_only(model)
         current = readings.read(model, readings.now())
         references, fresh = dict(self.references), {}
         for root, compact in current.items():
@@ -455,10 +366,7 @@ class Workspace:
                 continue
             saved, problem, digest = self.store.load_file(root)
             if saved is not None:
-                # Saved by other rules of reading: relations and findings may differ with no file changed.
                 warnings = [] if saved['reader'] == readings.READER else [{'code': 'reference-reader-changed', 'message': readings.READER_CHANGED}]
-                # An update of this root was refused while this very file was saved: it is the reference from before.
-                # Any save since then wrote another file (`savedAt` changes), so a refusal left over never matches.
                 refused = self.state.get(REFUSALS, {}).get(root)
                 if refused and refused['file'] == digest:
                     warnings.append({'code': 'reference-update-not-saved', 'message':
@@ -478,14 +386,8 @@ class Workspace:
         self._persist([root for root, status in fresh.items() if status['saved'] is None])
 
     def _persist(self, roots, update=False):
-        """Save the references of `roots`; a failure keeps them in memory and becomes a warning of the delta.
-
-        `update`: the user advanced the references (`adopt_reference`). A refused update leaves the earlier saved
-        reference in place, which a restart brings back: the refusal is kept in the app state with the identity of
-        that file, so the reference loaded then says why (`_reading`). Only an update writes the app state here.
-        """
         store = Path(self.store.directory)
-        # The app never writes inside an inspected root, even when it holds the state directory.
+        # Skip persistence when it would write the baseline inside the project being scanned.
         inside = any(within(store, Path(root['path'])) for root in self.model['roots'])
         try:
             self._guard_state()
@@ -500,7 +402,6 @@ class Workspace:
             refusals.pop(root, None)
             if problem is None:
                 continue
-            # What a restart would load: a valid earlier file comes back; otherwise the first reading is the reference.
             earlier, _, digest = self.store.load_file(root) if update else (None, None, None)
             if earlier is not None:
                 back[root] = True
@@ -518,18 +419,13 @@ class Workspace:
         readings.annotate(self.delta, self.reference_status)
 
     def _keep_refusals(self, refusals, write):
-        """`refusals` in the app state; whether the state on disk holds them.
-
-        Without `write`, only entries that no longer apply are dropped, in memory: the next save of the state writes
-        it. A refusal that remains on disk is harmless, since it names a file that a later save replaced.
-        """
         if refusals == self.state.get(REFUSALS, {}):
             return True
         state = {key: value for key, value in self.state.items() if key != REFUSALS}
         if refusals:
             state[REFUSALS] = refusals
         if not write:
-            self.state = state  # only removals: without an update no refusal is added
+            self.state = state
             return False
         try:
             self.save(state)
@@ -539,12 +435,10 @@ class Workspace:
         return True
 
     def adopt_reference(self):
-        """Use the current reading of every opened root as its reference (explicit user action) and save it."""
         if not self.current:
             raise ValueError(say('Open a folder before saving the scan.'))
         references = {**self.references, **{root: {**compact, 'origin': 'user'} for root, compact in self.current.items()}}
         self.references, self.delta = references, readings.compare(references, self.current, opened_only(self.model))
-        # A new reference replaces the warnings about the one it replaces.
         self.reference_status.update({root: {'saved': None, 'warnings': []} for root in self.current})
         self._persist(list(self.current), update=True)
         return self.snapshot()
@@ -554,7 +448,6 @@ class Workspace:
         for field in (REFUSALS, EDITING):
             if field in state and not state[field]:
                 del state[field]
-        # Only a new scan is a new reading; forgetting a closed case keeps the delta.
         if reading is None and model is not self.model:
             reading = self._reading(model)
         self.save(state)
@@ -582,13 +475,6 @@ class Workspace:
         return self._commit(model, self.state['savedCases'], errors + failed, reading=reading)
 
     def forget(self, path, notes=False, close=False):
-        """Take a saved project out of the app: off the saved list, with its Changes baseline, its marks of
-        "expected" and its editing permission. Nothing inside the project folder is touched.
-
-        `close`: an open project is closed in the same step (otherwise it is refused).
-        `notes`: its notes are erased too (`_own_notes`); without it they stay in the app state and come back
-        when the same folder is added again.
-        """
         if not isinstance(notes, bool):
             raise ValueError(say('The option to erase the notes must be a boolean.'))
         if not isinstance(close, bool):
@@ -607,20 +493,15 @@ class Workspace:
         if notes:
             erased = set(self._own_notes(path))
             changes['notes'] = {key: body for key, body in self.state['notes'].items() if key not in erased}
-        # The refusal of a forgotten case goes with its reference.
         if path in self.state.get(REFUSALS, {}):
             changes[REFUSALS] = {root: item for root, item in self.state[REFUSALS].items() if root != path}
-        # Forgetting also disables editing in the project; closing keeps it enabled.
-        # The bases of memory and of a folder above that no open project links to any more lose their permission
-        # too; those of the user (`~/.claude`, `~/.codex`…) stay.
         linked = {item['path'] for item in model.get('external', ()) if item['role'] in {'memory', 'above'} and item['linkedTo']}
         held = {item['path'] for item in self.model.get('external', ()) if item['role'] in {'memory', 'above'}}
         if any(root != path for root in self.state.get(EDITING, {})):
-            # A closed project has no bases in the model: read what it links to, alone.
             try:
                 held |= {item['path'] for item in self._scan([path]).get('external', ()) if item['role'] in {'memory', 'above'}}
             except (OSError, ValueError, ReaderError):
-                pass  # a project whose scan fails is forgotten all the same
+                pass
         stale = held - linked
         grants = {root: item for root, item in self.state.get(EDITING, {}).items() if root != path and root not in stale}
         if grants != self.state.get(EDITING, {}):
@@ -641,13 +522,6 @@ class Workspace:
         return self._commit(model, self.state['savedCases'], errors + failed, reading=reading)
 
     def reorder(self, order):
-        """Persist the new order of the opened roots; only an exact permutation of the opened ones is accepted.
-
-        Reads the disk again (like `refresh`) rather than reordering the model in memory: the order of the
-        roots defines the order of the nodes, of the `roots` of each node and of the findings, and a model
-        reordered by hand would differ from what `scan` gives for the same order. The saved list
-        (`savedCases`) does not change: it is the library, with its own order, that of opening.
-        """
         current = [r['path'] for r in self.model['roots']]
         if not isinstance(order, list) or not all(isinstance(item, str) for item in order):
             raise ValueError(say('Give the ordered list of the paths of the open roots.'))
@@ -669,8 +543,6 @@ class Workspace:
         return self._commit(model, self.state['savedCases'], errors + failed, reading=reading)
 
     def note(self, node, body):
-        # Only a node of the projects' own reading: a path that only a file outside them named (a placeholder of
-        # the memory) is never kept in the state.
         if node not in {n['id'] for n in opened_only(self.model)['nodes']}:
             raise ValueError(say('File outside the workspace.'))
         if not isinstance(body, str) or len(body) > 20000:
@@ -681,12 +553,6 @@ class Workspace:
         return {'saved': True}
 
     def expect(self, root, key, expected=True, reason=''):
-        """Mark (or unmark) one observation of an opened root as expected; only the app state changes.
-
-        Marking needs the observation in the current reading (or an existing mark, whose reason
-        is updated); unmarking a key that is not marked is harmless. Returns the marks of the
-        opened roots.
-        """
         opened = [item['path'] for item in self.model['roots']]
         expected, reason = marks.validate(root, key, expected, reason, opened)
         stored = self.state.get('expected', {})
@@ -718,8 +584,7 @@ class Workspace:
             raise ValueError(say('This item is not an available local file.'))
         path = Path(node)
         listed = record.get('listRoot')
-        # A file of a list outside the projects: only Markdown. The text of a JSON comes through editing alone,
-        # with the permission of its base; that of a TOML, never.
+        # External JSON can contain credentials. Only the permission-checked editor may serve it.
         if listed is not None and path.suffix.lower() not in LIST_TEXT:
             raise ContentRefused('external-config', say('Outside the open projects, only the text of Markdown files is shown.'))
         resolved = path.resolve(strict=True)
@@ -734,21 +599,14 @@ class Workspace:
 
 
 VERBS = ('references', 'reads', 'uses', 'governs')
-# A description is one line of the Map of the entry file, the line that says when to open the file.
 DESCRIPTION_MAX = 200
-# Backticks, brackets and the HTML signs would make reference syntax; `@path` is an import in an AGENTS.md.
+# These characters can turn a description into a reference or an @ import.
 DESCRIPTION_FORBIDDEN = frozenset('`[]<>@')
-# Kinds of file the reader treats specially by name (scanner.kind): a node file of one of these kinds would be a
-# second entry file in a subfolder (which a harness may also load as that folder's instructions) or a skill, which
-# makes a logical object nobody drew. The reader decides, with its own spelling (case-sensitive), as for descriptions.
 RESERVED_KINDS = {'entry': say('entry file'), 'skill': 'skill', 'manifest': say('manifest')}
-# Unicode categories refused in a description: controls, line and paragraph separators and lone surrogates (which a
-# JSON body may carry; the preview would show them and the creation could not write them as UTF-8).
 DESCRIPTION_CATEGORIES = ('Cc', 'Zl', 'Zp', 'Cs')
 
 
 def _description(item, slug, pointer):
-    """The trimmed description of a node, or ValueError. `pointer` is the start of its Map line."""
     text = item.get('description', '')
     if not isinstance(text, str):
         raise ValueError(say('Description of {name}: it must be text.', name=slug))
@@ -759,7 +617,6 @@ def _description(item, slug, pointer):
         raise ValueError(say('Description of {name}: use a single line, without control characters.', name=slug))
     if any(c in DESCRIPTION_FORBIDDEN for c in text):
         raise ValueError(say('Description of {name}: do not use backticks, brackets, @ or the signs < and >.', name=slug))
-    # The reader decides: the Map line may hold one reference, the link of its own pointer.
     if text and len(list(extract(pointer + text, '.md'))) != 1:
         raise ValueError(say('Description of {name}: do not write a file path; '
                              'to link to another file, create a relation.', name=slug))
@@ -767,12 +624,6 @@ def _description(item, slug, pointer):
 
 
 def blueprint(payload):
-    """{relative path: text} of a new architecture: the nodes in form order, then AGENTS.md and CLAUDE.md.
-
-    Only Markdown: the links are the one source of the relations (no manifest is written). The texts come
-    from creation_texts in the requested language; the user's descriptions are concatenated, never passed
-    through a template replacement.
-    """
     if not isinstance(payload, dict):
         raise ValueError(say('JSON object expected.'))
     name = payload.get('name', '')
@@ -814,8 +665,6 @@ def blueprint(payload):
         if not isinstance(verb, str) or verb not in VERBS:
             raise ValueError(say('Invalid relation type.'))
         source, target = by_name[rel['source']], by_name[rel['target']]
-        # governs: the link is written in the governed file, pointing to its policy (only there:
-        # a link in both files would be a cycle nobody drew).
         holder, linked = (target, source) if verb == 'governs' else (source, target)
         relative = os.path.relpath(linked['path'], Path(holder['path']).parent)
         lines[holder['path']].append(texts['relation'][verb].replace('{name}', linked['name']).replace('{path}', relative))
@@ -826,7 +675,6 @@ def blueprint(payload):
             text += '\n' + texts['relations'] + '\n\n' + '\n'.join(lines[obj['path']]) + '\n'
         files[obj['path']] = text
     pointers = '\n'.join(o['pointer'] + (o['description'] or texts['pointer_gap']) for o in objects)
-    # `{name}` before `{map}`: a placeholder written in a description stays text.
     files['AGENTS.md'] = texts['entry'].replace('{name}', name).replace('{map}', pointers)
     files['CLAUDE.md'] = texts['claude']
     return files
@@ -841,10 +689,8 @@ def create_directory(payload):
     destination = parent / payload['name']
     if contains(protected, parent) or contains(protected, destination):
         raise ValueError(PROTECTED_MESSAGE)
-    # Pin the parent and every ancestor without following links. Validation and
-    # writes must not be separated by a path-based open that can be redirected.
+    # Reopening a validated path would let a symlink swap redirect the write.
     with pinned_directory(parent) as parent_fd:
-        # Exclusive mkdir never overwrites any existing entry, including links.
         os.mkdir(destination.name, mode=0o700, dir_fd=parent_fd)
         created = os.stat(destination.name, dir_fd=parent_fd, follow_symlinks=False)
         directories = {}
@@ -881,11 +727,7 @@ def create_directory(payload):
             if parent.resolve(strict=True) != parent or (current_parent.st_dev, current_parent.st_ino) != (opened_parent.st_dev, opened_parent.st_ino):
                 raise ValueError(say('The parent folder changed during creation.'))
         except Exception:
-            # Never recursively remove a pathname after checking its identity:
-            # a replacement directory could arrive between the check and delete.
-            # Remove only files created through our pinned descriptors; rmdir
-            # cannot erase another owner's nonempty replacement. Concurrent
-            # tampering may leave a partial directory for manual inspection.
+            # A path can be swapped during rollback. Remove only files created through pinned descriptors.
             for descriptor, name in reversed(written):
                 try:
                     os.unlink(name, dir_fd=descriptor)

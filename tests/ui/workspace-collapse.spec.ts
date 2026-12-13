@@ -26,8 +26,6 @@ async function openFixture(page: Page) {
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByLabel('Caminho da pasta').fill(root);
   await page.getByRole('button', { name: 'Abrir esta pasta', exact: true }).click();
-  // Opening selects no file; these scenarios start from the map of AGENTS.md, chosen in the structure
-  // (which stays): the switch shows its folder, and a click on the file its map.
   await expect(page.locator('.structure-view')).toBeVisible();
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('AGENTS.md');
@@ -35,7 +33,6 @@ async function openFixture(page: Page) {
   return { root, files };
 }
 
-// selectFile of helpers.ts searches by the full path, clicks the exact result and checks nothing.
 async function selectFile(page: Page, path: string) {
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill(path);
@@ -60,7 +57,6 @@ test('the bottom bar is one line that keeps the tools reachable in both themes a
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const { root } = await openFixture(page);
-  // Folders with their own entry stay in the view of the project.
   for (const name of ['alpha', 'beta']) await selectFile(page, join(root, name, 'context.md'));
   await runMoreAction(page, 'Recolher painéis');
   const footer = page.locator('.app-footer');
@@ -71,7 +67,6 @@ test('the bottom bar is one line that keeps the tools reachable in both themes a
       { width: 749, height: 396 },
     ]) {
       await page.setViewportSize(size);
-      // One line, whole in view, with the four tools; no control collapses it.
       expect((await footer.boundingBox())!.height).toBeLessThanOrEqual(36);
       await expect(footer).toBeInViewport({ ratio: 1 });
       await expect(
@@ -79,7 +74,6 @@ test('the bottom bar is one line that keeps the tools reachable in both themes a
       ).toHaveText(['Caminho', 'Auditoria', 'Alterações', 'Filtros']);
       await expect(page.getByRole('button', { name: /barra de ferramentas/ })).toHaveCount(0);
       await noPageOverflow(page);
-      // One view, of the project, on the file of beta; nothing between the centre and the bar.
       await expect(page.locator('.map-workspace > *')).toHaveCount(1);
       await expect(page.locator('.map-workspace > .scope-pane')).toHaveAttribute(
         'data-scope',
@@ -95,12 +89,9 @@ test('the bottom bar is one line that keeps the tools reachable in both themes a
       });
     }
   }
-  // A tool opened through the inspector shows its panel above the bar. The first click on the search
-  // result shows the map of the file; a second one on it opens the inspector.
   await selectFile(page, join(root, 'AGENTS.md'));
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('AGENTS.md');
   await selectFile(page, join(root, 'AGENTS.md'));
-  // In the "…" next to Editar, without opening "Detalhes".
   await expect(page.locator('.file-details')).toHaveCount(0);
   await expect(page.locator('.inspector .inspector-more')).toBeVisible();
   await setAs(page, 'A');

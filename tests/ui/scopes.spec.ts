@@ -37,15 +37,12 @@ test('a folder with its own entry opens in the same view, with paths, history an
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   const parentPane = page.getByRole('region', { name: `Painel da pasta ${root}`, exact: true });
   await expect(parentPane).toBeVisible();
-  // Opening selects no file; AGENTS.md is chosen in the structure (which stays) and its map is one switch
-  // away. A single view has no header: the location of the top bar says what it shows.
   const location = page.locator('.breadcrumbs [aria-current="location"]');
   await expect(parentPane.locator('.scope-header')).toHaveCount(0);
   await expect(location).toHaveText('parent');
   await parentPane.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(location).toHaveText('AGENTS.md');
   await showFileMap(page);
-  // A reference into a folder with its own entry stays in this view: the map of context.md, read in research.
   await parentPane.locator('.react-flow__node-file').filter({ hasText: 'context.md' }).click();
   await expect(location).toHaveText('context.md');
   await expect(page.locator('.scope-pane')).toHaveCount(1);
@@ -56,8 +53,6 @@ test('a folder with its own entry opens in the same view, with paths, history an
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await expect(location).toHaveText('AGENTS.md');
   await expect(page.locator('.scope-pane')).toHaveCount(1);
-  // Expanding the tree does not navigate; clicking its folder name does, in the same view, with no line
-  // that says a view opened by itself.
   await page.getByRole('button', { name: 'Recolher pasta research', exact: true }).click();
   await page.getByRole('button', { name: 'Expandir pasta research', exact: true }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
@@ -68,20 +63,17 @@ test('a folder with its own entry opens in the same view, with paths, history an
   await expect(location).toHaveText('research');
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   await expect(page.getByText(/Aberta automaticamente/)).toHaveCount(0);
-  // The tree marks no folder with its own instructions: the Structure says it.
   await expect(
     page
       .locator('.tree-item')
       .filter({ hasText: /^research$/ })
       .locator('small'),
   ).toHaveCount(0);
-  // The inspector of the folder has no action that opens a view of its own.
   await expect(page.locator('.inspector h2')).toHaveText('research');
   await expect(
     page.locator('.inspector').getByRole('button', { name: /ao lado|vista/i }),
   ).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('folder-with-own-entry.png') });
-  // File navigation inside it stays in the view and exposes clickable real ancestors.
   await page
     .locator('.tree-item')
     .filter({ hasText: /^context.md$/ })
@@ -114,8 +106,6 @@ test('a folder with its own entry opens in the same view, with paths, history an
       ),
     )
     .toBe(true);
-  // The folder in the mode the view was in (the map), its entry tile framed in this compact window; its
-  // structure, one switch away, shows the entry first among files.
   const mode = page.locator('#top-view-mode');
   await expect(mode.getByRole('button', { name: 'Mapa de parent', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -130,9 +120,6 @@ test('a folder with its own entry opens in the same view, with paths, history an
   await expect(parentPane.locator('.file-tile.entry').first()).toBeInViewport({ ratio: 0.6 });
   await page.screenshot({ path: test.info().outputPath('folder-with-own-entry-compact.png') });
   await page.setViewportSize({ width: 1536, height: 960 });
-  // Re-reading reflects entry files added or removed outside the application: without its CLAUDE.md,
-  // research is a folder like any other, and the map of context.md loses only the CLAUDE.md that cited it;
-  // with it again, it has its own instructions.
   const tiles = (pane: Locator) =>
     pane
       .locator('.react-flow__node-file strong')
@@ -159,7 +146,6 @@ test('a folder with its own entry opens in the same view, with paths, history an
     join(child, 'notes/details.md'),
   ].sort();
   expect(await mapOfContext()).toEqual([...without, join(child, 'CLAUDE.md')].sort());
-  // Reler, until the new reading is on the screen.
   const reread = async () => {
     const done = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
     await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();

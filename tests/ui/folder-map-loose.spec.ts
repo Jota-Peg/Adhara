@@ -1,8 +1,3 @@
-// The items of a folder without arrows to the other items: their cards in a block apart, at the right of
-// the drawing or under it, and "Todos | Com vínculo" over the map, which hides them and is kept. Two
-// projects made for this run: `loja`, a root with four items linked and twelve without, and `atlas`, a
-// folder of skills whose drawing is wider than the view. The same rules on the layout:
-// tests/ui/folder-map-logic.spec.ts.
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -11,7 +6,6 @@ import { join } from 'node:path';
 import { enterProject, openOnly, readable, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
-/** A root like that of a project with several harnesses: four items linked, twelve not. */
 function loja() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-map-loose-')), 'loja');
   writeTree(root, {
@@ -42,7 +36,6 @@ function loja() {
   return root;
 }
 
-/** A folder of skills: a chain of fourteen items, each referencing the next, and twenty-two alone. */
 function atlas() {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-map-loose-')), 'atlas');
   const skill = (i: number) => `skill-${String(i).padStart(2, '0')}`;
@@ -73,7 +66,6 @@ const LOOSE = [
   '.windsurfrules',
 ];
 
-/** Shows the map of `folder` (the root by default) of the only open project `root`. */
 async function mapOf(page: Page, root: string, folder = root) {
   await openOnly(page, [root]);
   await page.goto('/');
@@ -96,7 +88,6 @@ async function showMap(page: Page, root: string, folder = root) {
   return map;
 }
 
-/** Until the framing of a map stops; returns where it stopped. */
 async function framed(map: Locator) {
   let last = '';
   await expect
@@ -114,10 +105,6 @@ const viewport = (map: Locator) =>
     .locator('.react-flow__viewport')
     .evaluate((element) => (element as HTMLElement).style.transform);
 
-/**
- * On the screen: the boxes of the cards of the drawing, of the block and of the line between them, and
- * the arrows that pass inside a card or a box that is not one of their two ends, or past the line.
- */
 const measure = (map: Locator) =>
   map.evaluate((root) => {
     const name = (element: Element) =>
@@ -185,7 +172,6 @@ test('a root with four items linked and twelve without, at 1512 × 671: the twel
   const map = await mapOf(page, root);
   await expect(map.locator('.react-flow__node-file')).toHaveCount(16);
   const found = await measure(map);
-  // The block: the instructions first, then the order of the Structure, in two columns of six.
   const order = [...found.block].sort(
     (a, b) => a.rect.left - b.rect.left || a.rect.top - b.rect.top,
   );
@@ -194,10 +180,7 @@ test('a root with four items linked and twelve without, at 1512 × 671: the twel
     ...Array(6).fill(Math.round(order[0].rect.left)),
     ...Array(6).fill(Math.round(order[6].rect.left)),
   ]);
-  // CLAUDE.local.md, which no item cites, has a card like the others.
   expect(found.block.find((box) => box.name === 'CLAUDE.local.md')).toBeTruthy();
-  // At the right of the drawing, its boxes included, past a line; its top at that of the cards, not at
-  // that of a box above them; the whole block in the view.
   const rule = found.rule!;
   expect(rule.height).toBeGreaterThan(rule.width);
   const graphRight = Math.max(...found.drawing.map((box) => box.rect.right));
@@ -205,7 +188,6 @@ test('a root with four items linked and twelve without, at 1512 × 671: the twel
   expect(rule.left).toBeGreaterThan(graphRight);
   for (const box of found.block) expect(box.rect.left).toBeGreaterThan(rule.right);
   expect(Math.min(...found.block.map((box) => box.rect.top))).toBeCloseTo(graphTop, 0);
-  // The line in the middle of a gap smaller than a corridor.
   expect(order[0].rect.left - rule.left).toBeGreaterThan(0);
   expect(order[0].rect.left - graphRight).toBeLessThanOrEqual(61);
   for (const box of [...found.drawing, ...found.block]) {
@@ -213,13 +195,11 @@ test('a root with four items linked and twelve without, at 1512 × 671: the twel
     expect(box.rect.right, box.name).toBeLessThanOrEqual(found.area.right);
   }
   expect(found.problems).toEqual([]);
-  // With the pointer on a card, its arrows in focus stay out of the block too.
   for (const name of ['CLAUDE.md', 'docs']) {
     await map.locator('.react-flow__node-file', { hasText: name }).first().hover();
     expect((await measure(map)).problems, name).toEqual([]);
   }
   await page.mouse.move(2, 2);
-  // No arrow touches a card of the block, and their ↙ ↗ say 0.
   for (const name of LOOSE)
     await expect(map.locator(`g.folder-arrow[data-source$="/${name}"]`)).toHaveCount(0);
   await expect(
@@ -229,7 +209,6 @@ test('a root with four items linked and twelve without, at 1512 × 671: the twel
   ).toContainText('↙ 0');
   await page.screenshot({ path: test.info().outputPath('loja-1512.png') });
 
-  // The keyboard reaches the cards of the block after those of the drawing.
   await map.locator('.react-flow__node-file').first().focus();
   const reached: string[] = [];
   for (let i = 0; i < 40 && reached.length < 16; i++) {
@@ -256,7 +235,6 @@ test('"Todos | Com vínculo": hides the items without arrows without moving the 
   const controls = map.locator('.map-controls');
   const all = controls.getByRole('button', { name: 'Todos · 16', exact: true });
   const linked = controls.getByRole('button', { name: 'Com vínculo · 4', exact: true });
-  // Before the legend, in the group of the controls.
   await expect(controls.locator(':scope > *').first()).toHaveClass('map-items');
   await expect(all).toHaveAttribute('aria-pressed', 'true');
   await expect(linked).toHaveAttribute('aria-pressed', 'false');
@@ -268,7 +246,6 @@ test('"Todos | Com vínculo": hides the items without arrows without moving the 
   await expect(map.locator('.react-flow__node-rule')).toHaveCount(0);
   expect(await framed(map)).toBe(at);
   await expect(map.locator('.map-notes')).toHaveCount(0);
-  // Enquadrar frames the drawing alone, then the block too once it is back.
   await map.getByRole('button', { name: 'Enquadrar mapa' }).click();
   await framed(map);
   await all.click();
@@ -283,7 +260,6 @@ test('"Todos | Com vínculo": hides the items without arrows without moving the 
     expect(box.rect.bottom, box.name).toBeLessThanOrEqual(whole.area.bottom);
   }
 
-  // The choice holds in another folder and after a reload, until "Todos" is chosen again.
   await linked.click();
   await page.locator(`.tree-item[title="${join(root, '.claude')}"]`).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('.claude');
@@ -306,8 +282,6 @@ test('"Todos | Com vínculo": hides the items without arrows without moving the 
   );
   await expect(back.locator('.react-flow__node-file')).toHaveCount(16);
 
-  // No selector where there is nothing to hide: a folder whose items all have arrows (web), and one
-  // without arrows between its items (docs), which keeps its grid.
   for (const [folder, cards] of [
     ['web', 2],
     ['docs', 4],
@@ -337,7 +311,6 @@ test('with "Com vínculo" chosen when the folder opens, "Todos" frames the map a
   const linked = map.getByRole('button', { name: 'Com vínculo · 4', exact: true });
   await expect(linked).toHaveAttribute('aria-pressed', 'true');
   await expect(map.locator('.react-flow__node-file')).toHaveCount(4);
-  // The opening framed the four cards: the twelve of the block would be past the right edge.
   await all.click();
   await expect(map.locator('.react-flow__node-file')).toHaveCount(16);
   await framed(map);
@@ -348,7 +321,6 @@ test('with "Com vínculo" chosen when the folder opens, "Todos" frames the map a
     expect(box.rect.bottom, box.name).toBeLessThanOrEqual(shown.area.bottom);
   }
   await page.screenshot({ path: test.info().outputPath('loja-todos-depois-de-com-vinculo.png') });
-  // The block in view: "Com vínculo" and "Todos" again move nothing.
   const at = await viewport(map);
   await linked.click();
   await expect(map.locator('.react-flow__node-file')).toHaveCount(4);
@@ -356,7 +328,6 @@ test('with "Com vínculo" chosen when the folder opens, "Todos" frames the map a
   await all.click();
   await expect(map.locator('.react-flow__node-file')).toHaveCount(16);
   expect(await framed(map)).toBe(at);
-  // A small block that fits beside the drawing framed alone: "Todos" moves nothing either.
   await linked.click();
   await page.locator(`.tree-item[title="${join(root, '.claude')}"]`).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('.claude');
@@ -376,7 +347,6 @@ test('a drawing wider than the view: the block under it, from its first column, 
   await page.setViewportSize({ width: 1512, height: 671 });
   const root = atlas();
   const map = await mapOf(page, root, join(root, 'skills'));
-  // 36 items: 14 linked in a chain, 22 alone; the limit leaves 10 cards for the block.
   await expect(map.locator('.react-flow__node-file')).toHaveCount(24);
   await expect(map.locator('.react-flow__node-file.folder-loose')).toHaveCount(10);
   await expect(map.locator('.map-notes')).toHaveText('12 itens além do limite de 24 cartões');
@@ -396,7 +366,6 @@ test('a drawing wider than the view: the block under it, from its first column, 
   expect(Math.min(...found.block.map((box) => box.rect.left))).toBeCloseTo(firstLeft, 0);
   expect(found.problems).toEqual([]);
   await page.screenshot({ path: test.info().outputPath('atlas-skills.png') });
-  // "Com vínculo": only the linked items over the limit.
   await map.getByRole('button', { name: 'Com vínculo · 14', exact: true }).click();
   await expect(map.locator('.map-notes')).toHaveCount(0);
   await expect(map.locator('.react-flow__node-file')).toHaveCount(14);
@@ -415,7 +384,6 @@ test('a window of 749 × 396 and the light theme: the block under the drawing, t
   const graphBottom = Math.max(...found.drawing.map((box) => box.rect.bottom));
   for (const box of found.block) expect(box.rect.top).toBeGreaterThan(graphBottom);
   expect(found.problems).toEqual([]);
-  // The selector and the other controls fit on their line, beside nothing they cover.
   const line = await map.locator('.map-controls').boundingBox();
   expect(line!.x).toBeGreaterThanOrEqual(found.area.left);
   expect(line!.height).toBeLessThanOrEqual(26);
@@ -427,8 +395,6 @@ test('a window of 749 × 396 and the light theme: the block under the drawing, t
     expect(box.rect.top, box.name).toBeGreaterThanOrEqual(found.area.top);
     expect(box.rect.bottom, box.name).toBeLessThanOrEqual(found.area.bottom);
   }
-  // In both themes, the words of the selector, pressed or not, and the line between drawing and block,
-  // in a map opened again in a wide window.
   await page.setViewportSize({ width: 1512, height: 671 });
   await page.goto('/');
   const wide = await showMap(page, root);

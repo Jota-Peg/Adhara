@@ -1,4 +1,3 @@
-/* A compact frame leaves the available space to the map. */
 .app-shell .app-header {
   height: 48px;
   min-height: 48px;
@@ -15,7 +14,7 @@
   background: var(--surface);
   color: var(--text);
 }
-/* The centre: one view at a time, or the trace or the filter that takes its place. */
+
 .map-workspace {
   display: flex;
   position: relative;
@@ -53,7 +52,7 @@
   flex: 1;
   font-size: var(--fs-meta);
 }
-/* The × of a trace or a filter in the centre. */
+
 :is(.overview-pane, .filter-pane) > header .icon-button {
   padding: 5px;
   border: 0;
@@ -175,8 +174,7 @@
   font-size: var(--fs-meta);
   overflow-wrap: anywhere;
 }
-/* The row takes the height the dialog leaves it: the list of files found gives way first (down to its
-   least height), so the fields under it stay whole; past that, the editor scrolls. */
+
 .filter-editor {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
@@ -352,7 +350,7 @@
     padding: 4px 8px;
   }
 }
-/* With three views the switch keeps only its icons in a narrow window; the bar keeps room for the current item. */
+
 @media (max-width: 800px) {
   .top-view-mode .view-mode button > span {
     display: none;

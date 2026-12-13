@@ -1,7 +1,3 @@
-// The room of the map of a folder, measured on the screen: the boxes of the cards and of the numbers
-// and the lines of the arrows are read from the page. Two folders made for this run: seven items with
-// 23 arrows between them (five that all reference each other, two only referenced), and sixty folders
-// that all reference each other. The same measures on the layout: tests/ui/folder-map-logic.spec.ts.
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -10,7 +6,6 @@ import { dirname, join, relative } from 'node:path';
 import { enterProject, openOnly, writeTree } from './helpers';
 import { runMoreAction } from './more-menu';
 
-/** A folder whose items reference each other: `[source, target, references]`; a folder item writes in its `index.md`. */
 function summed(root: string, arrows: [string, string, number][], more: Record<string, string>) {
   const file = (name: string) => (name.includes('.') ? name : `${name}/index.md`);
   const files: Record<string, string> = {};
@@ -25,7 +20,6 @@ function summed(root: string, arrows: [string, string, number][], more: Record<s
   writeTree(root, { ...files, ...more });
 }
 
-/** Shows the map of the root `root` in the only view. */
 async function mapOf(page: Page, root: string) {
   await openOnly(page, [root]);
   await page.goto('/');
@@ -38,7 +32,6 @@ async function mapOf(page: Page, root: string) {
   return map;
 }
 
-/** Until the framing of a map stops: a card under the pointer stays under it. */
 async function framed(map: Locator) {
   let last = '';
   await expect
@@ -53,10 +46,6 @@ async function framed(map: Locator) {
     .toBe(true);
 }
 
-/**
- * In the page: the boxes that meet (numbers with numbers, numbers with cards, cards with cards), the
- * numbers that are not on the line of their own arrow, and the arrows drawn.
- */
 const room = (map: Locator) =>
   map.evaluate((root) => {
     type Box = { left: number; top: number; right: number; bottom: number };
@@ -85,7 +74,6 @@ const room = (map: Locator) =>
         if (meet(numbers[a].box, numbers[b].box)) numberNumber++;
     for (const number of numbers) {
       numberCard += cards.filter((card) => meet(number.box, card)).length;
-      // The line of its arrow passes through the box of the number.
       const group = arrows.find(
         (arrow) => `${arrow.dataset.source}>${arrow.dataset.target}` === number.arrow,
       );
@@ -126,7 +114,6 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-/** The lines of the legend of a map under its title lines, read with the legend open, then closed again. */
 async function legendLines(map: Locator) {
   await map.locator('.canvas-legend summary').click();
   const lines = await map.locator('.canvas-legend > div > small').allTextContents();
@@ -166,7 +153,6 @@ test('23 arrows between seven items: no number over another number or over a car
       ['operations', 'standards', 37],
       ['templates', 'knowledge', 1],
     ],
-    // Two items without references with the others, and references that leave the folder.
     {
       'CHANGELOG.md': '# Changes\n',
       'scratch/a.md': '# A\n[B](b.md)\n',
@@ -183,9 +169,6 @@ test('23 arrows between seven items: no number over another number or over a car
     await page.setViewportSize(size);
     const map = await mapOf(page, root);
     const found = await room(map);
-    // 7 cards, the 2 of the items without references and the box of what leaves the folder. 17 loops
-    // between the five items share one corridor, which draws 16 at rest (12 in the narrow map of the
-    // small window): the legend says that some arrows wait for the pointer.
     expect({ ...found, numbers: 0 }).toEqual({
       cards: 10,
       numbers: 0,
@@ -197,8 +180,6 @@ test('23 arrows between seven items: no number over another number or over a car
     });
     await expect(map.locator('.map-notes')).toHaveCount(0);
     await expect(map.locator('.folder-strip')).toHaveCount(0);
-    // A number for each arrow drawn with more than one reference, but those that wait for the focus;
-    // while one waits, the legend says so and does not say that an arrow without a number has one.
     const counts = await map
       .locator('g.folder-arrow')
       .evaluateAll((groups) => groups.map((group) => Number(group.getAttribute('data-count'))));
@@ -209,8 +190,6 @@ test('23 arrows between seven items: no number over another number or over a car
     if (quiet) expect(found.numbers).toBeLessThan(numbered);
     else expect(found.numbers).toBe(numbered);
     expect(said.includes('Seta sem número: 1 referência')).toBe(!quiet);
-    // The pointer on a card shows its 5 arrows, the one that waits included, and their 4 numbers
-    // (templates → knowledge has one reference), apart from each other and from the lines.
     if (size.width < 1000) {
       await map.getByRole('button', { name: /^Enquadrar/ }).click();
       await framed(map);
@@ -221,25 +200,19 @@ test('23 arrows between seven items: no number over another number or over a car
     expect([focus.numberNumber, focus.numberCard, focus.astray]).toEqual([0, 0, 0]);
     await page.mouse.move(2, 2);
     await expect.poll(async () => (await room(map)).numbers).toBe(found.numbers);
-    // Nothing with text lies over the map but its cards and numbers: the credit is in the legend.
     await expect(map.locator('.react-flow__attribution')).toHaveCount(0);
     await page.screenshot({
       path: test.info().outputPath(`seven-items-${size.width}x${size.height}.png`),
     });
   }
-  // The pointer on a card: its arrows stay, the others step back; out of it, all come back.
   await page.setViewportSize({ width: 1512, height: 694 });
   const map = await mapOf(page, root);
   const edges = map.locator('.react-flow__edge');
   await map.locator('.react-flow__node-file', { hasText: 'templates' }).hover();
-  // templates: referenced by agents, knowledge, README.md and operations; references knowledge.
   await expect(edges.locator('xpath=self::*[contains(@class,"lit")]')).toHaveCount(5);
   await expect(edges.locator('xpath=self::*[contains(@class,"faded")]')).toHaveCount(18);
   await page.mouse.move(2, 2);
   await expect(edges.locator('xpath=self::*[contains(@class,"faded")]')).toHaveCount(0);
-  // The legend, line by line: the classes, the signs of the cards, what the width of an arrow is,
-  // what an arrow without a number is while every number is drawn, “inside”, and the arrows and numbers
-  // that wait for the focus; no link to the library that draws the map.
   const waiting = (await legendLines(map)).includes(
     'Alguns números só aparecem com o ponteiro ou o foco num cartão',
   );
@@ -275,7 +248,6 @@ test('sixty folders that all reference each other: cards apart, the arrows count
       `# ${folder}\n` +
       folders
         .filter((other) => other !== folder)
-        // Two references to each of the next three folders: numbers on some arrows.
         .map((other, i) => `[${other}](../${other}/x.md)\n`.repeat(i < 3 ? 2 : 1))
         .join('');
   writeTree(root, files);
@@ -283,13 +255,10 @@ test('sixty folders that all reference each other: cards apart, the arrows count
   const rest = await room(map);
   expect(rest.cards).toBe(24);
   expect([rest.numberNumber, rest.numberCard, rest.cardCard, rest.astray]).toEqual([0, 0, 0, 0]);
-  // 23 folders in one column reference each other: 506 arrows; the corridor draws the 16 with the
-  // most references at rest (each has one or two); the legend says that the others wait.
   expect(await legendLines(map)).toContain(
     'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
   );
   expect(rest.arrows).toBe(16 + 3);
-  // The pointer on a folder lights its 22 arrows out and its 22 arrows in, numbers apart.
   const folder = map.locator('.react-flow__node-file', {
     has: page.locator('strong', { hasText: /^d05$/ }),
   });
@@ -305,7 +274,6 @@ test('sixty folders that all reference each other: cards apart, the arrows count
   await page.mouse.move(2, 2);
   await expect.poll(async () => (await room(map)).arrows).toBe(rest.arrows);
   await expect(lit).toHaveCount(0);
-  // The keyboard focus does the same.
   await folder.focus();
   await expect(lit).toHaveCount(44);
 });
@@ -329,7 +297,6 @@ test('the card with the keyboard focus has a ring, and stays the focus of the ma
   const lit = map.locator('.react-flow__edge.lit');
   await card('a.md').focus();
   await page.keyboard.press('Shift');
-  // a.md: referenced by AGENTS.md, references c.md.
   await expect(lit).toHaveCount(2);
   expect(
     await card('a.md').evaluate((element) => ({
@@ -337,7 +304,6 @@ test('the card with the keyboard focus has a ring, and stays the focus of the ma
       outline: getComputedStyle(element).outlineStyle,
     })),
   ).toEqual({ visible: true, outline: 'solid' });
-  // The pointer on b.md: its arrows; out of the map, a.md again.
   await card('b.md').hover();
   await expect(lit).toHaveCount(2);
   await expect(
@@ -348,17 +314,11 @@ test('the card with the keyboard focus has a ring, and stays the focus of the ma
   await expect(
     map.locator('.react-flow__edge.lit g.folder-arrow[data-source$="/a.md"]'),
   ).toHaveCount(1);
-  // Out of the card, nothing is in focus.
   await page.keyboard.press('Escape');
   await map.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
   await expect(lit).toHaveCount(0);
 });
 
-/**
- * The map of a folder of two columns with a corridor of loops at the left (about 650 px wide), in a view
- * 620 px wide (the inspector takes the rest of the window; in a compact window, its 44%), with a second
- * project open, once the framing stops.
- */
 async function narrowMap(page: Page, viewport: { width: number; height: number }) {
   const base = mkdtempSync(join(tmpdir(), 'aae-folder-room-'));
   const root = join(base, 'wide');
@@ -407,7 +367,6 @@ const zoomOf = (map: Locator) =>
   map
     .locator('.react-flow__viewport')
     .evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a);
-/** Some card of the map lies, even in part, outside the area of the map. */
 const outOfView = (map: Locator) =>
   map.evaluate((element) => {
     const area = element.querySelector('.folder-map-area')!.getBoundingClientRect();
@@ -421,7 +380,6 @@ const outOfView = (map: Locator) =>
       );
     });
   });
-/** The size, in px of the screen, of the smallest text of a card: CSS size × zoom × device pixel ratio. */
 const smallestOnScreen = async (map: Locator) =>
   (await map
     .locator('.react-flow__node-file .tile-foot')
@@ -437,7 +395,6 @@ test('a view narrower than the map on a screen without scaling: the map of a fol
   expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
   expect(await zoomOf(map)).toBe(1);
   expect(await smallestOnScreen(map)).toBe(11);
-  // The map is wider than its view, and nothing says so on the map: "Enquadrar" frames it all, smaller.
   expect(await outOfView(map)).toBe(true);
   await expect(map.locator('.map-notes')).toHaveCount(0);
   await map.getByRole('button', { name: 'Enquadrar mapa', exact: true }).click();
@@ -453,7 +410,6 @@ test.describe('a screen scaled to 125%', () => {
   }) => {
     const map = await narrowMap(page, { width: 1512, height: 671 });
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1.25);
-    // The floor is 11 / (11 × 1.25) = 0.8; the columns fit above it, so the framing fits them.
     const zoom = await zoomOf(map);
     expect(zoom).toBeGreaterThanOrEqual(0.8);
     expect(zoom).toBeLessThan(1);
@@ -475,8 +431,6 @@ for (const scale of [1, 1.25])
       page,
     }) => {
       const map = await narrowMap(page, { width: 749, height: 396 });
-      // 100% without scaling, never more; 80% at 125% (a hair above: the library rounds the margin of
-      // the framing down to whole px).
       const floor = Math.min(1, 1 / scale);
       const zoom = await zoomOf(map);
       expect(zoom).toBeGreaterThanOrEqual(floor);
@@ -492,8 +446,6 @@ for (const scale of [1, 1.25])
 test('a small window frames every column, also when the second one starts far down', async ({
   page,
 }) => {
-  // Eight files in a cycle fill the first column; the folder they all reference sits beside its middle,
-  // below what a low window shows of the first rows.
   const root = join(mkdtempSync(join(tmpdir(), 'aae-folder-room-')), 'cycle');
   const files = Array.from({ length: 8 }, (_, i) => `step-${i}.md`);
   summed(
@@ -510,10 +462,8 @@ test('a small window frames every column, also when the second one starts far do
   const second = (await map
     .locator('.react-flow__node-file', { has: page.locator('strong', { hasText: /^tools$/ }) })
     .boundingBox())!;
-  // The place of the cards of the second column is inside the area, left and right.
   expect(second.x).toBeGreaterThanOrEqual(area.x);
   expect(second.x + second.width).toBeLessThanOrEqual(area.x + area.width + 1);
-  // Its card is below the rows in view, reached by dragging.
   expect(await outOfView(map)).toBe(true);
   const found = await room(map);
   expect([found.numberNumber, found.numberCard, found.cardCard, found.astray]).toEqual([

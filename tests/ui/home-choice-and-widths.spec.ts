@@ -6,11 +6,6 @@ import { join } from 'node:path';
 import { expectSummaryProjects, sessionHeaders, writeTree } from './helpers';
 import { runMoreAction, runProjectsAction } from './more-menu';
 
-// The project chosen on Home is the view on the screen, and the tree switches to the others, which stay open;
-// the view of a project has no ×; the inspector grows until the centre keeps 320 px; the class column of the
-// Structure never runs over the numbers beside it.
-
-/** Three small projects and a fourth with a folder of its own AGENTS.md and CLAUDE.md that points far. */
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-choice-'));
   const files: Record<string, string> = {};
@@ -18,13 +13,11 @@ function fixture() {
     files[`${name}/AGENTS.md`] = `# ${name}\n[Guia](docs/guia.md)\n`;
     files[`${name}/docs/guia.md`] = '# Guia\n';
   }
-  // 113 distinct files outside the folder, so that "points to" has three digits beside a long class.
   const note = (i: number) => `notas/n-${String(i).padStart(3, '0')}.md`;
   files['alfa/modulo/AGENTS.md'] =
     '# Módulo\n' + Array.from({ length: 113 }, (_, i) => `- [n](../${note(i)})\n`).join('');
   files['alfa/modulo/CLAUDE.md'] = '# Módulo\n[agents](AGENTS.md)\n';
   for (let i = 0; i < 113; i++) files[`alfa/${note(i)}`] = '# N\n';
-  // A folder whose long name leaves its item count no room in a narrow view.
   files['alfa/uma-pasta-com-um-nome-bem-comprido-que-nao-cabe/a.md'] = '# A\n';
   files['alfa/uma-pasta-com-um-nome-bem-comprido-que-nao-cabe/b.md'] = '# B\n';
   files['alfa/docs/longo.md'] =
@@ -34,14 +27,12 @@ function fixture() {
   return { base, alfa: at('alfa'), beta: at('beta'), gama: at('gama'), delta: at('delta') };
 }
 
-/** Only these projects open, in this order; `closed` saved but closed. */
 async function only(page: Page, open: string[], closed: string[] = []) {
   const headers = await sessionHeaders(page);
   const call = async (operation: string, data: object) =>
     expect((await page.request.post(`/api/${operation}`, { headers, data })).ok()).toBe(true);
   const workspace = await (await page.request.get('/api/workspace', { headers })).json();
   for (const root of workspace.roots) await call('close', { path: root.path });
-  // What earlier tests left saved goes, so that names repeat nowhere.
   for (const item of workspace.savedCases)
     if (![...open, ...closed].includes(item.path)) await call('forget', { path: item.path });
   for (const path of closed) {
@@ -56,13 +47,11 @@ const row = (page: Page, path: string) =>
 const pane = (page: Page, path: string) =>
   page.locator(`.map-workspace > .scope-pane[data-scope="${path}"]`);
 const home = (page: Page) => page.getByRole('button', { name: 'Início', exact: true });
-/** The name of the project whose view the centre shows, and how many things the centre shows. */
 const shown = (page: Page) =>
   page.locator('.map-workspace').evaluate((centre) => ({
     view: centre.querySelector<HTMLElement>('.scope-pane')?.dataset.scope?.split('/').at(-1),
     panes: centre.children.length,
   }));
-/** Another open project, chosen in the tree. */
 const fromTree = (page: Page, name: string) =>
   page.getByRole('button', { name: `Voltar ao projeto ${name}`, exact: true }).click();
 
@@ -85,18 +74,15 @@ test('Home: a click on a project shows its view; the others stay open, and the t
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setViewportSize({ width: 1512, height: 694 });
   const paths = fixture();
-  // Two projects: a click on beta shows beta, never alfa beside it.
   await only(page, [paths.alfa, paths.beta]);
   await page.goto('/');
   await row(page, paths.beta).click();
   await expect(pane(page, paths.beta)).toBeVisible();
   expect(await shown(page)).toEqual({ view: 'beta', panes: 1 });
-  // Both still read: the Summary counts two projects, and the tree has both.
   await expectSummaryProjects(page, 2);
   await expect(page.locator('[data-root-header]')).toHaveCount(2);
   await expect(page.locator('.workspace-view-strip')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('home-choice-two.png') });
-  // Three projects: each click shows the one clicked, also after going back to Home.
   await only(page, [paths.alfa, paths.beta, paths.gama]);
   await page.reload();
   await row(page, paths.gama).click();
@@ -106,11 +92,9 @@ test('Home: a click on a project shows its view; the others stay open, and the t
   await row(page, paths.alfa).click();
   await expect(pane(page, paths.alfa)).toBeVisible();
   expect(await shown(page)).toEqual({ view: 'alfa', panes: 1 });
-  // The same project again: the same view.
   await home(page).click();
   await row(page, paths.alfa).click();
   expect(await shown(page)).toEqual({ view: 'alfa', panes: 1 });
-  // The tree switches to gama, with the folder chosen there kept when alfa comes back.
   await page
     .getByRole('region', { name: 'Estrutura de alfa' })
     .locator('.structure-open', { hasText: 'docs' })
@@ -121,7 +105,6 @@ test('Home: a click on a project shows its view; the others stay open, and the t
   await page.getByRole('button', { name: 'Voltar seleção', exact: true }).click();
   await expect(pane(page, paths.alfa)).toBeVisible();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('docs');
-  // A saved and closed project opened from Home follows the same rule, once its reading arrives.
   await only(page, [paths.alfa, paths.beta], [paths.delta]);
   await page.reload();
   await row(page, paths.delta).click();
@@ -137,7 +120,6 @@ test('the view of a project has no ×; a filter opened as a view keeps its ×, w
 }) => {
   await page.setViewportSize({ width: 1512, height: 694 });
   const paths = fixture();
-  // A filter saved with a `conventions` field still loads.
   const filter = {
     id: 'choice-filter',
     name: 'Guia de beta',
@@ -155,14 +137,12 @@ test('the view of a project has no ×; a filter opened as a view keeps its ×, w
   await only(page, [paths.alfa, paths.beta]);
   await page.goto('/');
   await row(page, paths.alfa).click();
-  // Inside the folder with its own AGENTS.md: still the view of alfa.
   await page
     .getByRole('region', { name: 'Estrutura de alfa' })
     .locator('.structure-open', { hasText: 'modulo' })
     .click();
   await expect(pane(page, paths.alfa)).toBeVisible();
   expect(await shown(page)).toEqual({ view: 'alfa', panes: 1 });
-  // No ×, by any name: neither forget nor close.
   await expect(
     pane(page, paths.alfa).getByRole('button', { name: /Excluir|Esquecer|Forget|Close|Fechar/ }),
   ).toHaveCount(0);
@@ -170,7 +150,6 @@ test('the view of a project has no ×; a filter opened as a view keeps its ×, w
     page.getByRole('button', { name: /^(Minimizar|Restaurar|Fechar) vista/ }),
   ).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('project-view-no-close.png') });
-  // A filter opened as a view keeps its ×, which closes it and forgets nothing.
   await page.getByRole('button', { name: 'Filtros do mapa' }).click();
   await page
     .getByRole('dialog', { name: 'Filtros do mapa' })
@@ -184,7 +163,6 @@ test('the view of a project has no ×; a filter opened as a view keeps its ×, w
   await expect(pane(page, paths.alfa)).toBeVisible();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('modulo');
   await expectSummaryProjects(page, 2);
-  // Forgetting stays on Home and in Abrir projeto.
   await runProjectsAction(page, 'Abrir projeto');
   await expect(
     page
@@ -200,7 +178,6 @@ test('the view of a project has no ×; a filter opened as a view keeps its ×, w
   ).toBeVisible();
 });
 
-/** Widths of the inspector, the centre and the explorer, and whether the page scrolls sideways. */
 const widths = (page: Page) =>
   page.evaluate(() => {
     const width = (selector: string) =>
@@ -220,7 +197,6 @@ async function openLongFile(page: Page) {
     await structure.locator('.structure-open', { hasText: 'docs' }).first().click();
   await structure.locator('.structure-open', { hasText: 'longo.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('longo.md');
-  // Measured once the inspector stopped sliding in.
   await expect
     .poll(() => page.locator('.inspector').evaluate((element) => element.getAnimations().length))
     .toBe(0);
@@ -238,7 +214,6 @@ test('inspector: the divider passes 640 px and stops where the centre keeps 320 
   const separator = page.getByRole('separator', { name: 'Largura do inspetor' });
   const before = await widths(page);
   expect(before.inspector).toBe(580);
-  // The room: the window less the explorer, the dividers and the centre's 320 px.
   const max = 1512 - before.explorer - 320 - 2;
   await expect(separator).toHaveAttribute('aria-valuemax', String(max));
   const handle = (await separator.boundingBox())!;
@@ -255,7 +230,6 @@ test('inspector: the divider passes 640 px and stops where the centre keeps 320 
   await expect(separator).toHaveAttribute('aria-valuenow', String(max));
   expect(await saved(page)).toBe(max);
   await page.screenshot({ path: test.info().outputPath('inspector-widest.png') });
-  // Keyboard: Home goes to the minimum, an arrow 20 px, End back to the room of the window.
   await separator.focus();
   await page.keyboard.press('Home');
   await expect(separator).toHaveAttribute('aria-valuenow', '260');
@@ -263,7 +237,6 @@ test('inspector: the divider passes 640 px and stops where the centre keeps 320 
   await expect(separator).toHaveAttribute('aria-valuenow', '280');
   await page.keyboard.press('End');
   await expect(separator).toHaveAttribute('aria-valuenow', String(max));
-  // Without the explorer, the inspector may take its width too.
   await page.keyboard.press('Control+b');
   await expect(page.locator('.explorer')).toBeHidden();
   await expect(separator).toHaveAttribute('aria-valuemax', String(1512 - 320 - 2));
@@ -271,7 +244,6 @@ test('inspector: the divider passes 640 px and stops where the centre keeps 320 
   await page.keyboard.press('End');
   await expect.poll(async () => (await widths(page)).inspector).toBe(1512 - 320 - 2);
   expect((await widths(page)).center).toBeGreaterThanOrEqual(320);
-  // The editor and its name line fit a wide inspector: the line of actions never leaves it.
   const actions = await page.locator('.inspector .inspector-head').evaluate((line) => ({
     right: line.querySelector('.inspector-close')!.getBoundingClientRect().right,
     inspector: line.closest('.inspector')!.getBoundingClientRect().right,
@@ -304,7 +276,6 @@ test('inspector: a saved width larger than the window is drawn within it, never 
     [1920, 1080],
   ]) {
     await page.setViewportSize({ width, height });
-    // The centre keeps its 320 px and the inspector takes the rest (once the resize arrived).
     await expect
       .poll(async () => Math.floor((await widths(page)).center / 10), `${width}: the centre`)
       .toBe(32);
@@ -315,10 +286,7 @@ test('inspector: a saved width larger than the window is drawn within it, never 
     await expect(separator).toHaveAttribute('aria-valuemax', String(now.inspector));
     expect(await saved(page), `${width}: the preference stays`).toBe(3000);
   }
-  // The compact window: one side panel at a time, the inspector opened again by a click on the file, and
-  // at most 44% of the window, as before (its map keeps the room its header is laid out for).
   await page.setViewportSize({ width: 749, height: 396 });
-  // Entering the compact window closes both side panels; a click on the selected file opens the inspector.
   await expect(page.locator('.inspector')).toHaveCount(0);
   await openLongFile(page);
   await expect(page.locator('.explorer')).toBeHidden();
@@ -333,16 +301,13 @@ test('inspector: a saved width larger than the window is drawn within it, never 
   await expect(page.getByRole('button', { name: 'Início', exact: true })).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath('inspector-compact.png') });
   expect(await saved(page)).toBe(3000);
-  // After a reload the saved width is read again as it was.
   await page.reload();
   expect(await saved(page)).toBe(3000);
 });
 
-/** Pairs of neighbouring cells of a Structure row whose drawn content overlaps, in px (none: []). */
 async function overlaps(line: Locator) {
   return line.evaluate((row) => {
     const cells = [...row.children].filter((cell) => getComputedStyle(cell).display !== 'none');
-    // A cell is drawn where its own box and every descendant box are (an overflowing label included).
     const extent = (cell: Element) => {
       let left = cell.getBoundingClientRect().left,
         right = cell.getBoundingClientRect().right;
@@ -375,7 +340,6 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
   await page.setViewportSize({ width: 1512, height: 694 });
   await page.goto('/');
   await row(page, paths.alfa).click();
-  // A window of 1100 px with the inspector at its widest leaves the view its least width.
   await page.setViewportSize({ width: 1100, height: 694 });
   await runMoreAction(page, 'Mostrar inspetor');
   const separator = page.getByRole('separator', { name: 'Largura do inspetor' });
@@ -385,16 +349,11 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
   const line = pane(page, paths.alfa).locator('.structure-row', { hasText: 'modulo' });
   await expect(line.locator('.structure-own-entry')).toHaveText('instruções próprias');
   await expect(line.locator('.structure-count').first()).toHaveText(/113/);
-  // The view beside the inspector in 1512 px: no cell is drawn over its neighbour (the class column must not run over the "points to" number).
   expect(await overlaps(line)).toEqual([]);
   await line.screenshot({ path: test.info().outputPath('structure-class-beside-inspector.png') });
-  // The class fits here, with the names of the files in its tooltip; where it is cut (below), with an
-  // ellipsis, the tooltip has the whole text first.
   const label = line.locator('.structure-own-entry');
   const labelCut = () =>
     label.evaluate((element) => [
-      // Cut, on the screen and with room for some of its text (with none, the folder's name has the
-      // tooltip).
       element.scrollWidth > element.clientWidth &&
         element.clientWidth > 24 &&
         element.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
@@ -407,28 +366,22 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
     'Pasta com instruções próprias: AGENTS.md e CLAUDE.md',
   );
   const labelCuts: string[] = [];
-  // A class shown whole has no tooltip repeating it.
   const kind = pane(page, paths.alfa).locator('.structure-kind');
   await expect(kind).toHaveText('Instruções');
   await kind.hover();
   await expect(kind).not.toHaveAttribute('title');
-  // Any width of the window, with the inspector and without it, and the compact one. Along the way, the
-  // count of items of the folder with a long name is cut: in part, its tooltip says it whole; with no room
-  // at all, the tooltip of the folder's name says it.
   const folderRow = pane(page, paths.alfa).locator('.structure-row', { hasText: 'uma-pasta-com' });
   const items = folderRow.locator('.structure-items');
   await expect(folderRow.locator('.structure-open')).toHaveAttribute('title', / · 2 itens$/);
   const cuts: string[] = [];
   for (const views of ['inspector', 'alone']) {
     if (views === 'alone') await runMoreAction(page, 'Recolher inspetor');
-    // Below 1024 px the window is compact, which closes the inspector.
     for (const width of [1000, 1100, 1200, 1300, 1400, 1512, 1700, 1920]) {
       if (views === 'inspector' && width < 1024) continue;
       await page.setViewportSize({ width, height: 694 });
       await expect(page.locator('.inspector')).toHaveCount(views === 'inspector' ? 1 : 0);
       expect(await overlaps(line), `${views} views, ${width} px`).toEqual([]);
       if ((await labelCut())[0]) {
-        // The pointer coming in, as React reads it (a hover here waits on the layout of the views).
         await label.dispatchEvent('mouseover');
         await expect(label, `${views} views, ${width} px`).toHaveAttribute(
           'title',
@@ -448,8 +401,6 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
     }
   }
   expect(labelCuts.length, 'widths that cut the class').toBeGreaterThan(0);
-  // The count gives way so fast (it shrinks before the name) that a width cutting it in part is rare;
-  // the folder's tooltip has it in any case. Written down for the record of the run.
   test
     .info()
     .annotations.push({ type: 'count cut in part', description: cuts.join(', ') || 'none' });
@@ -458,14 +409,12 @@ test('Structure: a long class is cut inside its column, whole in its tooltip, an
   await pane(page, paths.alfa)
     .locator('.structure-view')
     .screenshot({ path: test.info().outputPath('structure-compact.png') });
-  // The headers of the same columns do not run over each other either.
   await page.setViewportSize({ width: 1512, height: 694 });
   expect(
     await overlaps(pane(page, paths.alfa).locator('.structure-columns .structure-grid')),
   ).toEqual([]);
 });
 
-/** The centre scrolls sideways, and the controls of the view drawn outside it (none: []). */
 async function centreOverflow(page: Page) {
   return page.evaluate(() => {
     const centre = document.querySelector('.map-workspace')!;
@@ -499,19 +448,16 @@ test.describe('1512×671 at 125%', () => {
     await row(page, paths.alfa).click();
     await openLongFile(page);
     const explorer = (await widths(page)).explorer;
-    // The inspector goes until the centre keeps 320 px.
     await separatorOf(page).focus();
     await page.keyboard.press('End');
     const single = 1512 - explorer - 320 - 2;
     await expect(separatorOf(page)).toHaveAttribute('aria-valuenow', String(single));
     expect(await saved(page)).toBe(single);
     expect(await centreOverflow(page)).toEqual([]);
-    // Another project chosen in the tree: the same room.
     await fromTree(page, 'beta');
     await expect(pane(page, paths.beta)).toBeVisible();
     expect(await aria(page)).toBe(single);
     expect(await centreOverflow(page)).toEqual([]);
-    // With a tool open below, too.
     await page
       .locator('.dock-tools')
       .getByRole('button', { name: 'Auditoria', exact: true })
@@ -523,12 +469,10 @@ test.describe('1512×671 at 125%', () => {
       .locator('.dock-tools')
       .getByRole('button', { name: 'Auditoria', exact: true })
       .click();
-    // A narrower window: the inspector is drawn narrower, the saved width stays.
     await fromTree(page, 'alfa');
     await page.setViewportSize({ width: 1024, height: 700 });
     await expect.poll(async () => (await widths(page)).center).toBeGreaterThanOrEqual(320);
     expect(await centreOverflow(page)).toEqual([]);
-    // The compact window: the inspector at most 44% of the window, its buttons not crowded.
     await page.setViewportSize({ width: 749, height: 396 });
     await expect(page.locator('.inspector')).toHaveCount(0);
     expect(await centreOverflow(page)).toEqual([]);
@@ -549,7 +493,6 @@ test('a choice on Home still being read gives way to what the user does meanwhil
   await page.setViewportSize({ width: 1512, height: 694 });
   const paths = fixture();
   await only(page, [paths.alfa, paths.beta], [paths.delta]);
-  // The reading of a closed project takes a while (held here for 4 s).
   let held = 0;
   await page.route('**/api/open', async (route) => {
     if (held) await new Promise((resolve) => setTimeout(resolve, held));
@@ -558,19 +501,16 @@ test('a choice on Home still being read gives way to what the user does meanwhil
   await page.goto('/');
   held = 4000;
   await row(page, paths.delta).click();
-  // Meanwhile the user opens a file of alfa found by Ctrl+K.
   await page.keyboard.press('Control+k');
   await page.getByLabel('Buscar arquivos').fill('docs/longo.md');
   await page.locator('.search-results button', { hasText: 'longo.md' }).first().click();
   await expect(pane(page, paths.alfa)).toBeVisible();
-  // The reading arrives: delta joins the tree, and the view stays where the user went.
   await expect(page.locator(`[data-root-header="${paths.delta}"]`)).toHaveCount(1, {
     timeout: 15000,
   });
   await page.waitForTimeout(300);
   expect(await shown(page)).toEqual({ view: 'alfa', panes: 1 });
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('longo.md');
-  // Without anything in between, the same slow reading ends on delta.
   await only(page, [paths.alfa, paths.beta], [paths.delta]);
   held = 0;
   await page.reload();
@@ -601,7 +541,6 @@ test('Voltar, Avançar and Alt+← from Home show the view as it was left', asyn
   await home(page).click();
   await page.keyboard.press('Alt+ArrowLeft');
   await expect(pane(page, paths.beta)).toBeVisible();
-  // The view keeps its mode: beta on its Mapa, Home, and back.
   await page.getByRole('button', { name: 'Mapa de beta', exact: true }).click();
   await home(page).click();
   await back.click();

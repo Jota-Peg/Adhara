@@ -1,4 +1,3 @@
-"""The document snapshot of one root: bounded, read-only and never following links."""
 import os
 from pathlib import Path
 import sys
@@ -47,7 +46,6 @@ class DocSnapshotTests(unittest.TestCase):
         outside = Path(self.temp.name) / 'outside'
         (outside / 'nested').mkdir(parents=True)
         (outside / 'nested' / 'AGENTS.md').write_text('Unreviewed')
-        # Simulate replacement after root validation, before snapshot read.
         container.rename(Path(self.temp.name) / 'original-container')
         container.symlink_to(outside, target_is_directory=True)
         with self.assertRaises(OSError):
@@ -92,8 +90,6 @@ class DocSnapshotTests(unittest.TestCase):
 
 
 class ReadDocumentWalkTests(unittest.TestCase):
-    """The walk of `_read_document` from `/`, and the descriptor it opens for the last component."""
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -102,8 +98,6 @@ class ReadDocumentWalkTests(unittest.TestCase):
         (self.base / 'inner' / 'file.md').write_text('read from the root\n')
 
     def test_relative_root_is_read_from_slash_dropping_its_first_part(self):
-        # Callers pass an absolute root. A relative one is never resolved against the cwd:
-        # its first part counts as the anchor, and every folder of the relative path is walked.
         below_slash = str(self.base / 'inner' / 'file.md').lstrip('/')
         for root in ('', '.', 'ignored'):
             self.assertEqual(doc_snapshot._read_document(root, below_slash), 'read from the root\n')

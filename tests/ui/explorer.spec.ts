@@ -52,7 +52,6 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
     '# Memory instructions\n[Context](context.md)\n',
   );
   const before = readFileSync(join(project, 'AGENTS.md'), 'utf8');
-  // A slow initial folder listing must not overwrite a path typed by the user.
   await page.route(
     (url) => url.pathname === '/api/directories' && url.searchParams.get('path') === home,
     async (route) => {
@@ -64,8 +63,6 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(project);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-  // Opening selects no file; clicking AGENTS.md in the structure selects it and opens the inspector (the
-  // list stays); the switch shows its map.
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
@@ -80,7 +77,6 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
   await page.screenshot({ path: test.info().outputPath('workspace.png') });
-  // "Definir como A/B", in the "…" next to Editar, without opening "Detalhes".
   await expect(page.locator('.file-details')).toHaveCount(0);
   await setAs(page, 'A');
   await page.getByLabel('Arquivo de destino B').fill(join(project, 'tools/search.md'));
@@ -108,7 +104,6 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
     })
     .toBe('Revisar as fontes deste agente.');
   await page.reload();
-  // The reload opens on Home, the list of projects: the tree is in the project.
   await enterProject(page);
   await page.locator('.explorer').getByTitle(join(project, 'AGENTS.md'), { exact: true }).click();
   await page.getByRole('button', { name: 'Anotações', exact: true }).click();
@@ -120,14 +115,12 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(join(project, 'memory'));
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-  // The tree says the containment of the nested project; its view has no label of its own for it.
   await expect(page.locator('.root-meta').last()).toContainText('+1 nível');
   await expect(page.locator(`.scope-pane[data-scope="${join(project, 'memory')}"]`)).toHaveCount(1);
   await expect(page.locator('.scope-parent')).toHaveCount(0);
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByLabel('Caminho da pasta').fill(project);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-  // Reopening an open root selects its folder, not a file.
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('research-agent');
   await page.locator('.tree-item', { hasText: 'context.md' }).last().click();
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
@@ -154,7 +147,6 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   expect(readFileSync(join(folder, 'created-architecture/agent/assistente.md'), 'utf8')).toContain(
     '../tool/pesquisa.md',
   );
-  // The created project is only Markdown: the new file is in the tree, and there is no manifest.
   const created = page.getByRole('listitem', { name: 'Projeto created-architecture' });
   await created.getByRole('button', { name: 'Expandir pasta tool' }).click();
   await expect(created.getByRole('button', { name: 'pesquisa.md' })).toBeVisible();
@@ -171,14 +163,12 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
       ),
     )
     .toBe(true);
-  // The compact top bar keeps the menus within reach.
   await expect(menuButton(page, 'Projetos')).toBeInViewport({ ratio: 1 });
   await expect(menuButton(page, 'Mais')).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: test.info().outputPath('compact-window.png') });
   expect(errors).toEqual([]);
 });
 
-/** Bounded read-only inventory of a real copy: type, size, mtime and (within budget) sha256. */
 function copyInventory(root: string) {
   const MAX_ENTRIES = 5000;
   const MAX_HASHED_FILE = 1 << 20;
@@ -198,7 +188,6 @@ function copyInventory(root: string) {
     const info = lstatSync(full);
     if (info.isDirectory()) {
       rows[path || '.'] = `d:${info.mtimeMs}`;
-      // Heavy folders keep their own mtime but are not descended.
       if (path && ['.git', 'node_modules'].includes(basename(path))) continue;
       for (const name of readdirSync(full).sort().reverse())
         pending.push(path ? join(path, name) : name);
@@ -236,7 +225,6 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
   expect(existsSync(candidate), 'AAE_REAL_COPY must point to an existing directory').toBe(true);
   expect(statSync(candidate).isDirectory(), 'AAE_REAL_COPY must be a directory').toBe(true);
   const root = realpathSync(candidate);
-  // A copy never lives inside a path the maintainer protected.
   for (const raw of (process.env.AAE_PROTECTED_PATHS ?? '').split(delimiter)) {
     if (!raw.trim()) continue;
     const entry = raw === '~' || raw.startsWith('~/') ? join(homedir(), raw.slice(1)) : raw;
@@ -264,7 +252,6 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
   type Edge = { source: string; target: string };
   const model = await workspace();
   const opened = model.roots.find((r: { path: string }) => r.path === root);
-  // The entry is discovered, never named: the first AGENTS.md/CLAUDE.md of the reading.
   const entry: string | undefined = opened.entries[0];
   expect(entry, 'A cópia precisa de um AGENTS.md ou CLAUDE.md').toBeTruthy();
   expect(['AGENTS.md', 'CLAUDE.md']).toContain(basename(entry!));
@@ -274,7 +261,6 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
     .map((edge) => nodes.get(edge.target))
     .find((node) => node && node.status === 'resolved' && inside(node.id, root));
   expect(reference, 'A entrada precisa de ao menos uma referência resolvida na cópia').toBeTruthy();
-  // Opening selects no file (structure first): the entry is chosen here, by the search.
   await expect(page.getByRole('region', { name: `Estrutura de ${basename(root)}` })).toBeVisible({
     timeout: 30000,
   });
@@ -297,7 +283,6 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
     await showAudit(page, 'Avisos', 'limit');
     await expect(page.locator('.audit-content')).toContainText('limite');
   }
-  // Hierarchy: a direct child folder opened as a second root is shown one level below.
   const nested = (opened.entries as string[]).find((path) => dirname(path) !== root);
   const child = nested
     ? join(root, relative(root, nested).split('/')[0])
@@ -392,7 +377,6 @@ test('search: a path cut at the start ends in an ellipsis and keeps its end, a s
   await page.request.post('/api/open', { headers, data: { path: root } });
   await page.goto('/');
   await enterProject(page, 'caminhos');
-  /** The path line of each row: how it is cut and where its text sits in it. */
   const paths = (selector: string) =>
     page.locator(selector).evaluateAll((lines) =>
       lines.map((line) => {
@@ -403,7 +387,6 @@ test('search: a path cut at the start ends in an ellipsis and keeps its end, a s
           path: line.textContent,
           form: [style.display, style.overflow, style.textOverflow, style.direction].join(' '),
           cut: line.scrollWidth > line.clientWidth,
-          // The start of the text at the left edge, or its end at the right edge.
           start: Math.abs(text.left - box.left) <= 1,
           end: Math.abs(text.right - box.right) <= 1,
         };
@@ -454,8 +437,6 @@ test('Skills and agents: under the name of each project when more than one is op
   await enterProject(page, 'alfa');
   await page.locator('.explorer .small-tabs button', { hasText: /^Skills/ }).click();
   const list = page.locator('.object-list');
-  // The same skill in two projects: each under the name of its project, the path of the project in the
-  // tooltip of the name.
   await expect(list.locator('.object-project')).toHaveText(['alfa', 'beta']);
   await expect(list.locator('.object-project').first()).toHaveAttribute('title', roots[0]);
   await expect(list.locator('button')).toHaveCount(4);
@@ -471,8 +452,6 @@ test('Skills and agents: under the name of each project when more than one is op
     }
   }
   await list.screenshot({ path: test.info().outputPath('objects-by-project.png') });
-  // The Structure of alfa: docs sums the observation of guia.md, with its words in the tooltip; .claude,
-  // without observations, has none.
   await page.locator('.explorer .small-tabs button', { hasText: /^Arquivos/ }).click();
   const structure = page.getByRole('region', { name: 'Estrutura de alfa' });
   const folder = (name: string) =>

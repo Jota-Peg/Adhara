@@ -15,9 +15,6 @@ import {
 } from './helpers';
 import { runMoreAction } from './more-menu';
 
-// Two references on one line (an ambiguous one and a missing one): each observation opens its own
-// evidence. The footer count of unresolved destinations opens the audit on the references without a
-// resolved destination, and the note says how the two counts differ.
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-observation-evidence-'));
   const tree: Record<string, string> = {
@@ -33,7 +30,6 @@ function fixture() {
   return join(base, 'loja');
 }
 
-/** Text color against the first opaque background up the tree. */
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -59,7 +55,6 @@ test('observations: each reference of a line opens its own evidence, and the foo
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // The Summary and the search count the same thing: distinct destinations that are not inventoried files.
   expect((await scanCounts(page)).listed).toBe(4);
   await expectSummaryRow(page, 'references', 'unresolved', '5');
   await page.keyboard.press('Control+k');
@@ -67,14 +62,12 @@ test('observations: each reference of a line opens its own evidence, and the foo
   await expect(page.locator('.search-unresolved summary')).toHaveText('5 citados não encontrados');
   await page.getByLabel('Limpar busca').click();
 
-  // The Summary's count opens the audit on the references without a resolved destination.
   await openSummary(page, 'references');
   const link = summaryRow(page, 'unresolved').getByRole('button', {
     name: 'Citados não encontrados',
   });
   await expect(link).not.toHaveAttribute('title');
   await link.click();
-  // Every level, with the type that gathers them.
   await expect(auditTab(page, 'Todas')).toHaveAttribute('aria-selected', 'true');
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 6');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('unresolved-targets');
@@ -83,21 +76,14 @@ test('observations: each reference of a line opens its own evidence, and the foo
   ).toHaveText('Referências sem destino encontrado (6)');
   await openAllAuditFiles(page);
   await expect(auditRows(page)).toHaveCount(6);
-  // The footer counts distinct destinations and the list counts references: why they differ is in the user
-  // guide, not under the list.
   await expect(page.locator('.audit-counting')).toHaveCount(0);
   await expect(page.locator('.unresolved-note')).toHaveCount(0);
 
-  // SKILL.md:7 cites checklist.md (ambiguous) and notas.md (missing): each opens its own evidence.
-  // The line number opens the file at the line.
   await auditRow(page, 'checklist.md').locator('.file-observation-line').click();
   await expect(page.locator('.inspector h2')).toHaveText('SKILL.md');
-  // The path is said once, in the header; the text below is this file's.
   await expect(page.locator('.inspector .inspector-head h2')).toHaveAttribute('title', skill);
   await expect(page.locator('.source-path')).toHaveCount(0);
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '7');
-  // The line at the foot of the text names the observation opened, not the other one of the same line,
-  // with its way out.
   const foot = page.locator('.inspector .inspector-band');
   const named = foot.locator('.editor-status-text .editor-motive');
   await expect(named).toContainText('checklist.md');
@@ -125,14 +111,12 @@ test('observations: each reference of a line opens its own evidence, and the foo
   await expect(page.locator('.evidence-item')).toHaveCount(1);
   await expect(page.locator('.evidence-item')).toContainText('[notas](notas.md)');
 
-  // Back to the ambiguous one: its name again, not the missing reference of the same line.
   await auditRow(page, 'checklist.md').locator('.file-observation-line').click();
   await expect(named).toContainText('checklist.md');
   await foot.getByRole('button', { name: 'Limpar destaque' }).click();
   await expect(page.locator('.highlight-line')).toHaveCount(0);
   await expect(foot).toHaveCount(0);
 
-  // A missing destination cited on several lines: the chosen observation opens its own line.
   await showAudit(page, 'Problemas', 'broken');
   await expect(auditRows(page)).toHaveCount(4);
   await auditRow(page, 'docs/deploy.md').first().locator('.file-observation-line').click();

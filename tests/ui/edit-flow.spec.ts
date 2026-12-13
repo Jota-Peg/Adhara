@@ -20,9 +20,6 @@ import {
   startEditing,
 } from './edit-helpers';
 
-// Editing a document from the inspector: the permission asked once per project, the editor at the line of
-// the observation with only the destination selected, the direct save, the reading after it (the
-// observation goes away), the differences, the undo, and the bottom bar that says editing is on.
 const files = {
   'AGENTS.md': '# Projeto\n[Guia](docs/guia.md)\n[Config](config.json)\n',
   'docs/guia.md': '# Guia\n\nPrimeiro passo.\n\nLeia [o anexo](anexo-ausente.md) depois.\n\nFim.\n',
@@ -49,12 +46,10 @@ test('edit: the permission once per project, the editor at the observation, a di
   const guide = join(root, 'docs/guia.md');
   const cleanup = await openForEditing(page, root);
   try {
-    // Read-only by default: the bottom bar has no editing, and nothing edits until asked.
     const bar = page.locator('.status-bar');
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
     await expect(page.locator('.file-editor')).toHaveCount(0);
 
-    // A JSON file that no harness names: Editar is unavailable, with the names it takes.
     await selectFile(page, join(root, 'config.json'));
     const edit = page.locator('.inspector .edit-button');
     await expect(edit).toHaveAttribute('aria-disabled', 'true');
@@ -62,11 +57,9 @@ test('edit: the permission once per project, the editor at the observation, a di
       'title',
       'config.json não é editável aqui: dos arquivos JSON, o app edita .mcp.json, hooks.json, mcp.json, mcp_config.json, permissions.json, sandbox.json, settings.json, settings.local.json',
     );
-    // Unavailable (aria-disabled, so the tooltip stays): a click does nothing.
     await edit.click({ force: true });
     await expect(permissionDialog(page)).toHaveCount(0);
 
-    // The observation from the Auditoria: the file at line 5, the destination written there marked.
     await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
     await showAudit(page, 'Problemas');
     await auditRow(page, 'anexo-ausente.md').first().locator('.file-observation-line').click();
@@ -74,27 +67,23 @@ test('edit: the permission once per project, the editor at the observation, a di
     const center = await page.locator('.breadcrumbs').textContent();
     const mode = await page.locator('#top-view-mode [aria-pressed="true"]').textContent();
 
-    // Editar asks first, with the project's name and how many files it allows; Cancel has the focus.
     await expect(edit).not.toHaveAttribute('aria-disabled');
     await edit.click();
     const dialog = permissionDialog(page);
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(
-      // What is known, never a promise: the server may still refuse some of them.
       'Até 3 arquivos Markdown ou JSON, e alguns são instruções, comandos, skills ou hooks: o que for gravado neles passa a valer para os agentes e pode fazê-los executar comandos.',
     );
     await expect(dialog).toContainText(
       'A permissão fica ligada neste projeto; o app não guarda versões anteriores.',
     );
     await expect(dialog.getByRole('button', { name: 'Cancelar', exact: true })).toBeFocused();
-    // Esc closes it, and nothing was enabled.
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
     await expect(page.locator('.file-editor')).toHaveCount(0);
 
-    // Allowed: the editor opens on this file, at line 5, with only the destination selected.
     const text = await startEditing(page, 'guia.md', { allow: true });
     await expect(text).toBeFocused();
     expect(await selection(page, 'guia.md')).toEqual({
@@ -102,14 +91,10 @@ test('edit: the permission once per project, the editor at the observation, a di
       start: readFileSync(guide, 'utf8').indexOf('anexo-ausente.md'),
       end: readFileSync(guide, 'utf8').indexOf('anexo-ausente.md') + 'anexo-ausente.md'.length,
     });
-    // The line and column are state: in the bottom bar.
     await expect(page.locator('.status-bar [data-key="cursor"]')).toHaveText('Linha 5, coluna 16');
-    // One click changes one thing: the center did not move.
     await expect(page.locator('.breadcrumbs')).toHaveText(center!);
-    // The bar says editing is on, and so does the mode of the scan summary.
     await expect(bar.locator('[data-key="editing"]')).toHaveText('Edição ligada: projeto');
 
-    // Typing replaces only the destination; Ctrl+S saves directly.
     await page.keyboard.type('certo.md');
     await expect(bar.locator('[data-key="editing"]')).toHaveText(
       'Edição ligada: projeto · 1 não gravado',
@@ -120,15 +105,11 @@ test('edit: the permission once per project, the editor at the observation, a di
     expect(readFileSync(guide, 'utf8')).toBe(
       '# Guia\n\nPrimeiro passo.\n\nLeia [o anexo](certo.md) depois.\n\nFim.\n',
     );
-    // The reading after the save: the observation corrected went away, the editor stayed. With the list
-    // closed the state line says it; the list keeps its line, marked resolved, and while the list is open
-    // the state line does not say it too.
     await expect(outcomeText(page)).toContainText('Gravado · +1 −1 · L5 resolvida');
     const list = await openObservations(page);
     await expect(list.locator('.file-observation-resolved')).toHaveText('resolvida');
     await expect(outcomeText(page)).toContainText('Gravado · +1 −1');
     await expect(outcomeText(page)).not.toContainText('L5 resolvida');
-    // A state is said by its words: no check mark before "Gravado" nor before "resolvida".
     await expect(outcome(page).locator('svg.lucide-check')).toHaveCount(0);
     await expect(list.locator('.file-observation-resolved svg')).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -138,7 +119,6 @@ test('edit: the permission once per project, the editor at the observation, a di
     await expect(bar.locator('[data-key="editing"]')).toHaveText('Edição ligada: projeto');
     await expect(page.locator('.breadcrumbs')).toHaveText(center!);
     await expect(page.locator('#top-view-mode [aria-pressed="true"]')).toHaveText(mode!);
-    // Alterações lists the file as changed, from the same reading.
     await page.getByRole('button', { name: 'Alterações', exact: true }).click();
     await expect(
       page
@@ -147,28 +127,20 @@ test('edit: the permission once per project, the editor at the observation, a di
     ).toContainText('docs/guia.md');
     await page.getByRole('button', { name: 'Alterações', exact: true }).click();
 
-    // How to see the changes of a save waits for its design (in the text itself); the state line
-    // counts them ("+1 −1"). The lists of changes are checked in the conflict dialog (edit-conflict).
-
-    // Undo writes the previous text back, against the hash of the save, and replaces the draft.
     await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
     await expect(outcome(page)).toContainText('Gravação desfeita · +1 −1');
     await expect(text).toHaveValue(files['docs/guia.md']);
     expect(readFileSync(guide, 'utf8')).toBe(files['docs/guia.md']);
-    // No redo: the strip offers no undo of the undo.
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toHaveCount(0);
-    // The observation is back: its line in the list is no longer marked resolved.
     await expect((await openObservations(page)).locator('.file-observation-resolved')).toHaveCount(
       0,
     );
     await page.keyboard.press('Escape');
 
-    // Closing the editor goes back to the read-only text, with the text on disk.
     await page.getByRole('button', { name: 'Fechar editor', exact: true }).click();
     await expect(page.locator('.file-editor')).toHaveCount(0);
     await expect(page.locator('.inspector .source-code')).toContainText('anexo-ausente.md');
 
-    // Turning editing off in the bar.
     await bar.getByRole('button', { name: 'Edição ligada: projeto' }).click();
     await page.getByRole('menuitem', { name: 'Desligar edição em projeto', exact: true }).click();
     await expect(summaryTool(page)).toBeVisible();
@@ -179,7 +151,6 @@ test('edit: the permission once per project, the editor at the observation, a di
   }
 });
 
-/** Every file below `root` (not following links): its bytes, mode and inode; and whether a temporary of a save is left. */
 function tree(root: string) {
   const files: Record<string, string> = {};
   const walk = (folder: string) => {
@@ -226,15 +197,12 @@ test('edit limits: Markdown up to the size the server gives opens and saves; one
       await expect(edit).toHaveAttribute('aria-disabled', 'true');
       await expect(edit).toHaveAttribute('title', title);
     }
-    // A symbolic link is not followed: its type says it, with no state next to it and no sentence in the
-    // place of the text.
     await selectFile(page, join(root, 'atalho.md'));
     await expect(page.locator('.inspector .inspector-meta .type-label')).toHaveText(
       'Link simbólico',
     );
     await expect(page.locator('.inspector .inspector-meta .file-status')).toHaveCount(0);
     await expect(page.locator('.inspector .panel-empty')).toHaveCount(0);
-    // Exactly the limit is editable; one byte less opens, changes a character and saves at the same size.
     await selectFile(page, join(root, 'exato.md'));
     await expect(edit).not.toHaveAttribute('aria-disabled');
     await selectFile(page, join(root, 'limite.md'));
@@ -268,7 +236,6 @@ test('edit bytes: CRLF and the BOM are kept on save; a pasted carriage return ne
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await selectFile(page, join(root, 'windows.md'));
     const text = await startEditing(page, 'windows.md');
-    // The editor shows the text with \n and without the BOM; both are said and kept.
     await expect(text).toHaveValue('# Windows\n\nUm.\nDois.\n');
     await expect(page.locator('.status-bar [data-key="cursor"]')).toContainText('CRLF · BOM');
     await text.fill('# Windows\n\nUm.\nDois, mudado.\n');
@@ -278,8 +245,6 @@ test('edit bytes: CRLF and the BOM are kept on save; a pasted carriage return ne
       Buffer.from('\ufeff# Windows\r\n\r\nUm.\r\nDois, mudado.\r\n'),
     );
 
-    // A carriage return pasted alone: the textarea gives the page \n (HTML normalizes line breaks), so
-    // no stray \r reaches the server or the file.
     await selectFile(page, join(root, 'unix.md'));
     const unix = await startEditing(page, 'unix.md');
     await page.evaluate(() => navigator.clipboard.writeText('colado\rsolto'));
@@ -290,13 +255,11 @@ test('edit bytes: CRLF and the BOM are kept on save; a pasted carriage return ne
     await expect(outcome(page)).toContainText('Gravado · ');
     expect(readFileSync(join(root, 'unix.md'), 'utf8')).toBe('# Unix\n\nUm.\ncolado\nsolto');
 
-    // A BOM pasted at the start: the server refuses it with its message; the draft stays as typed.
     await page.evaluate(() => navigator.clipboard.writeText('\ufeff'));
     await unix.press('Control+Home');
     await unix.press('Control+v');
     expect((await unix.inputValue()).startsWith('\ufeff')).toBe(true);
     await unix.press('Control+s');
-    // The short sentence in the state line; the whole one (the server's text, in Portuguese) on hover.
     await expect(outcome(page)).toContainText('Caractere que não se grava');
     expect(await outcome(page).locator('.editor-status-text').getAttribute('title')).toContain(
       'O texto enviado não pode ser gravado: começa com um BOM (U+FEFF) ou tem byte nulo ou um caractere que não existe em UTF-8.',
@@ -320,7 +283,6 @@ test('edit reading: after a slow reading a save says the reading is stale and of
   await enableEditing(page, root);
   try {
     await page.reload();
-    // SIMULATED slowness: the reading asked by Reler answers after 1.3 s, so it is measured as slow.
     await page.route('**/api/refresh', async (route) => {
       await new Promise((done) => setTimeout(done, 1300));
       await route.continue();
@@ -332,13 +294,11 @@ test('edit reading: after a slow reading a save says the reading is stale and of
     const text = await startEditing(page, 'guia.md');
     await text.fill(files['docs/guia.md'].replace('anexo-ausente.md', 'certo.md'));
     await text.press('Control+s');
-    // The stale scan is said once, by the notice under the bar, with its Reler.
     await expect(outcome(page)).toContainText('Gravado · +1 −1');
     await expect(outcome(page)).not.toContainText('leitura desatualizada');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
     await expect(outcome(page).getByRole('button', { name: 'Reler' })).toHaveCount(0);
     expect(readFileSync(guide, 'utf8')).toContain('(certo.md)');
-    // The notice under the bar, from any tool; the observation is still in the old reading.
     const notice = page.locator('.stale-notice');
     await expect(notice).toContainText(
       /^Leitura desatualizada: 1 arquivo gravado depois da leitura de \d\d:\d\dReler$/,
@@ -346,14 +306,11 @@ test('edit reading: after a slow reading a save says the reading is stale and of
     await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
     await showAudit(page, 'Problemas');
     await expect(auditRow(page, 'anexo-ausente.md')).toHaveCount(1);
-    // Reler in the notice reads the projects, and the state line reports.
-    // Entered by Editar (no observation chosen): the count of the resolved ones.
     await notice.getByRole('button', { name: 'Reler' }).click();
     await expect(outcome(page)).toContainText('1 resolvida');
     await expect(notice).toHaveCount(0);
     await expect(auditRow(page, 'anexo-ausente.md')).toHaveCount(0);
 
-    // SIMULATED: the reading after the save gives the file without its hash (a text the reader did not read).
     await page.route('**/api/refresh', async (route) => {
       const response = await route.fetch();
       const model = await response.json();
@@ -367,17 +324,12 @@ test('edit reading: after a slow reading a save says the reading is stale and of
     await expect(outcome(page)).toContainText('não verificado nesta leitura');
     await page.unrouteAll();
 
-    // Another program writes the file right after the save, before the reading: the reading reports it
-    // ("mudou de novo") and the look at the disk that follows every reading shows the version on disk,
-    // which the state line then says; with nothing typed, the editor offers it instead of taking it in
-    // silence.
     await page.route('**/api/refresh', async (route) => {
       writeFileSync(guide, '# Guia\n\nDe outro programa.\n');
       await route.continue();
     });
     await text.fill('# Guia\n\nMeu.\n');
     await text.press('Control+s');
-    // Found by a reading, not by a save: only the state line says it; Resolver… shows the versions.
     await expect(outcome(page)).toContainText('Mudou no disco desde que você abriu');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await outcome(page).getByRole('button', { name: 'Resolver…' }).click();
@@ -413,7 +365,6 @@ for (const size of [
       const inspector = page.locator('aside.inspector');
       const before = (await inspector.boundingBox())!.width;
       const text = await startEditing(page, 'guia.md', { allow: true });
-      // The editor takes the place of the text: the inspector keeps its width, the saved one too.
       expect((await inspector.boundingBox())!.width).toBe(before);
       expect(await page.evaluate(() => localStorage.getItem('aae-layout'))).toBe(saved);
       await expect(text).toBeInViewport();
@@ -421,7 +372,6 @@ for (const size of [
       await expect(page.getByRole('button', { name: 'Gravar', exact: true })).toBeInViewport();
       await text.press('Control+s');
       await expect(outcome(page)).toContainText('Gravado · +1 −1');
-      // Another program changes the file: the save that follows opens the conflict, with both lists.
       writeFileSync(join(root, 'docs/guia.md'), '# Guia\n\nDe outro programa.\n');
       await text.press('Control+End');
       await page.keyboard.type('Meu.\n');
@@ -429,8 +379,6 @@ for (const size of [
       const versions = page.getByRole('dialog', { name: 'O arquivo mudou no disco' });
       await expect(versions).toBeVisible();
       await page.keyboard.press('Escape');
-      // What writes stays in the bar, whole, as the Summary among the tools; the narrow window has the
-      // short forms (the project is named in the menu, the whole position in the tooltip).
       const bar = page.locator('.status-bar');
       const narrow = size.width < 1024;
       const editingOn = bar.getByRole('button', {
@@ -443,8 +391,6 @@ for (const size of [
           'title',
           /^Linha \d+, coluna \d+/,
         );
-      // Both themes: the editor's texts, the state line, the lists of the conflict and the bar read at
-      // 4.5:1 at least.
       for (const [theme, next] of [
         ['dark', 'claro'],
         ['light', 'escuro'],
@@ -454,10 +400,8 @@ for (const size of [
           '.status-bar .status-cursor',
           '.inspector .editor-status .editor-status-text',
           '.inspector .editor-status .text-button',
-          // The text is drawn by the layer behind the field, whose own letters are transparent.
           '.file-editor .editor-code',
           '.status-editing span',
-          // In the narrow window, the conflict leaves Fechar editor in the "…" of the line.
           narrow
             ? '.inspector .editor-status .editor-status-more'
             : '.inspector .editor-status .editor-status-close',
@@ -484,17 +428,14 @@ for (const size of [
         await expect(versions).toHaveCount(0);
         await runMoreAction(page, `Ativar tema ${next}`);
       }
-      // Leaving the editor: the inspector still has its width.
       await versions.waitFor({ state: 'detached' });
       await outcome(page).getByRole('button', { name: 'Resolver…' }).click();
       await versions.getByRole('button', { name: 'Descartar meu texto' }).click();
       await closeEditor(page);
       expect((await inspector.boundingBox())!.width).toBe(before);
-      // Focus is visible on the editor's buttons (keyboard).
       await page.locator('.inspector .edit-button').focus();
       await page.keyboard.press('Enter');
       await expect(text).toBeFocused();
-      // Back to the file's actions by keyboard: the focus is drawn on them.
       await page.locator('.inspector .editor-status .editor-status-close').focus();
       await page.keyboard.press('Shift+Tab');
       await page.keyboard.press('Tab');
@@ -532,8 +473,6 @@ test('edit a long file: 5,000 lines, opened at line 4,000 from the Auditoria, ed
     const text = await startEditing(page, 'longo.md');
     const openMs = Date.now() - started;
     expect((await selection(page, 'longo.md')).text).toBe('fim-ausente.md');
-    // The line is in view, where the read-only text had it: the inspector's area scrolled to it (the
-    // editor has no scroll of its own).
     const placed = await text.evaluate((area: HTMLTextAreaElement) => ({
       scroll: area.closest('.inspector-scroll')!.scrollTop,
       own: area.scrollHeight - area.clientHeight,
@@ -589,7 +528,6 @@ test('edit session: on, two files edited, a conflict, an undo, off; every other 
     await b.fill('# B\n\nSegredo editado de B.\n');
     writeFileSync(join(root, 'docs/b.md'), '# B\n\nDe outro programa.\n');
     await b.press('Control+s');
-    // The conflict dialog is the confirmation: Decidir depois has the focus.
     const versions = page.getByRole('dialog', { name: 'O arquivo mudou no disco' });
     await expect(versions.getByRole('button', { name: 'Decidir depois' })).toBeFocused();
     await versions.getByRole('button', { name: 'Descartar meu texto' }).click();
@@ -601,7 +539,6 @@ test('edit session: on, two files edited, a conflict, an undo, off; every other 
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
 
     const after = tree(root);
-    // a.md has its bytes back (a new inode: the save is a rename); b.md has the other program's text.
     expect(Buffer.from(after['a.md'].split(':')[2], 'base64').toString()).toBe(
       '# A\n\nTexto único de A.\n',
     );
@@ -637,16 +574,13 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
     await page.reload();
     await selectFile(page, guide);
     const text = await startEditing(page, 'guia.md');
-    // The cursor at the start, nothing selected, when no line is highlighted.
     expect(await selection(page, 'guia.md')).toEqual({ text: '', start: 0, end: 0 });
-    // Saving the text as it is writes nothing: "Nada novo a gravar", no undo, nothing counted as unsaved.
     await text.press('Control+s');
     await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
     await expect(page.locator('.status-bar [data-key="editing"]')).toHaveText(
       'Edição ligada: projeto',
     );
     await text.fill(files['docs/guia.md'].replace('Primeiro passo.', 'Primeiro passo, revisto.'));
-    // SIMULATED delay: the real save answers after 800 ms, so the state while it runs can be seen.
     const saves: string[] = [];
     page.on('request', (request) => {
       if (request.url().endsWith('/api/edit/save')) saves.push(request.postData() ?? '');
@@ -655,13 +589,11 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
       await new Promise((done) => setTimeout(done, 800));
       await route.continue();
     });
-    // Gravar, in the place of Editar; Ver mudanças and Fechar editor in the state line.
     const save = page.locator('.inspector .inspector-edit .edit-save');
     await expect(page.locator('.inspector .inspector-edit button')).toHaveText(['Gravar']);
     for (const name of ['Ver mudanças', 'Fechar editor'])
       await expect(outcome(page).getByRole('button', { name, exact: true })).toBeVisible();
     await save.dblclick();
-    // "Gravando…" in the state line; Gravar keeps its name, unavailable.
     await expect(outcomeText(page)).toHaveText('Gravando…');
     await expect(save).toHaveText('Gravar');
     await expect(save).toHaveAttribute('aria-disabled', 'true');
@@ -671,7 +603,6 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
     expect(saves).toHaveLength(1);
     await page.unrouteAll();
 
-    // Typed after the save: the undo asks, with Cancelar focused, and Cancelar keeps the text.
     await text.press('Control+End');
     await page.keyboard.type('Depois.\n');
     await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
@@ -689,8 +620,6 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
     await expect(text).toHaveValue(files['docs/guia.md']);
     expect(readFileSync(guide, 'utf8')).toBe(files['docs/guia.md']);
 
-    // The line number of the file's observation, with the editor open: the cursor goes to that line, with
-    // only the destination selected.
     await openLine(page, 5);
     await expect
       .poll(() => selection(page, 'guia.md').then((value) => value.text))
@@ -724,12 +653,10 @@ test('edit reading: the reading after a save keeps the traced path and the histo
     await text.fill(files['docs/guia.md'].replace('anexo-ausente.md', 'certo.md'));
     await text.press('Control+s');
     await expect(outcome(page)).toContainText('1 resolvida');
-    // Traced again on the new reading, the same A and B.
     await expect(summary).toHaveText('1 passo');
     await expect(page.getByLabel('Arquivo de origem A')).toHaveValue('projeto/AGENTS.md');
     await expect(back).toBeEnabled();
     await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('guia.md');
-    // The save says what changed; no notice under the bar.
     await expect(page.locator('.bar-notices')).toHaveCount(0);
   } finally {
     await cleanup();

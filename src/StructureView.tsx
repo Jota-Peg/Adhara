@@ -13,15 +13,11 @@ import { fileTallies, folderBoundary } from './folderMap';
 import './structure.css';
 
 const PAGE = 200;
-/** A real item of the reading (file, folder or symlink), never a reference placeholder. */
 const inventoried = (node: FileNode) =>
   (isFile(node) || node.kind === 'directory') && !outsideInventory.has(node.status);
 const extension = (name: string) =>
   name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '';
-/**
- * Why a file has no references of its own in this reading, or null when its text was analysed or the file is a
- * symbolic link, which the class column already names.
- */
+
 function readingState(node: FileNode) {
   if (node.kind === 'symlink' || node.analysis === 'parsed') return null;
   if (node.analysis === 'partial')
@@ -29,7 +25,6 @@ function readingState(node: FileNode) {
       label: t('partly read'),
       title: t('Text partly read: the limits are in the Audit.'),
     };
-  // The words of the Scan tab of the Summary: a read failure, a text not read by a limit, another type.
   if (node.skippedBy === 'unreadable')
     return {
       label: t('read failure'),
@@ -49,7 +44,6 @@ function readingState(node: FileNode) {
   };
 }
 
-/** Why a listed text was not read, as the Summary words each cause. */
 function unreadReason(node: FileNode) {
   return node.skippedBy === 'size'
     ? t('larger than the size limit')
@@ -60,17 +54,11 @@ function unreadReason(node: FileNode) {
         : t('size limit or text budget');
 }
 
-/**
- * A folder cut by the inventory limit or left in part out of the reading by a name it could not read ("not
- * read" / "partly read"), never shown as an empty folder; null when read. The tooltip names the cause.
- * `bounded`: the names-only walk past the limit hit its own limit, so the count of items left out is a minimum.
- */
 function listingState(node: FileNode | undefined, bounded: boolean) {
   if (!node || node.kind !== 'directory') return null;
   if (node.listing !== 'unread' && node.listing !== 'partial') return null;
   const omitted = node.omitted ?? 0;
   const atLeast = omittedAtLeast(node);
-  // Whole sentences, joined by a space at the end of the tooltip.
   const minimum = [
     ...(bounded && omitted
       ? [t('The number is a minimum: the count beyond the limit also stopped.')]
@@ -146,10 +134,6 @@ function listingState(node: FileNode | undefined, bounded: boolean) {
   };
 }
 
-/**
- * A label of a cell that may be cut with an ellipsis in a narrow view: the tooltip has its whole text only
- * while it is cut (measured as the pointer comes in), and the explanation of the label, if any, always.
- */
 function Cut({
   as: Tag = 'span',
   className,
@@ -175,7 +159,7 @@ function Cut({
     </Tag>
   );
 }
-/** Level-2 line for a folder the limit cut: the text in the warning tone. */
+
 function Listing({ state, title }: { state: { label: string; title: string }; title?: string }) {
   return (
     <span className="structure-listing" title={title ?? state.title}>
@@ -184,13 +168,11 @@ function Listing({ state, title }: { state: { label: string; title: string }; ti
   );
 }
 
-/** A number of a column (Structure, the list of Home): right-aligned, its words for screen readers only. */
 export function Count({
   value,
   label,
   title,
 }: {
-  /** null: not applicable to this item ("–"). */
   value: number | null;
   label: string;
   title?: string;
@@ -204,12 +186,6 @@ export function Count({
   );
 }
 
-/**
- * Folder structure of the file system, as a list under one header of columns: folders first, every
- * inventoried item (analysed or not), the class of each special file and its references as numbers
- * (the words are in the header once, and in a hidden text per cell). It is never a canvas of all nodes:
- * the map of references opens for one file at a time.
- */
 export default function StructureView({
   model,
   directory,
@@ -219,7 +195,6 @@ export default function StructureView({
   model: Model;
   directory: string;
   highlight?: string;
-  /** Files are selected (the list stays, the inspector opens on them); folders are navigated to. */
   onSelect: (id: string) => void;
 }) {
   const { t, plural } = useI18n();
@@ -244,9 +219,7 @@ export default function StructureView({
       );
     return map;
   }, [model.nodes]);
-  // Distinct files on the other end, as the inspector and the cards of a map count them.
   const tallies = fileTallies(model);
-  // A filter keeps the folders on the way to every kept file.
   const keptFolders = useMemo(() => {
     if (!include) return null;
     const folders = new Set<string>();
@@ -258,8 +231,6 @@ export default function StructureView({
   }, [model.nodes, include]);
   const shown = (node: FileNode) =>
     !include || (node.kind === 'directory' ? !!keptFolders?.has(node.path) : include(node));
-  // With a filter, the summary counts the files it keeps in this folder and below (of all of them there,
-  // without symbolic links, which the filter leaves out).
   const filtered = useMemo(() => {
     if (!include) return null;
     let kept = 0,
@@ -282,7 +253,6 @@ export default function StructureView({
   }, [highlight, directory]);
   const isRoot = model.roots.some((root) => root.path === directory);
   const parent = dirname(directory);
-  // The counts of the folder are in the Summary; its header says only what was not read.
   const top = (children.get(directory) || []).filter(shown);
   const label = directory.split('/').at(-1) || directory;
   const bounded = model.stats?.inventory?.lookupComplete === false;
@@ -302,7 +272,6 @@ export default function StructureView({
     const folder = node.kind === 'directory';
     const open = folder && expanded.has(node.path);
     const state = folder ? null : readingState(node);
-    // A symbolic link is listed without following it: nothing it points to is known ("–").
     const link = node.kind === 'symlink';
     const reads = !link && (!state || node.analysis === 'partial');
     const out = tallies.outgoing.get(node.id)?.size || 0,
@@ -323,7 +292,6 @@ export default function StructureView({
           className={`structure-row ${folder ? 'is-folder' : `is-file kind-${node.kind}`}${state || link ? ' is-unanalysed' : ''}${highlight === node.id ? ' is-selected' : ''}`}
           data-structure-id={node.id}
           style={{ paddingLeft: 8 + depth * 18 }}
-          // Anywhere on a file's line does what its name does; the controls on it keep their own action.
           onClick={
             folder
               ? undefined
@@ -352,12 +320,10 @@ export default function StructureView({
             )}
             <button
               className="structure-open"
-              // The count of a folder's items gives way first in a narrow row: the tooltip keeps it.
               title={`${node.path}${folder && !listing ? ` · ${itemsText}` : ''}`}
               aria-current={highlight === node.id ? 'true' : undefined}
               onClick={() => onSelect(node.id)}
             >
-              {/* The icon of the file's class, as in the tree. */}
               {folder ? <Folder size={15} /> : <ClassIcon node={node} size={15} />}
               <span>{node.name}</span>
             </button>
@@ -391,7 +357,6 @@ export default function StructureView({
             )}
           </span>
           {folder ? (
-            // A folder: what crosses its edge, in distinct files (the sums of the map of its parent).
             (() => {
               const edge = folderBoundary(model, node.path);
               return (
@@ -480,7 +445,6 @@ export default function StructureView({
                 })}
               </span>
             )}
-            {/* Reading state of the folder shown (not read, read in part), with or without a class filter. */}
             {here && <Listing state={here} />}
           </span>
           <span className="structure-heading is-class" aria-hidden="true">

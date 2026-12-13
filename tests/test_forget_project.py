@@ -1,10 +1,3 @@
-"""Forgetting a project: what it erases from the app state, and the two options of "Forget" in the interface.
-
-Without options, `/api/forget` is what it always was: a closed project leaves the saved list, its Changes baseline,
-its marks of "expected" and its editing permission are erased, and its notes stay. `close: true` closes an open
-project in the same step; `notes: true` also erases the notes of the project (not those on a file that lies inside
-another saved project). Nothing inside the project folder changes in any case.
-"""
 import hashlib
 import json
 import os
@@ -30,7 +23,6 @@ def write(root, files):
 
 
 def tree(root):
-    """Every entry under `root` with its type, mode, size, times and bytes: what must not change."""
     entries = {}
     for folder, dirs, files in os.walk(root):
         for name in dirs + files:
@@ -71,12 +63,10 @@ class ForgetProjectTests(unittest.TestCase):
                     if issue['code'] == 'broken' and issue.get('target') == target and issue['node'].startswith(root + '/'))
 
     def annotate(self):
-        """Notes on loja's files, on a file of the nested project, and on another project's file."""
         notes = {f'{self.loja}/AGENTS.md': 'nota da loja', f'{self.loja}/docs/guia.md': 'outra nota da loja',
                  f'{self.filho}/regras.md': 'nota do filho', f'{self.outro}/AGENTS.md': 'nota do outro'}
         for node, body in notes.items():
             self.ws.note(node, body)
-        # A note cleared in the interface is an empty text: it is no note and is not counted.
         self.ws.note(f'{self.loja}/docs/falta.md', '')
         return notes
 
@@ -84,7 +74,6 @@ class ForgetProjectTests(unittest.TestCase):
         return next(item for item in snapshot['savedCases'] if item['path'] == path)
 
     def prepare(self):
-        """loja open with its nested project, outro open; a mark, a grant and notes on each kind of file."""
         self.ws.open(self.loja)
         self.ws.open(self.filho)
         self.ws.open(self.outro)
@@ -99,7 +88,6 @@ class ForgetProjectTests(unittest.TestCase):
     def test_forget_without_options_is_what_it_was_and_keeps_the_notes(self):
         notes = self.prepare()
         before = self.ws.state_file.read_bytes()
-        # An open project is refused, and nothing changes.
         with self.assertRaises(ValueError):
             self.ws.forget(self.loja)
         self.assertEqual(self.ws.state_file.read_bytes(), before)
@@ -110,10 +98,8 @@ class ForgetProjectTests(unittest.TestCase):
         self.assertNotIn(self.loja, state['expected'])
         self.assertNotIn(self.loja, state.get('editing', {}))
         self.assertFalse(self.baseline(self.loja).exists())
-        # The notes stay, all of them: reopening the same folder shows them again.
         self.assertEqual({key: state['notes'][key] for key in notes}, notes)
         self.assertEqual(self.ws.open(self.loja)['notes'][f'{self.loja}/AGENTS.md'], 'nota da loja')
-        # What belongs to the other projects is untouched.
         self.assertIn(self.outro, state['expected'])
         self.assertIn(self.outro, state['editing'])
         self.assertTrue(self.baseline(self.outro).is_file())
@@ -122,12 +108,9 @@ class ForgetProjectTests(unittest.TestCase):
     def test_saved_cases_count_the_notes_that_forgetting_would_erase(self):
         self.prepare()
         snapshot = self.ws.snapshot()
-        # loja: its two notes. The note in the nested project lies inside both saved projects, so forgetting either
-        # one keeps it, and neither counts it. The empty one is no note.
         self.assertEqual(self.case(snapshot, self.loja)['notes'], 2)
         self.assertEqual(self.case(snapshot, self.filho)['notes'], 0)
         self.assertEqual(self.case(snapshot, self.outro)['notes'], 1)
-        # Once the nested project is no longer saved, its file is loja's alone.
         self.ws.forget(self.filho, close=True)
         self.assertEqual(self.case(self.ws.snapshot(), self.loja)['notes'], 3)
 
@@ -142,13 +125,10 @@ class ForgetProjectTests(unittest.TestCase):
         self.assertNotIn(self.loja, state['expected'])
         self.assertNotIn(self.loja, state.get('editing', {}))
         self.assertFalse(self.baseline(self.loja).exists())
-        # Erased: loja's own notes (and the empty one). Kept: the nested project's and the other project's.
         self.assertEqual(state['notes'], {f'{self.filho}/regras.md': 'nota do filho',
                                           f'{self.outro}/AGENTS.md': 'nota do outro'})
         self.assertEqual(snapshot['notes'], state['notes'])
-        # Nothing inside the folders changed: bytes, modes, times and inodes of every entry.
         self.assertEqual({root: tree(root) for root in (self.loja, self.outro)}, disk)
-        # A restart does not bring the project or its notes back.
         restarted = Workspace(self.state).snapshot()
         self.assertEqual([root['path'] for root in restarted['roots']], [self.filho, self.outro])
         self.assertNotIn(self.loja, [item['path'] for item in restarted['savedCases']])
@@ -165,7 +145,6 @@ class ForgetProjectTests(unittest.TestCase):
         reopened = restarted.open(self.loja)
         self.assertEqual(reopened['notes'][f'{self.loja}/AGENTS.md'], 'nota da loja')
         self.assertEqual(reopened['notes'][f'{self.loja}/docs/guia.md'], 'outra nota da loja')
-        # The mark of "expected" and the baseline did not come back with it.
         self.assertNotIn(self.loja, reopened['expected'])
         self.assertEqual(next(root for root in reopened['delta']['roots'] if root['path'] == self.loja)['referenceOrigin'],
                          'first-reading')
@@ -173,7 +152,6 @@ class ForgetProjectTests(unittest.TestCase):
     def test_forgetting_the_nested_project_keeps_every_note_inside_the_parent(self):
         self.prepare()
         snapshot = self.ws.forget(self.filho, notes=True, close=True)
-        # The nested project's file is also inside loja, a saved project: its note stays and was not counted.
         self.assertEqual(snapshot['notes'][f'{self.filho}/regras.md'], 'nota do filho')
         self.assertEqual([root['path'] for root in snapshot['roots']], [self.loja, self.outro])
 

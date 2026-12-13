@@ -1,4 +1,3 @@
-"""The AGENTS.md convention (server/context.py, table `agents-md`), and the sessions `resolve` refuses."""
 import builtins
 import os
 from unittest import mock
@@ -60,8 +59,6 @@ class Convention(Tree):
 
 
 class ModelOnly(Tree):
-    """The answer is a function of the model: the disk is never consulted."""
-
     def test_no_harness_touches_the_disk(self):
         top = self.folder(self.work / 'app', git=True)
         for place in ('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.claude/settings.json', '.claude/rules/r.md', '.claude/skills/s/SKILL.md',

@@ -1,5 +1,3 @@
-"""Identity declared in a Markdown frontmatter, `path §section` mentions, the
-always-loaded mass with declared entries and the count of real files. Disposable trees only."""
 import contextlib
 import io
 import json
@@ -14,8 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import cli
 from server.scanner import EXCLUDED, FRONTMATTER_MAX_BYTES, FRONTMATTER_MAX_LINES, declared_name, references, scan
 
-# The shape of the leaves of a graph memory: name and a long quoted description at the
-# top level, and a nested metadata block whose keys must never count as identity.
 LEAF = ('---\nname: {name}\ndescription: "Folha longa que cita name: outro-nome no meio do texto"\n'
         'metadata:\n  type: folha\n  hub: indice\n  tags: [memoria, grafo]\n  updated: 2026-10-01\n---\n# {title}\n')
 
@@ -99,22 +95,18 @@ class FrontmatterTests(unittest.TestCase):
 
     def test_only_a_top_level_key_counts(self):
         cases = [
-            # A quoted description may contain the text `name:`.
             ('---\ndescription: "cita name: outro no meio"\n---\n', None),
             ('---\ndescription: "cita name: outro no meio"\nname: real\n---\n', 'real'),
-            # ... also on a continuation line of a multiline quoted string, at column 0.
             ('---\ndescription: "começa aqui\nname: outro\ntermina aqui"\nname: real\n---\n', 'real'),
             ('---\ndescription: "começa aqui\nname: outro\ntermina aqui"\n---\n', None),
             ("---\ndescription: 'it''s\nname: outro\nfim'\nname: real\n---\n", 'real'),
             ('---\ndescription: "escapa a quebra \\\nname: outro\nfim"\nname: real\n---\n', 'real'),
             ('---\ntags: [a, "b,\nname: outro", c,\nname: outro2]\nname: real\n---\n', 'real'),
-            # A nested block never declares the file's identity.
             ('---\nmetadata:\n  name: interno\n  type: folha\n---\n', None),
             ('---\nmetadata:\n  name: interno\nname: real\n---\n', 'real'),
             ('---\ndescription: texto plano\n  name: continuação indentada\n---\n', None),
             ('---\ndescription: >\n  bloco\nname: depois-do-bloco\n---\n', 'depois-do-bloco'),
             ('---\n# name: comentario\n---\n', None),
-            # A value still open at the closing line leaves the header malformed.
             ('---\nname: real\ndescription: "aberta\n---\n', None),
             (LEAF.format(name='folha-c-slug', title='Folha C'), 'folha-c-slug'),
         ]
@@ -124,13 +116,11 @@ class FrontmatterTests(unittest.TestCase):
 
     def test_header_limits(self):
         body = lambda count: ''.join(f'k{index}: v\n' for index in range(count))
-        # Delimiters included: 200 lines fit, 201 do not.
         self.assertEqual(declared_name('---\nname: x\n' + body(FRONTMATTER_MAX_LINES - 3) + '---\n'), 'x')
         self.assertIsNone(declared_name('---\nname: x\n' + body(FRONTMATTER_MAX_LINES - 2) + '---\n'))
         fill = FRONTMATTER_MAX_BYTES - len('---\nname: x\nk: \n---')
         self.assertEqual(declared_name('---\nname: x\nk: ' + 'v' * fill + '\n---\n'), 'x')
         self.assertIsNone(declared_name('---\nname: x\nk: ' + 'v' * (fill + 1) + '\n---\n'))
-        # Bytes, not characters: two-byte characters reach the limit at half the length.
         self.assertIsNone(declared_name('---\nname: x\nk: ' + 'é' * (fill // 2 + 1) + '\n---\n'))
 
     def test_never_raises_on_random_headers(self):
@@ -167,9 +157,7 @@ class WikiIdentityTests(Tree):
         for raw in ('x', 'x#Seção'):
             edge, = self.edges(model, raw)
             self.assertEqual((edge['target'], edge['resolvedBy']), (str(root / 'folhas/outra.md'), 'frontmatter-name'))
-        # The label is not part of the address: one edge per line and target, as before.
         self.assertEqual({edge['target'] for edge in model['edges'] if edge['line'] == 1}, {str(root / 'folhas/outra.md')})
-        # A file without `name:` (index, README) still resolves by its file name only.
         edge, = self.edges(model, 'indice')
         self.assertEqual((edge['target'], edge['resolvedBy']), (str(root / 'indice.md'), 'file'))
         unreachable = [issue['node'] for issue in model['issues'] if issue['code'] == 'unreachable']
@@ -189,12 +177,10 @@ class WikiIdentityTests(Tree):
                           'folha.md': '---\nname: folha\n---\n', 'notas.txt': '---\nname: guia\n---\n',
                           'longa.markdown': '---\nname: nota-longa\n---\n'})
         model = scan([str(root)])
-        # Only Markdown declares identity: the .txt header is ignored, a .markdown one counts.
         edge, = self.edges(model, 'guia')
         self.assertEqual((edge['target'], edge['resolvedBy']), (str(root / 'docs/guia.md'), 'basename'))
         edge, = self.edges(model, 'nota-longa')
         self.assertEqual((edge['target'], edge['resolvedBy']), (str(root / 'longa.markdown'), 'frontmatter-name'))
-        # Exact and case-sensitive: `Folha` is not the declared `folha`, nor the file folha.md.
         broken = sorted(issue['target'] for issue in model['issues'] if issue['code'] == 'broken')
         self.assertEqual(broken, ['Folha', 'ausente'])
 
@@ -212,7 +198,6 @@ class WikiIdentityTests(Tree):
         child = parent / 'filho'
         model = scan([str(parent), str(child)])
         ambiguous = [(issue['node'], issue['candidates']) for issue in model['issues'] if issue['code'] == 'ambiguous']
-        # The parent's scope still includes the child's files; the child sees only its own.
         self.assertEqual(ambiguous, [(str(parent / 'AGENTS.md'), [str(child / 'f.md'), str(parent / 'g.md')])])
         edge, = [edge for edge in model['edges'] if edge['source'] == str(child / 'AGENTS.md') and edge['kind'] == 'wiki']
         self.assertEqual((edge['target'], edge['resolvedBy']), (str(child / 'f.md'), 'frontmatter-name'))
@@ -282,9 +267,6 @@ class AlwaysLoadedTests(Tree):
                          {'bytes': self.size('AGENTS.md') + self.size('CLAUDE.md'), 'basis': 'root-level-entries', 'scope': 'project',
                           'files': [{'path': 'AGENTS.md', 'bytes': self.size('AGENTS.md'), 'source': 'convention'},
                                     {'path': 'CLAUDE.md', 'bytes': self.size('CLAUDE.md'), 'source': 'convention'}]})
-        # Per harness: the start of a session at the root. Claude Code reads its CLAUDE.md; the AGENTS.md beside it
-        # is not read, as the user's `instructionFiles`, which a project does not tell, count as their default; the
-        # sum says so.
         self.assertEqual(always['byHarness'], {
             'claude-code': {'table': 'claude-code@2', 'bytes': self.size('CLAUDE.md'),
                             'files': [{'path': 'CLAUDE.md', 'bytes': self.size('CLAUDE.md'), 'source': 'convention', 'rule': 'memory'}],
@@ -298,7 +280,6 @@ class AlwaysLoadedTests(Tree):
         self.assertEqual([(item['path'], item['source']) for item in always['files']],
                          [('AGENTS.md', 'convention'), ('CLAUDE.md', 'convention'), ('memory/MEMORY.md', 'declared-entry')])
         self.assertEqual(always['bytes'], sum(map(self.size, ['AGENTS.md', 'CLAUDE.md', 'memory/MEMORY.md'])))
-        # entries and implicitLoads stay identical as starting points of the reachability.
         report = self.audit(self.root, '--scope', self.scope(entries=['skills/a/SKILL.md'], implicitLoads=['memory/MEMORY.md']))
         self.assertEqual([(item['path'], item['source']) for item in report['metrics']['mass']['alwaysLoaded']['files']][-1],
                          ('skills/a/SKILL.md', 'declared-entry'))
@@ -311,7 +292,6 @@ class AlwaysLoadedTests(Tree):
         starts = scan([str(self.root)], {'version': 1, 'entries': ['**/AGENTS.md']})['stats']['reachability']['starts']
         self.assertIn({'node': str(self.root / 'sub/AGENTS.md'), 'source': 'convention', 'harness': 'agents-md', 'rule': 'nested-instructions',
                        'load': 'demand', 'declared': 'declared-entry'}, starts)
-        # The declared entry sums in the neutral number; the per-harness numbers follow the harness alone.
         self.assertNotIn('sub/AGENTS.md', [item['path'] for harness in always['byHarness'].values() for item in harness['files']])
 
     def test_suite_entry_plus_declared_entries_and_the_budget_stays_on_the_suite_entry(self):
@@ -331,7 +311,7 @@ class AlwaysLoadedTests(Tree):
         plain = self.audit(self.root, '--suite', suite(size))['metrics']['mass']['alwaysLoaded']
         self.assertEqual({key: value for key, value in plain.items() if key != 'byHarness'},
                          {'bytes': size, 'basis': 'suite-entry', 'scope': 'project', 'files': [{'path': 'AGENTS.md', 'bytes': size, 'source': 'suite-entry'}]})
-        self.assertEqual(plain['byHarness'], self.always()['byHarness'])  # the suite does not change what a harness loads
+        self.assertEqual(plain['byHarness'], self.always()['byHarness'])
 
     def test_summary_caps_the_parcels_and_keeps_the_sum(self):
         full = self.always('--scope', self.scope(entries=['memory/MEMORY.md', 'sub/AGENTS.md']))
@@ -347,7 +327,6 @@ class FileCountTests(Tree):
         (root / 'vazio').mkdir()
         os.symlink(root / 'docs/guia.md', root / 'atalho.md')
         os.symlink(root / 'docs', root / 'atalho-pasta')
-        # `find ROOT -type f`, pruning the directories excluded by the policy.
         real = 0
         for folder, dirs, files in os.walk(root):
             dirs[:] = [name for name in dirs if name not in EXCLUDED]

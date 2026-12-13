@@ -1,12 +1,3 @@
-"""No tone or state icon in the interface: an alert or a state is said by the colour of its words (SPECS,
-visual identity).
-
-A static check over every module of `src/`: no import of an alert icon, a check in a circle or a loading
-icon from lucide-react, under any of its names, and no namespace import that could reach one. `Info` and
-`Check` are the names with uses that are a control: those are listed below, per file, with how many and why,
-so a new one fails until it is justified here. A check that marks a state ("Saved", "resolved", "Trace
-found") is not one of them.
-"""
 import re
 import unittest
 from pathlib import Path
@@ -14,36 +5,27 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = sorted([*ROOT.glob('src/**/*.ts'), *ROOT.glob('src/**/*.tsx')])
 
-# Icons that say "problem", "warning", "error", "refused" or "information" by their drawing. Each is also
-# exported as `<Name>Icon` and `Lucide<Name>`.
 ALERT_ICONS = {
     'AlertTriangle', 'TriangleAlert', 'CircleAlert', 'AlertCircle', 'OctagonAlert', 'AlertOctagon',
     'ShieldAlert', 'Info', 'BadgeAlert', 'BadgeInfo', 'MessageSquareWarning', 'MessageCircleWarning',
     'FileWarning', 'CircleX', 'XCircle', 'Ban', 'OctagonX', 'XOctagon', 'ShieldX',
-    # A state by its drawing: done (a check in a circle) or working (a loading wheel).
     'CircleCheck', 'CheckCircle', 'CheckCircle2', 'CircleCheckBig', 'CheckCircleBig', 'Loader',
     'LoaderCircle', 'Loader2', 'LoaderPinwheel',
 }
 FORBIDDEN = {form for name in ALERT_ICONS for form in (name, f'{name}Icon', f'Lucide{name}')}
 
-# Uses of `Info` that are a control, never a tone nor a fact: file, how many times the icon is rendered
-# there, and why. A fact of a menu has no icon.
-# No use of Info is a control today.
 INFO_EXCEPTIONS = {}
-# Uses of `Check` that are part of a control, never the mark of a state.
 CHECK_EXCEPTIONS = {
     'src/Dialogs.tsx': (1, 'the icon of the "Create and open" button of the creation dialog'),
     'src/Diagnosis.tsx': (1, 'a copy button, which shows it copied'),
     'src/App.tsx': (1, 'the icon of the "Save note" button'),
 }
-# Characters that would mark a tone or a state as text.
 ALERT_CHARACTERS = '⚠ⓘ❗❌⛔✓✔✅'
 
 IMPORT = re.compile(r"import\s+(type\s+)?([^;]*?)\s+from\s+['\"](lucide-react[^'\"]*)['\"]", re.S)
 
 
 def lucide_imports(text):
-    """(names imported from lucide-react, whether a namespace or default import is used)."""
     names, wide = set(), False
     for _type, clause, _module in IMPORT.findall(text):
         braces = re.search(r'\{([^}]*)\}', clause)
@@ -54,12 +36,11 @@ def lucide_imports(text):
                     names.add(part.split(' as ')[0].replace('type ', '').strip())
         rest = re.sub(r'\{[^}]*\}', '', clause).strip(' ,')
         if rest:
-            wide = True  # `import * as icons` or a default import: any icon could be reached through it.
+            wide = True
     return names, wide
 
 
 def icon_uses(text, name='Info'):
-    """How many times the icon `name` is rendered or handed to a menu in a module."""
     return len(re.findall(rf'<{name}\b|\bicon:\s*{name}\b|\bicon=\{{{name}\}}', text))
 
 
@@ -91,8 +72,6 @@ class AlertIconTests(unittest.TestCase):
             self.assertEqual({rel: n for rel, n in uses.items() if n},
                              {rel: n for rel, (n, _why) in exceptions.items()},
                              f'a use of {name} that is not one of the listed controls')
-            # Every other mention of the imported icon (passed to a variable, a map, a prop of another name)
-            # would escape the count above: the identifier appears once in the import and once per use.
             for rel in exceptions:
                 text = (ROOT / rel).read_text(encoding='utf-8')
                 mentions = len(re.findall(rf'(?<![\w\'"]){name}\b(?![\'"])', text))
@@ -111,7 +90,6 @@ class AlertIconTests(unittest.TestCase):
         self.assertEqual(found, [])
 
     def test_the_parser_sees_aliases_and_namespaces(self):
-        # Negative cases of the check itself: what it must catch.
         names, wide = lucide_imports("import {\n  Folder,\n  AlertCircle as Warn,\n} from 'lucide-react';")
         self.assertIn('AlertCircle', names & FORBIDDEN)
         self.assertFalse(wide)

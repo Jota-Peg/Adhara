@@ -1,29 +1,20 @@
-/**
- * The text of a file as the editor and the inspector draw it: the syntax roles of `src/syntax.ts` as
- * spans, whose colour the stylesheet gives; TOML in two tones, the structure in the colour of marks; and
- * where a JSON text stops being strict JSON. Pure, apart from the spans it returns.
- */
 import type { ReactNode } from 'react';
 import type { SyntaxSpan } from './syntax';
 
 export type CodeLanguage = 'json' | 'toml';
-/** A stretch of a line: `quiet`, the muted colour; `header`, the name of a TOML table. */
 export type Token = { from: number; to: number; kind: 'quiet' | 'header' };
 
-/** The language a file is drawn in, by its extension. */
 export function codeLanguage(name: string): CodeLanguage | undefined {
   const lower = name.toLowerCase();
   return lower.endsWith('.json') ? 'json' : lower.endsWith('.toml') ? 'toml' : undefined;
 }
 
-/** The end of a string that starts at `at` (its closing quote included, or the end of the line). */
 function stringEnd(line: string, at: number, quote: string, escapes: boolean) {
   let end = at + 1;
   while (end < line.length && line[end] !== quote) end += escapes && line[end] === '\\' ? 2 : 1;
   return Math.min(line.length, end + 1);
 }
 
-/** The tokens of each line of a TOML text: comments, table headers, keys and strings (multi-line too). */
 export function tomlLines(text: string): Token[][] {
   let open: string | undefined;
   return text.split('\n').map((line) => {
@@ -38,7 +29,6 @@ export function tomlLines(text: string): Token[][] {
     }
     const first = line.slice(at).search(/\S/);
     if (first >= 0 && line[at + first] === '[' && at === 0) {
-      // [table] or [[array of tables]], up to an optional comment.
       const start = at + first;
       const double = line.startsWith('[[', start);
       const close = line.indexOf(double ? ']]' : ']', start + 1);
@@ -84,16 +74,12 @@ export function tomlLines(text: string): Token[][] {
   });
 }
 
-/** Where a text stops being strict JSON: line and column (1-based; the column in UTF-16 units). */
 export type JsonError = { line: number; column: number };
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][-+]?\d+)?/y;
 class Stop {
   constructor(readonly at: number) {}
 }
-/**
- * Where `text` stops being strict JSON (RFC 8259, without NaN or Infinity), at the place the server's
- * check (Python's json module) gives; null when it is valid.
- */
+
 export function jsonError(text: string): JsonError | null {
   let at = 0;
   const fail = (where = at): never => {
@@ -162,7 +148,6 @@ export function jsonError(text: string): JsonError | null {
     if (at < text.length) fail();
     return null;
   } catch (stop) {
-    // A nesting deeper than the stack: the server says the start, too.
     const where = stop instanceof Stop ? stop.at : 0;
     const start = text.lastIndexOf('\n', where - 1) + 1;
     let line = 1;
@@ -176,7 +161,6 @@ export function jsonError(text: string): JsonError | null {
   }
 }
 
-/** The spans of a line of TOML: its tokens, in order. */
 export function codeSpans(line: string, tokens: Token[]): ReactNode[] {
   const parts: ReactNode[] = [];
   let at = 0;
@@ -195,15 +179,8 @@ export function codeSpans(line: string, tokens: Token[]): ReactNode[] {
   return parts;
 }
 
-/** A range of a line to highlight (an observation's target), as start and end offsets. */
 export type LineMark = readonly [number, number];
 
-/**
- * The nodes of a line drawn from its syntax spans. A mark goes over the roles: one `mark` element holds
- * the role spans inside it, and the place where the text stops being JSON is underlined within them. Only
- * `<span>` and class names, never a change of size, spacing or font, so the text stays where the field's
- * own text is. No character is lost or repeated (but an error past the end adds one underlined space).
- */
 export function syntaxNodes(
   line: string,
   spans: readonly SyntaxSpan[],
@@ -226,7 +203,6 @@ export function syntaxNodes(
     cuts.add(clamp(error + 1));
   }
   const points = [...cuts].sort((a, b) => a - b);
-  // Each piece of the line with the mark it falls in (-1 for none); runs of one mark go into one element.
   const pieces: { node: ReactNode; mark: number; from: number }[] = [];
   let next = 0;
   for (let index = 0; index + 1 < points.length; index++) {

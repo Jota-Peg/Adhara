@@ -1,7 +1,6 @@
 import type { FileNode, Model } from './types';
 import { projectOf, projectPath } from './observations';
 
-/** What a path typed in a Trace field (A or B) designates among the opened directories. */
 export type TraceTarget =
   | { kind: 'found'; id: string }
   | { kind: 'ambiguous'; candidates: FileNode[] }
@@ -9,33 +8,20 @@ export type TraceTarget =
 
 const SUGGESTIONS = 8;
 
-/**
- * A path after the name of the most specific open project that holds it (the name alone for the project
- * itself), as a Trace field writes it; outside the open projects, the absolute path.
- */
 export function namedPath(model: Model, path: string) {
   const root = projectOf(model.roots, path);
   if (!root) return path;
   return path === root.path ? root.name : `${root.name}/${projectPath(model.roots, path)}`;
 }
 
-/**
- * A path as the lists of the screen write it (the files of a filter, the ends of a map's arrow): relative to
- * its project, after the project's name when more than one is open; the absolute path goes in the tooltip.
- */
 export const writtenPath = (model: Model, path: string) =>
   model.roots.length > 1 ? namedPath(model, path) : projectPath(model.roots, path);
 
-/** `name/relative` of a node inside the opened root that holds it, as typed with the root name prefix. */
 export function rootRelative(model: Model, node: FileNode) {
   const root = model.roots.find((item) => item.path === node.root);
   return root && node.path !== root.path ? `${root.name}/${node.relative}` : node.path;
 }
 
-/**
- * Text a Trace field shows for a chosen file: `name/relative` inside its opened root when that
- * designates only this file (a long absolute path would hide the file name), else the absolute path.
- */
 export function fieldText(model: Model, id: string) {
   const node = model.nodes.find((item) => item.id === id);
   if (!node) return id;
@@ -44,12 +30,6 @@ export function fieldText(model: Model, id: string) {
   return target.kind === 'found' && target.id === id ? relative : id;
 }
 
-/**
- * Exact matches only, never a guess: the absolute path (id of a node), `~/…` expanded with the home
- * directory, or a path relative to an opened root, with or without the root name as prefix
- * (`loja/CLAUDE.md` and `CLAUDE.md`). Several files are returned to choose from; with none, files whose
- * path ends with the typed text are only suggested.
- */
 export function resolveTracePath(model: Model, text: string, home = ''): TraceTarget {
   const typed = text.trim();
   const files = model.nodes.filter((node) => node.kind !== 'directory');

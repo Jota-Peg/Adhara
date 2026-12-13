@@ -1,7 +1,3 @@
-/* The map of a folder (src/FolderMap.tsx). It reuses the card of the map (.file-tile, .tile-name,
-   .tile-foot), the label of an arrow (.relation-bundle) and the evidence picker; only sizes are set here.
-   The area of the map and its corners are in canvas.css. */
-
 .contextual-canvas .file-tile.item-tile {
   height: 100%;
   overflow: hidden;
@@ -11,7 +7,7 @@
   min-width: 0;
   padding: 9px 12px 0;
 }
-/* The 3 px top border of a class takes 2 px of the padding, so its name lines up with the 1 px cards'. */
+
 .contextual-canvas
   .item-tile:is(.entry, .memory, .skill, .agent, .manifest):not(.focused)
   .tile-name {
@@ -40,8 +36,7 @@
 .contextual-canvas .item-tile .tile-foot > span:last-child {
   flex-shrink: 0;
 }
-/* A card without ↙ ↗ (a map without arrows between the items): its facts stay at the left, cut with an
-   ellipsis like beside the sums. */
+
 .contextual-canvas .item-tile .tile-foot > .item-facts {
   display: block;
   flex-shrink: 1;
@@ -51,7 +46,7 @@
   opacity: 0;
   pointer-events: none;
 }
-/* The card with the keyboard focus: the ring of the controls, in the gap around the card. */
+
 .contextual-canvas.folder-map .react-flow__node-file:focus-visible {
   outline: 2px solid var(--accent, #26b5db);
   outline-offset: 2px;
@@ -68,7 +63,6 @@
   white-space: nowrap;
 }
 
-/* The room the lanes take outside the columns: a node without content, only for the framing. */
 .contextual-canvas .react-flow__node-room {
   pointer-events: none;
   visibility: hidden;
@@ -79,7 +73,6 @@
   height: 100%;
 }
 
-/* The line between the drawing and the block of the items without arrows. */
 .contextual-canvas .react-flow__node-rule {
   pointer-events: none;
   cursor: default;
@@ -91,7 +84,6 @@
   background: var(--line);
 }
 
-/* The arrows. The head has one size for every width of line (src/folderMap.ts, ARROW_HEAD). */
 .contextual-canvas .folder-arrow-head {
   position: absolute;
   width: 0;
@@ -105,15 +97,14 @@
   stroke-linecap: butt;
   stroke-linejoin: round;
 }
-/* With a card or an arrow in focus, the other arrows step back and their numbers leave. */
+
 .contextual-canvas.folder-map .react-flow__edge {
   transition: opacity 120ms ease-out;
 }
 .contextual-canvas.folder-map .react-flow__edge.faded {
   opacity: 0.16;
 }
-/* The number of an arrow: the label of an arrow of the map, in the box the layout keeps for it
-   (src/folderMap.ts, numberWidth and NUMBER_HEIGHT). */
+
 .contextual-canvas .relation-bundle.folder-arrow-count {
   justify-content: center;
   padding: 0;
@@ -126,7 +117,7 @@
 .contextual-canvas .folder-arrow-count.faded {
   visibility: hidden;
 }
-/* A number without a free place at rest shows with its arrow in focus, over the faded ones. */
+
 .contextual-canvas .folder-arrow-count.quiet {
   visibility: hidden;
 }
@@ -141,8 +132,6 @@
   }
 }
 
-/* "Outside this folder" and "From outside this folder": cards of the map. Each row has the fixed height
-   that src/folderMap.ts (OUTSIDE_BOX) counts, so a box takes exactly the place the layout keeps for it. */
 .contextual-canvas .file-tile.outside-box {
   height: 100%;
   padding: 10px 0;
@@ -209,9 +198,6 @@ html[data-theme] .contextual-canvas .outside-box .inbound-group:hover {
   font-size: var(--fs-meta);
 }
 
-/* A folder without items: one sentence where the map would be. It fills the area
-   and scrolls inside it; in a low view the space above the sentence gives way first (56 px from the
-   top, 32 px at least). */
 .contextual-canvas .folder-map-empty {
   position: absolute;
   inset: 0;

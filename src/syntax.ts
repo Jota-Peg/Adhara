@@ -1,25 +1,3 @@
-/**
- * Syntax roles for the text of a Markdown or JSON file, a line at a time, for the layer drawn behind the
- * editor's text field and for the inspector's reading view. Pure: no React, no DOM.
- *
- * The parse is Lezer's (Markdown and JSON, and the languages of the fenced blocks), kept between calls so a
- * keystroke reparses only what it touched. Lezer is not enough alone, so this file adds what it lacks: the
- * YAML front matter (read alone as Markdown, it comes out as a setext heading), the `@path` imports, and a
- * small Bash reader. A role is a name, not a colour: the stylesheet decides the colour, and many roles
- * share one.
- *
- * Limits, so that a hostile or merely huge file never freezes or breaks the window:
- * - a text over `MAX_TEXT` (256 KiB, the most the editor opens) gets no spans at all, and the incremental
- *   state is dropped;
- * - while typing, two parses in a row slower than `SLOW_PARSE` ms leave the text without spans until it is
- *   half as long (a paragraph of thousands of links costs Lezer more on each keystroke);
- * - a parse that throws (a nesting deep enough to exhaust the stack) leaves the text without spans the
- *   same way;
- * - a line over `MAX_LINE` (10,000 characters) gets no spans, though the rest of the text still does;
- * - a fenced block over `MAX_NESTED` characters is drawn as a plain block, with the role `block`;
- * - a front matter that does not close within `MAX_FRONT` characters is not one: a horizontal rule far
- *   above another reads as Markdown.
- */
 import { parser as javascriptBase } from '@lezer/javascript';
 import { parser as jsonParser } from '@lezer/json';
 import { parser as markdownParser, GFM } from '@lezer/markdown';
@@ -34,7 +12,6 @@ import {
 } from '@lezer/highlight';
 
 export type SyntaxLanguage = 'markdown' | 'json';
-/** A stretch of a line, in offsets from the start of the line as `text.split('\n')` gives it. */
 export type SyntaxSpan = { from: number; to: number; roles: string };
 
 export const MAX_TEXT = 256 * 1024;
@@ -43,16 +20,6 @@ export const MAX_LINE = 10_000;
 const MAX_NESTED = 100_000;
 const MAX_FRONT = 64 * 1024;
 
-/**
- * Every role a span can carry, space-separated in `roles` when a stretch has several (a heading with
- * emphasis in it). Markdown: heading, mark (the marking: `#`, `*`, the backtick, `>`, list markers, the
- * fence, the brackets of a link, `---`, the bars of a table), strong, emphasis, strike, code (inline code),
- * block (the body of an indented block or of a fenced block in a language not drawn), link (its text),
- * url (a destination or an autolink), quote, comment (an HTML comment), html, task (`[ ]`, `[x]`), import
- * (`@path`), fence (the language of a block).
- * Inside fenced blocks, the front matter and JSON: key, string, number, literal (true, false, null),
- * keyword, comment, punct, operator, type, function, variable, option (a `--flag` of a shell command).
- */
 export const SYNTAX_ROLES = [
   'heading',
   'mark',
@@ -82,7 +49,6 @@ export const SYNTAX_ROLES = [
   'option',
 ] as const;
 
-/** The language a file is drawn in by its name; a TOML file is not here, `tomlLines` still draws it. */
 export function syntaxLanguage(name: string): SyntaxLanguage | undefined {
   const lower = name.toLowerCase();
   if (/\.(?:md|mdc|markdown)$/.test(lower)) return 'markdown';
@@ -90,8 +56,6 @@ export function syntaxLanguage(name: string): SyntaxLanguage | undefined {
 }
 
 type Range = { from: number; to: number; roles: string };
-
-// --- Lezer tags to roles ------------------------------------------------------------------------------
 
 const t = tags;
 const common: { tag: Parameters<typeof tagHighlighter>[0][number]['tag']; class: string }[] = [
@@ -114,9 +78,7 @@ const common: { tag: Parameters<typeof tagHighlighter>[0][number]['tag']; class:
   { tag: t.namespace, class: 'type' },
   { tag: t.variableName, class: 'variable' },
 ];
-/** JSON: a property name is a key. */
 const jsonStyle = tagHighlighter([...common, { tag: t.propertyName, class: 'key' }]);
-/** Code in a fence: a name after a dot is a variable, and only where the key is defined is it a key. */
 const codeStyle = tagHighlighter([
   ...common,
   { tag: t.definition(t.propertyName), class: 'key' },
@@ -130,8 +92,6 @@ function highlightRanges(tree: Tree, style: LezerStyle, offset: number): Range[]
   );
   return out;
 }
-
-// --- Fenced blocks ------------------------------------------------------------------------------------
 
 const jsDialects: Record<string, string> = {
   js: '',
@@ -152,7 +112,6 @@ function javascriptParser(name: string): Parser {
   return parser;
 }
 
-/** The roles of the text of a block in a language, by the name after the fence; undefined for an unknown one. */
 function nestedRanges(language: string, text: string): Range[] | undefined {
   switch (language) {
     case 'json':
@@ -184,7 +143,7 @@ function nestedRanges(language: string, text: string): Range[] | undefined {
 
 const NESTED_CACHE_LIMIT = 64;
 const nestedCache = new Map<string, Range[] | null>();
-/** `nestedRanges` remembered by block text, so a keystroke outside a block does not reparse it. */
+
 function nestedCached(language: string, text: string): Range[] | undefined {
   if (text.length > MAX_NESTED) return undefined;
   const key = `${language}\n${text}`;
@@ -197,8 +156,6 @@ function nestedCached(language: string, text: string): Range[] | undefined {
   }
   return found ?? undefined;
 }
-
-// --- YAML (the front matter and ```yaml blocks) -------------------------------------------------------
 
 const YAML_NUMBER =
   /^[-+]?(?:\d[\d_]*(?:\.\d*)?(?:e[-+]?\d+)?|\.\d+|0x[0-9a-f]+|0o[0-7]+|\.inf)$|^\.nan$/i;
@@ -254,8 +211,6 @@ function yamlRanges(text: string, offset: number): Range[] {
   return out;
 }
 
-// --- Bash (a small reader: no heredocs, no expansions beyond a variable) ------------------------------
-
 const BASH_VARIABLE = /\$(?:\{[^}\n]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9@#?$!*-])/y;
 const BASH_ASSIGNMENT = /[A-Za-z_][A-Za-z0-9_]*=/y;
 const BASH_WORD_END = /[\s|&;()<>"'$`#\\]/;
@@ -267,11 +222,9 @@ function bashRanges(text: string, prompts: boolean): Range[] {
   };
   const length = text.length;
   let at = 0;
-  // Whether the next word is a command, and whether it follows a `NAME=` that gives it no role.
   let command = true;
   let afterAssignment = false;
   let continued = false;
-  // In a console block, only the lines that start with a prompt are commands.
   let live = !prompts;
   let lineStart = true;
   while (at < length) {
@@ -390,7 +343,6 @@ function bashRanges(text: string, prompts: boolean): Range[] {
       command = char !== ')';
       continue;
     }
-    // A word.
     let end = at;
     while (end < length && !BASH_WORD_END.test(text[end])) end++;
     if (end === at) {
@@ -419,11 +371,8 @@ function bashRanges(text: string, prompts: boolean): Range[] {
   return out;
 }
 
-// --- Markdown -----------------------------------------------------------------------------------------
-
 const markdown = markdownParser.configure([GFM]);
 
-/** The roles a node adds to what its ancestors give (so a heading with emphasis in it carries both). */
 const NODE_ROLES: Record<string, string> = {
   ATXHeading1: 'heading',
   ATXHeading2: 'heading',
@@ -462,7 +411,7 @@ const NODE_ROLES: Record<string, string> = {
   TableDelimiter: 'mark',
   Escape: 'mark',
 };
-/** The nodes where an `@path` is not an import: code, comments, HTML and destinations. */
+
 const NO_IMPORT = new Set([
   'InlineCode',
   'FencedCode',
@@ -477,10 +426,8 @@ const NO_IMPORT = new Set([
   'Autolink',
   'LinkReference',
 ]);
-/** Marks and destinations sit inside a link without being its text. */
 const NOT_LINK_TEXT = new Set(['LinkMark', 'URL']);
 
-/** The front matter: its end (the end of the closing line) and the YAML between the two delimiters. */
 type Front = {
   end: number;
   opening: [number, number];
@@ -488,7 +435,6 @@ type Front = {
   closing: [number, number];
 };
 
-/** A line that is only `---` (or `...` when it closes), with trailing blanks and a carriage return allowed. */
 function delimiter(text: string, from: number, closing: boolean) {
   const match = /^(---|\.\.\.)[ \t]*\r?$/.exec(
     text.slice(from, text.indexOf('\n', from) < 0 ? text.length : text.indexOf('\n', from)),
@@ -519,7 +465,6 @@ function frontMatter(text: string, start: number): Front | undefined {
   return undefined;
 }
 
-/** The text with the front matter and a byte order mark blanked, so the Markdown parse sees none of them. */
 function maskFront(text: string, end: number): string {
   if (end === 0) return text;
   return text.slice(0, end).replace(/[^\n\r]/g, ' ') + text.slice(end);
@@ -528,7 +473,6 @@ function maskFront(text: string, end: number): string {
 const IMPORT = /(^|[ \t])@([^\s]+)/gm;
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}"'>]+$/;
 
-/** The `@path` imports of a text, outside the nodes where they do not count (`excluded`, in order). */
 function importRanges(text: string, excluded: [number, number][]): Range[] {
   const out: Range[] = [];
   if (!text.includes('@')) return out;
@@ -537,7 +481,6 @@ function importRanges(text: string, excluded: [number, number][]): Range[] {
     const at = match.index! + match[1].length;
     const path = match[2].replace(TRAILING_PUNCTUATION, '');
     if (!/[/.]/.test(path)) continue;
-    // Binary search for the last excluded range that starts at or before `at`.
     let low = 0;
     let high = excluded.length - 1;
     while (low <= high) {
@@ -552,7 +495,6 @@ function importRanges(text: string, excluded: [number, number][]): Range[] {
   return out;
 }
 
-/** The Markdown tree as ranges with roles; `excluded` collects where an `@path` does not count. */
 function markdownRanges(tree: Tree, text: string, excluded: [number, number][]): Range[] {
   const out: Range[] = [];
   const emit = (from: number, to: number, roles: string) => {
@@ -578,7 +520,6 @@ function markdownRanges(tree: Tree, text: string, excluded: [number, number][]):
         roles = roles ? `${roles} ${own}` : own;
       }
       if (name === 'FencedCode') {
-        // The language comes from the first word of the info string; `{` or `,` end it (```json {1,3}).
         const info = node.node.getChild('CodeInfo');
         const pieces = node.node.getChildren('CodeText');
         const language = info
@@ -589,7 +530,6 @@ function markdownRanges(tree: Tree, text: string, excluded: [number, number][]):
               .split(/[\s{,]/)[0]
           : '';
         if (pieces.length && language) {
-          // The block's text, with a newline for each line between pieces so that blank lines count.
           let block = '';
           const starts: number[] = [];
           let last = pieces[0].from;
@@ -635,9 +575,6 @@ function markdownRanges(tree: Tree, text: string, excluded: [number, number][]):
   return out;
 }
 
-// --- From ranges to lines -----------------------------------------------------------------------------
-
-/** `extra` laid over `base`: where they meet, the roles of both. Both sorted and without overlaps inside. */
 function overlay(base: Range[], extra: Range[]): Range[] {
   if (!extra.length) return base;
   const out: Range[] = [];
@@ -666,7 +603,6 @@ function overlay(base: Range[], extra: Range[]): Range[] {
   return out;
 }
 
-/** The spans of each line of `text`, from ranges sorted by position that do not overlap. */
 function toLines(text: string, ranges: Range[]): SyntaxSpan[][] {
   const starts = [0];
   for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1);
@@ -679,7 +615,6 @@ function toLines(text: string, ranges: Range[]): SyntaxSpan[][] {
     for (;;) {
       while (line + 1 < starts.length && starts[line + 1] <= from) line++;
       const lineEnd = line + 1 < starts.length ? starts[line + 1] - 1 : text.length;
-      // The carriage return of a CRLF line ending stays out of every span.
       const contentEnd =
         text[lineEnd - 1] === '\r' && lineEnd > starts[line] ? lineEnd - 1 : lineEnd;
       const end = Math.min(range.to, contentEnd);
@@ -700,19 +635,10 @@ function emptyLines(text: string): SyntaxSpan[][] {
   return lines;
 }
 
-// --- The incremental highlighter ----------------------------------------------------------------------
-
-/**
- * Keeps the parse of the last text, and on each call gives the spans of every line of the new one. The
- * common prefix and suffix of the two texts say what changed, and Lezer reuses the rest of the tree. The
- * result is always the one a new `Highlighter` gives for the same text.
- */
 export class Highlighter {
   private previous = '';
   private fragments: readonly TreeFragment[] = [];
-  /** How many parses in a row took longer than `SLOW_PARSE`. */
   private slow = 0;
-  /** A text this long or longer gets no spans: half the length at which the parse was slow or threw. */
   private plainFrom = Infinity;
 
   constructor(readonly language: SyntaxLanguage) {}
@@ -745,7 +671,6 @@ export class Highlighter {
     this.fragments = [];
   }
 
-  /** Parse `text` reusing the tree of the last call where the two texts agree. */
   private parse(parser: Parser, text: string): Tree {
     const before = this.previous;
     let fragments: readonly TreeFragment[] = [];
@@ -759,8 +684,7 @@ export class Highlighter {
         before.charCodeAt(before.length - 1 - tail) === text.charCodeAt(text.length - 1 - tail)
       )
         tail++;
-      // A change at the very start is parsed whole: the Markdown parser, given the fragment that follows
-      // it, can keep the old block of the first line (an indented code block whose indent was deleted).
+      // Reusing the first Markdown block after deleting its indent can leave it styled as code.
       if (head > 0)
         fragments = TreeFragment.applyChanges(this.fragments, [
           { fromA: head, toA: before.length - tail, fromB: head, toB: text.length - tail },
@@ -791,8 +715,6 @@ export class Highlighter {
       head.push({ from: close[0], to: close[1], roles: 'mark' });
       ranges = [...head, ...ranges];
     }
-    // The ranges come out in the order of the tree, which is the order of the text, except where a block's
-    // nested ranges were laid down at its start: one sort puts them right.
     ranges.sort((a, b) => a.from - b.from || a.to - b.to);
     return toLines(text, overlay(ranges, importRanges(masked, excluded)));
   }

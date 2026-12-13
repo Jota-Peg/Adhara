@@ -1,6 +1,3 @@
-/* Inter ships with the app (OFL), so the weights and the metrics drawn are the same on every system and no
-   network is needed. Only the Latin subsets: Portuguese and the names found in files. `block`: the first
-   paint waits for the local file instead of flashing another font. */
 @font-face {
   font-family: 'Inter Variable';
   font-style: normal;
@@ -24,9 +21,7 @@
     U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
     U+A720-A7FF;
 }
-/* The monospace of what is written in a file ships too (OFL): a named font, so that every system draws the
-   same letters and wraps a line at the same place, and its 600 and italic keep the width of its 400 (the
-   layer of colours behind the editor's field depends on it). */
+
 @font-face {
   font-family: 'JetBrains Mono Variable';
   font-style: normal;
@@ -74,21 +69,15 @@
     U+A720-A7FF;
 }
 :root {
-  /* Type scale: the only four sizes of the interface (nothing visible below --fs-meta, also in the compact
-     window). Two weights, 400 and 600; 700 only for the inspector's title. */
   --fs-meta: 11px;
   --fs-ui: 12px;
   --fs-content: 13px;
   --fs-title: 15px;
-  /* One family for the interface, one for what is written in a file: its text, code and paths. */
   --font-ui: 'Inter Variable', 'Segoe UI', Arial, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-  /* The text of a file, in reading and editing alike: 13 px on a 20 px line (a whole number of pixels at
-     the usual screen scales, so that thousands of lines do not drift). */
+  /* Fractional line heights accumulate rounding errors between the textarea and its overlay. */
   --file-font: var(--fs-content) / 20px var(--font-mono);
   --file-line: 20px;
-  /* Spacing on a 4 px grid (2 px only inside dense rows) and the heights of list rows: one line (tree,
-     menus), two lines (name and path) and the table rows of the Structure and Home. */
   --space-half: 2px;
   --space-1: 4px;
   --space-2: 8px;
@@ -136,7 +125,6 @@ samp {
   font-family: var(--font-mono);
 }
 button {
-  /* A text button has one size wherever it is; a button that needs another one says so. */
   font-size: var(--fs-ui);
   cursor: pointer;
   display: inline-flex;
@@ -202,8 +190,7 @@ small {
 svg {
   flex-shrink: 0;
 }
-/* One disclosure mark in the app, the chevron of its lists (lucide's chevron-right), turned down when the
-   details is open; a summary drawn with its own icon (a menu, the legend) has none. */
+
 details > summary {
   list-style: none;
 }
@@ -224,7 +211,7 @@ details > summary:not(:has(svg))::before {
 details[open] > summary:not(:has(svg))::before {
   transform: rotate(90deg);
 }
-/* A shortcut is quiet text, not a key drawn in a box. */
+
 kbd {
   font-family: inherit;
   font-size: var(--fs-meta);
@@ -337,9 +324,7 @@ button.icon-button.active {
   font-size: var(--fs-meta);
   outline: none;
 }
-/* One tab bar, in the explorer and in the inspector: the same height, gap and type, from the left. Active
-   is the accent with a 2 px bar, as in every control that picks one of several views; the weight does not
-   change, so no label moves. */
+
 .small-tabs {
   display: flex;
   flex-shrink: 0;
@@ -350,7 +335,6 @@ button.icon-button.active {
 }
 .small-tabs button {
   gap: 4px;
-  /* A short label ("File") still makes a 24 px target. */
   min-width: 24px;
   background: transparent;
   border: 0;
@@ -437,8 +421,7 @@ button.icon-button.active {
   color: var(--muted);
   padding: var(--space-3);
 }
-/* A search result or a logical object: the name on one line, the path on the next; a search result
-   whose path is only its name has one line, at the height of a row of the tree. */
+
 .search-results button,
 .object-list button {
   width: 100%;
@@ -477,8 +460,7 @@ button.icon-button.active {
   line-height: var(--lh-row);
   color: var(--muted);
 }
-/* The kind, then the path: in a search result the path is the line itself, and a flex line would drop
-   the ellipsis and push a short path to the right. */
+
 .object-list small {
   display: flex;
 }
@@ -492,7 +474,7 @@ button.icon-button.active {
 .object-list {
   padding-top: var(--space-2);
 }
-/* The name of a project above its objects, when more than one is open. */
+
 .object-list .object-project {
   margin: var(--space-2) 0 0;
   padding: 0 var(--space-3);
@@ -500,7 +482,7 @@ button.icon-button.active {
   font-weight: 600;
   color: var(--muted);
 }
-/* A path on one line, in the file font, cut at the start so that its end (the file) stays visible. */
+
 .path-tail {
   min-width: 0;
   overflow: hidden;
@@ -572,11 +554,11 @@ button.icon-button.active {
 .tile-kind svg {
   margin-left: auto;
 }
-/* The same height with or without a class word, so the names of the cards line up. */
+
 .file-tile > .tile-kind {
   min-height: calc(11px + 1lh);
 }
-/* The 3 px top border of a class takes 2 px of the padding, so its name lines up with the 1 px cards'. */
+
 .file-tile:is(.entry, .memory, .skill, .agent, .manifest):not(.focused) > .tile-kind {
   padding-top: 9px;
   min-height: calc(9px + 1lh);
@@ -758,7 +740,6 @@ button.icon-button.active {
   padding: 8px 0;
   font: var(--fs-meta) / 1.8 var(--font-mono);
   color: #4d5d70;
-  /* What the file has is what is shown: no ligatures nor contextual alternates (`<=`, `!=`, `->`). */
   font-variant-ligatures: none;
   font-feature-settings:
     'liga' 0,
@@ -786,8 +767,7 @@ button.icon-button.active {
 .highlight-line {
   background: #f2edd4;
 }
-/* The destination written by the reference, inside the highlighted line: weight, underline and outline
-   in the accent (at least 3:1 against the line in both themes), not colour alone. */
+
 html .source-code mark.line-target {
   background: transparent;
   color: inherit;
@@ -939,8 +919,7 @@ html .source-code mark.line-target {
   font-size: var(--fs-title);
   margin-top: 14px;
 }
-/* The inspector is the place of the whole name: up to two lines, broken only after - _ . or / (a part
-   longer than the line breaks where it must); a third line ends in an ellipsis. */
+
 .inspector-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -970,8 +949,7 @@ html .source-code mark.line-target {
 .relation-list {
   padding: 0 11px;
 }
-/* One line per cited file: name (and "does not exist" next to it), then its line numbers, each opening its evidence;
-   the path below only when it differs from the name. */
+
 .relation-row {
   padding: 5px 7px;
   border-bottom: 1px solid #e8edf3;
@@ -1009,7 +987,7 @@ html .source-code mark.line-target {
   font-size: var(--fs-meta);
   color: var(--muted);
 }
-/* A resolution mark next to a line number breaks between words, never inside one. */
+
 .relation-lines .resolution-mark {
   font-size: inherit;
   overflow-wrap: normal;
@@ -1025,7 +1003,7 @@ html .source-code mark.line-target {
 .relation-evidence:hover {
   text-decoration: underline;
 }
-/* The path (cut at the start, as every path) and its marks after it, on one line. */
+
 .relation-path {
   display: flex;
   margin: 1px 0 0 21px;
@@ -1041,7 +1019,7 @@ html .source-code mark.line-target {
   flex: none;
   color: var(--muted);
 }
-/* The words take the problem tone; the separator stays quiet, as in "· nome sem arquivo". */
+
 .missing-dot-text {
   color: var(--tone-problem);
 }
@@ -1112,7 +1090,6 @@ html .source-code mark.line-target {
 }
 .note-editor textarea {
   width: 100%;
-  /* As the items of a folder: a wide inspector does not stretch the field of a note into long lines. */
   max-width: 600px;
   height: 210px;
   resize: vertical;
@@ -1164,9 +1141,7 @@ html .source-code mark.line-target {
 .error-banner span {
   flex: 1;
 }
-/* The window strip: the sentence of a condition (partial reading) in the warning tone, of a failure in the
-   problem tone; actions are underlined text. With several messages, "N avisos" opens their list, in the
-   strongest tone among them. */
+
 html .error-banner .strip-text.tone-problem,
 html[data-theme] .error-banner .strip-action.tone-problem {
   color: var(--tone-problem);
@@ -1191,7 +1166,7 @@ html[data-theme] .error-banner .strip-action {
   flex: 1;
   min-width: 0;
 }
-/* "N avisos" starts where the sentences of the list start, its target padding outside the line. */
+
 html[data-theme] .error-banner .strip-list > .strip-action {
   margin-left: -2px;
 }
@@ -1270,7 +1245,7 @@ html[data-theme] .error-banner .strip-list > .strip-action {
   padding: 0 10px;
   font: var(--fs-ui) var(--font-mono);
 }
-/* The text buttons of a dialog: one type and one height, next to a field, in a toolbar or in the footer. */
+
 .path-form button,
 .browser-toolbar button,
 .modal-footer button {
@@ -1401,8 +1376,7 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   grid-column: 2 / 4;
   grid-row: 2;
 }
-/* The review gives up height before the footer does: in a short window its file list and text scroll
-   inside, and the counts and buttons below stay in view. */
+
 .blueprint {
   padding: 0 24px;
   display: flex;
@@ -1457,7 +1431,7 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   overflow-wrap: anywhere;
   color: var(--muted);
 }
-/* Help keeps its height while topics open and close: the topics scroll inside, the dialog does not move. */
+
 .modal:has(> .help-content) {
   height: min(560px, 90vh);
 }
@@ -1477,7 +1451,7 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   color: var(--text);
   font-weight: 600;
 }
-/* One collapsed topic per subject: the summary is the topic name, in the normal text color. */
+
 .help-content details {
   border-top: 1px solid var(--line);
 }
@@ -1522,7 +1496,7 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
     flex-wrap: wrap;
   }
 }
-/* Keep evidence and file paths legible, including on lower contrast displays. */
+
 .tile-path,
 .source-path {
   color: var(--muted);
@@ -1647,13 +1621,11 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   flex-shrink: 0;
   border-right: 0;
 }
-/* The divider lies over the last pixel of the explorer: hiding the explorer gives the centre exactly its
-   width. */
+
 .app-shell .explorer + .resize-handle.vertical {
   margin-left: -1px;
 }
 .app-shell .inspector {
-  /* --inspector-width is the drawn width: the saved one, limited by the room the window leaves (App). */
   width: var(--inspector-width);
   min-width: 240px;
   flex-shrink: 0;
@@ -1677,8 +1649,7 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
   z-index: 8;
   outline-offset: -2px;
 }
-/* A 1px line between regions. ::before is the 7px grab area and never shrinks (hover included);
-   ::after draws the 3px highlight on hover and focus without changing that area. */
+
 .resize-handle::before,
 .resize-handle::after {
   content: '';
@@ -1862,8 +1833,7 @@ html .inspector .source-path > span {
   line-height: 1.5;
   color: var(--accent);
 }
-/* The text of a file: the letter and line of `--file-font`, one size and one line height for every line,
-   the same as the editor that replaces it, so that no line moves between the two. */
+
 html[data-theme] .inspector .source-code {
   font-size: var(--fs-content);
   line-height: var(--file-line);
@@ -1888,7 +1858,7 @@ html .inspector .source-code code {
   overflow-wrap: anywhere;
   tab-size: 2;
 }
-/* Prose wraps at 80 characters at most, however wide the inspector; a JSON file takes the whole width. */
+
 html .inspector .source-code.is-prose code {
   max-width: 80ch;
 }
@@ -1974,7 +1944,7 @@ html .evidence-item > small {
   font-size: var(--fs-meta);
   line-height: 1.5;
 }
-/* The same close as the inspector's: a 24 px target, at the right end of the panel's first line. */
+
 html .tool-panel .tool-panel-close {
   flex-shrink: 0;
   margin-left: auto;
@@ -1985,12 +1955,11 @@ html .tool-panel .tool-panel-close {
 html .tool-panel .audit-marks + .tool-panel-close {
   margin-left: 0;
 }
-/* Centred on the 30 px fields of the Caminho line, which aligns its items to the top. */
+
 html .tool-panel .trace-bar > .tool-panel-close {
   margin-top: 3px;
 }
-/* Visible overflow: the divider's grab area reaches 3px above the panel (the content scrolls inside).
-   --bottom-room (App) is what the centre leaves it after the rows of views at their least height. */
+
 html .app-shell .tool-panel {
   overflow: visible;
   max-height: min(800px, 75%, var(--bottom-room, 100%));
@@ -2005,8 +1974,7 @@ html .tool-panel .trace-bar {
   align-items: flex-start;
   flex-wrap: wrap;
 }
-/* Each Caminho field carries its own message: not found, or the files to choose from, under its input
-   (the letter in the first column, the input and its message in the second). */
+
 html .trace-field {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -2038,7 +2006,6 @@ html .trace-field-message {
   color: var(--text);
 }
 html .trace-field-message > span:first-child {
-  /* The sentence takes its own line, so the candidates are together below it in either language. */
   flex-basis: 100%;
   color: var(--tone-warning);
 }
@@ -2148,7 +2115,7 @@ html .audit-scope li.unused > span:not(.audit-tag) {
   border-color: #8ea3ba;
   background: #fbfcfe;
 }
-/* Welcome screen: the saved projects are the content, from the top; no presentation around them. */
+
 html .welcome {
   overflow: auto;
   align-items: center;
@@ -2378,9 +2345,6 @@ html[data-theme] .relation-lines .relation-evidence:hover {
   color: var(--accent);
 }
 
-/* Motion: short, and only where something changes place. The explorer and the inspector slide in and
-   out (the map yields its room as they go), menus and dialogs fade in, and a new map fades in while it
-   glides to its framing (MAP_GLIDE_MS in theme.ts). Reduced motion turns every duration to zero. */
 :root {
   --motion-panel: 180ms;
   --motion-panel-out: 160ms;
@@ -2424,8 +2388,7 @@ html[data-theme] .relation-lines .relation-evidence:hover {
     opacity: 0;
   }
 }
-/* The room the explorer takes (its width rule above), slid in from the left edge and out to it; the
-   centre takes the room with it, as with the inspector. */
+
 html .app-shell .explorer {
   --explorer-room: max(180px, min(var(--explorer-width), 28vw));
   animation: explorer-in var(--motion-panel) cubic-bezier(0.2, 0, 0, 1);
@@ -2439,7 +2402,7 @@ html .app-shell .explorer.is-leaving {
     --explorer-room: max(180px, min(var(--explorer-width), 32vw));
   }
 }
-/* The room the inspector takes (its width rule above), slid in from the right edge and out to it. */
+
 html .app-shell .inspector {
   --inspector-room: max(260px, var(--inspector-width));
   animation: inspector-in var(--motion-panel) cubic-bezier(0.2, 0, 0, 1);
@@ -2451,7 +2414,7 @@ html .app-shell .inspector.is-leaving {
 html :is(.dock-menu, .modal-shade, .canvas-legend[open] > div, .canvas-evidence-picker) {
   animation: fade-in var(--motion-fade) ease-out;
 }
-/* A new map (a new selection mounts it) comes in from a faint copy, never from an empty canvas. */
+
 @keyframes map-in {
   from {
     opacity: 0.4;

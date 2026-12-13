@@ -46,7 +46,6 @@ class ScannerTests(unittest.TestCase):
         self.assertFalse(find_path(model, c, a)['found'])
         self.assertTrue(find_path(model, c, a, 'undirected')['steps'][0]['reverse'])
         self.assertEqual(find_path(model, a, a)['steps'], [])
-        # A bare name in backticks that matches no file is a name, not a broken path.
         self.assertEqual([(i['code'], i['line'], i['target']) for i in model['issues'] if i['code'] in {'broken', 'unresolved-name'}],
                          [('unresolved-name', 5, 'missing.md')])
 
@@ -106,7 +105,6 @@ class ScannerTests(unittest.TestCase):
         path = Path(create_directory(payload))
         self.assertEqual({str(p.relative_to(path)): p.read_text() for p in path.rglob('*') if p.is_file()}, preview)
         model = scan([str(path)])
-        # Only Markdown: no manifest, so no logical object and no declared or manifest relation.
         self.assertEqual(model['objects'], [])
         self.assertFalse(any(e['kind'] in ('declared', 'manifest') for e in model['edges']))
         self.assertTrue(any(e['kind'] == 'markdown' and e['target'] == str(path / 'memory/context.md') for e in model['edges']))
@@ -167,7 +165,6 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(json.load(self.request('/api/workspace', **{'X-AAE-Token': 'test-token'}))['roots'], [])
 
     def test_default_parent_is_the_home_directory(self):
-        # The parent offered by "Nova arquitetura" must exist on any machine.
         session = json.load(self.request('/api/session'))
         self.assertEqual(session['defaultParent'], str(Path.home()))
         self.assertTrue(Path(session['defaultParent']).is_dir())
@@ -205,7 +202,6 @@ class ServerTests(unittest.TestCase):
                     for raw in ('Errno', 'No such file', 'File exists', 'Permission denied', 'unhashable', "'path'"):
                         self.assertNotIn(raw, message)
                     self.assertNotIn(str(self.root), message.replace(str(base / 'ausente' / 'pasta'), ''))
-        # The technical detail goes to the server log only, without the path.
         log = stderr.getvalue()
         self.assertIn('FileExistsError', log)
         self.assertIn('PermissionError', log)
@@ -222,14 +218,11 @@ class ServerTests(unittest.TestCase):
             self.assertIn('too long', message)
             code, message = self.failure('/api/open', {'path': str(base / 'laco' / 'a')})
         self.assertEqual(code, 400)
-        # Python before 3.13 reports the loop while resolving the path, as an invalid path.
         self.assertTrue('loop of symbolic links' in message or message == 'Invalid folder path.', message)
 
 
 @unittest.skipIf(os.geteuid() == 0, 'root writes in a directory without write permission')
 class StateErrorTests(unittest.TestCase):
-    """A failed write of the app state says so and names the state directory, never a path the user typed."""
-
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -269,12 +262,10 @@ class StateErrorTests(unittest.TestCase):
         code, body = self.post('/api/note', note)
         self.assertEqual(code, 400)
         self.assertEqual(body['error'], f'Could not write to the state directory of the app ({self.state}): no permission.')
-        # The answer brings the phrase of the sentence, and a Portuguese interface words it as the server did before.
         self.assertEqual(body['errorPhrase'], {'phrase': 'Could not write to the state directory of the app ({directory}): {reason}.',
                                                'params': {'directory': str(self.state), 'reason': {'phrase': 'no permission'}}})
         self.assertEqual(portuguese(body['error'], body['errorPhrase']), f'Não foi possível gravar no diretório de estado do aplicativo ({self.state}): sem permissão.')
         self.state.chmod(0o700)
-        # The reference of Alterações, in the state directory too: a warning that names it.
         (self.state / 'references').chmod(0o500)
         code, body = self.post('/api/reference', {})
         (self.state / 'references').chmod(0o700)

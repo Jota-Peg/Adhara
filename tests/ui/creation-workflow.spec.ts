@@ -24,7 +24,6 @@ test('creation workflow: changing a proposal during slow review cannot authorize
   await runProjectsAction(page, 'Nova arquitetura');
   await page.getByLabel('Pasta pai').fill(parent);
   await page.getByLabel('Nome da nova pasta').fill('orion-original');
-  // The form says files, as the rest of the Portuguese pack, never "nós".
   await expect(page.locator('.create-form .section-heading h3')).toHaveText([
     'Arquivos',
     'Relações',
@@ -96,7 +95,6 @@ test('creation workflow: removing the previously previewed file keeps the next r
   expect(readdirSync(parent)).toEqual([]);
 });
 
-/** Opens the creation dialog from the Projects menu, in whatever language the page is in. */
 async function openCreation(page: Page) {
   await page
     .locator('.app-header')
@@ -124,7 +122,6 @@ test('creation workflow: the description becomes the Map line and an empty one b
     'placeholder',
     'Quando abrir',
   );
-  // The starter proposal shows governs: the rules govern the assistant.
   await expect(page.getByLabel('Origem da relação 2').locator('option:checked')).toHaveText(
     'regras',
   );
@@ -136,7 +133,6 @@ test('creation workflow: the description becomes the Map line and an empty one b
     .getByLabel('Descrição do arquivo 2', { exact: true })
     .fill('  decisões do projeto; leia antes de decidir de novo.  ');
   await page.getByLabel('Descrição do arquivo 3', { exact: true }).fill('');
-  // Renaming keeps the description of its file.
   await page.getByLabel('Nome do arquivo 2', { exact: true }).fill('memoria');
   await expect(page.getByLabel('Descrição do arquivo 2', { exact: true })).toHaveValue(
     '  decisões do projeto; leia antes de decidir de novo.  ',
@@ -151,7 +147,6 @@ test('creation workflow: the description becomes the Map line and an empty one b
     '',
   ]);
   await expect(page.locator('.blueprint nav button.active')).toHaveText('AGENTS.md');
-  // The review lists the files, with no count under them and no subtitle in the footer.
   await expect(page.locator('.blueprint nav button')).toHaveCount(5);
   await expect(page.locator('.modal-footer > span')).toHaveText('');
   await expect(page.getByRole('dialog')).not.toContainText('Cada nó vira um arquivo');
@@ -199,7 +194,6 @@ test('creation workflow: the starter text follows the interface language', async
     'assistant',
   );
   await expect(dialog).not.toContainText('Each file below is created on disk');
-  // A new file starts without a description; the placeholder names the field.
   await dialog.getByRole('button', { name: 'Add file' }).click();
   await expect(dialog.getByLabel('File 4 description', { exact: true })).toHaveValue('');
   const request = page.waitForRequest('**/api/blueprint');
@@ -238,12 +232,10 @@ test('creation workflow: a refused description keeps the form and creates nothin
   await expect(page.getByLabel('Descrição do arquivo 2', { exact: true })).toHaveValue(refused);
   await expect(page.getByLabel('Nome da nova pasta')).toHaveValue('orion');
   expect(readdirSync(parent)).toEqual([]);
-  // The field takes one line: a pasted line break does not reach the request.
   await page.getByLabel('Descrição do arquivo 2', { exact: true }).fill('');
   await page.getByLabel('Descrição do arquivo 2', { exact: true }).focus();
   await page.keyboard.insertText('decisões em vigor;\nleia antes de mudar.');
   await expect(page.getByLabel('Descrição do arquivo 2', { exact: true })).not.toHaveValue(/\n/);
-  // A pasted tab becomes a space too, instead of a refusal from the server.
   await page.getByLabel('Descrição do arquivo 3', { exact: true }).fill('');
   await page.getByLabel('Descrição do arquivo 3', { exact: true }).focus();
   await page.keyboard.insertText('regras\tem vigor');
@@ -273,7 +265,6 @@ test('creation workflow: tab order runs through each file, and removing a file k
   }
   await page.getByRole('button', { name: 'Adicionar arquivo' }).click();
   await page.getByLabel('Descrição do arquivo 4', { exact: true }).fill('quarto');
-  // Removing a file in the middle keeps the descriptions of the others with their files.
   await page.getByRole('button', { name: 'Remover arquivo 2', exact: true }).click();
   await expect(page.getByLabel('Nome do arquivo 2', { exact: true })).toHaveValue('regras');
   await expect(page.getByLabel('Descrição do arquivo 2', { exact: true })).toHaveValue(
@@ -281,10 +272,8 @@ test('creation workflow: tab order runs through each file, and removing a file k
   );
   await expect(page.getByLabel('Descrição do arquivo 3', { exact: true })).toHaveValue('quarto');
   await expect(page.getByRole('button', { name: 'Remover arquivo 2', exact: true })).toBeFocused();
-  // Removing the last one moves the focus to the button that took its place.
   await page.getByRole('button', { name: 'Remover arquivo 3', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Remover arquivo 2', exact: true })).toBeFocused();
-  // With one file left its button is disabled, and the focus goes to the name.
   await page.getByRole('button', { name: 'Remover arquivo 2', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Remover arquivo 1', exact: true })).toBeDisabled();
   await expect(page.getByLabel('Nome do arquivo 1', { exact: true })).toBeFocused();
@@ -339,7 +328,6 @@ for (const theme of ['dark', 'light'])
         pageOverflow: 0,
       });
       expect(facts.fontSize).toBeGreaterThanOrEqual(11);
-      // The buttons of the dialog stay within the window.
       await expect(page.getByRole('button', { name: 'Revisar arquivos' })).toBeInViewport({
         ratio: 1,
       });
@@ -362,8 +350,6 @@ for (const theme of ['dark', 'light'])
         await page.getByRole('button', { name: 'Adicionar arquivo' }).click();
       await page.getByRole('button', { name: 'Revisar arquivos' }).click();
       await expect(page.locator('.blueprint pre')).toContainText('# minha-arquitetura');
-      // The review area gives up height: the dialog itself does not scroll, and the footer, with
-      // both buttons, is in view without scrolling; the list and the text scroll inside.
       expect(
         await page.locator('.modal').evaluate((modal) => ({
           scroll: modal.scrollHeight - modal.clientHeight,
@@ -372,7 +358,6 @@ for (const theme of ['dark', 'light'])
       ).toEqual({ scroll: 0, top: 0 });
       for (const name of ['Voltar', 'Criar e abrir'])
         await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
-      // No count in the footer: the list beside the text shows every file.
       await expect(page.locator('.modal-footer > span')).toHaveText('');
       await expect(page.locator('.blueprint nav button')).toHaveCount(files + 2);
       if (files === 8)
@@ -386,20 +371,16 @@ for (const theme of ['dark', 'light'])
 
 type Body = { relationships: { source: string; target: string; type: string }[] };
 
-/** The relations sent to the server by the next review, as "source type target". */
 async function reviewedRelations(page: Page) {
   const request = page.waitForRequest('**/api/blueprint');
   const response = page.waitForResponse('**/api/blueprint');
   await page.getByRole('button', { name: 'Revisar arquivos' }).click();
   const body = (await request).postDataJSON() as Body;
-  // The answer has to be on the screen before the test goes on: a review that arrived after the test
-  // had gone back to the form would take the form away under the next action.
   await response;
   await expect(page.locator('.blueprint').or(page.getByRole('alert')).first()).toBeVisible();
   return body.relationships.map((r) => `${r.source} ${r.type} ${r.target}`);
 }
 
-/** Back from a review (or from its refusal) to the form. */
 async function backToForm(page: Page) {
   const back = page.getByRole('button', { name: 'Voltar', exact: true });
   if (await page.locator('.blueprint').count()) await back.click();
@@ -413,7 +394,6 @@ test('creation workflow: renaming a file through the name of another moves no re
   await openCreation(page);
   const name = (n: number) => page.getByLabel(`Nome do arquivo ${n}`, { exact: true });
   const start = ['assistente reads contexto', 'regras governs assistente'];
-  // Typing assistente2 over regras passes through "assistente".
   await name(3).fill('');
   await name(3).pressSequentially('assistente2');
   expect(await reviewedRelations(page)).toEqual([
@@ -421,7 +401,6 @@ test('creation workflow: renaming a file through the name of another moves no re
     'assistente2 governs assistente',
   ]);
   await backToForm(page);
-  // Renaming A to the name of B and back.
   await name(1).fill('contexto');
   await name(1).fill('assistente');
   expect(await reviewedRelations(page)).toEqual([
@@ -430,14 +409,11 @@ test('creation workflow: renaming a file through the name of another moves no re
   ]);
   await backToForm(page);
   await name(3).fill('regras');
-  // An empty name, then another one: the relations keep following the file.
   await name(2).fill('');
   await name(2).pressSequentially('memoria');
   expect(await reviewedRelations(page)).toEqual(['assistente reads memoria', start[1]]);
   await backToForm(page);
   await name(2).fill('contexto');
-  // Two files with the same name at review are refused by the server; told apart again, each keeps
-  // its relations.
   await name(2).fill('regras');
   expect(await reviewedRelations(page)).toEqual(['assistente reads regras', start[1]]);
   await expect(page.getByRole('alert')).toBeVisible();
@@ -445,7 +421,6 @@ test('creation workflow: renaming a file through the name of another moves no re
   await name(2).fill('contexto');
   expect(await reviewedRelations(page)).toEqual(start);
   await backToForm(page);
-  // The selectors show the current names, and removing a file removes only its relations.
   await name(1).fill('guia');
   await expect(page.getByLabel('Origem da relação 1').locator('option:checked')).toHaveText('guia');
   await expect(page.getByLabel('Destino da relação 2').locator('option:checked')).toHaveText(
@@ -472,7 +447,6 @@ test('creation workflow: the focus stays in the dialog through the review and ba
   const review = page.getByRole('button', { name: /^(Revisar arquivos|Processando…)$/ });
   await review.focus();
   await page.keyboard.press('Enter');
-  // While the server answers, the button keeps the focus and does not act again.
   await expect(page.getByRole('button', { name: 'Processando…' })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Processando…' })).toHaveAttribute(
     'aria-disabled',
@@ -484,7 +458,6 @@ test('creation workflow: the focus stays in the dialog through the review and ba
   );
   await page.keyboard.press('Shift+Tab');
   release();
-  // The review opens with the focus on its open file, in the list.
   await expect(
     page.locator('.blueprint nav').getByRole('button', { name: 'AGENTS.md' }),
   ).toBeFocused();
@@ -492,7 +465,6 @@ test('creation workflow: the focus stays in the dialog through the review and ba
   expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(
     true,
   );
-  // Back, by the keyboard: the focus goes to the first field of the form.
   await page.getByRole('button', { name: 'Voltar', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Pasta pai')).toBeFocused();
@@ -512,8 +484,6 @@ for (const files of [8, 40])
     const nav = page.locator('.blueprint nav');
     const active = nav.locator('button.active');
     await expect(active).toHaveText('AGENTS.md');
-    // Inside the list: the item is within the visible part of the list, the list has scrolled, and
-    // the dialog has not.
     const facts = await nav.evaluate((list) => {
       const item = list.querySelector('.active')!.getBoundingClientRect();
       const box = list.getBoundingClientRect();
@@ -526,7 +496,6 @@ for (const files of [8, 40])
     });
     expect(facts).toEqual({ inside: true, listScrolled: true, dialogScroll: 0 });
     await expect(active).toBeInViewport({ ratio: 1 });
-    // Choosing another file keeps it in view too.
     await nav.getByRole('button', { name: 'agent/assistente.md' }).click();
     await expect(nav.getByRole('button', { name: 'agent/assistente.md' })).toBeInViewport({
       ratio: 1,

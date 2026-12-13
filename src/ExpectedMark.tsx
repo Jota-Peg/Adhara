@@ -5,12 +5,10 @@ import { markedAt } from './expected';
 import { useI18n } from './i18n';
 
 const MAX_REASON = 500;
-/** Characters as the server counts them: code points, so an emoji is one, not two UTF-16 units. */
 const length = (text: string) => [...text].length;
 const bounded = (text: string) =>
   length(text) > MAX_REASON ? [...text].slice(0, MAX_REASON).join('') : text;
 
-/** "Mark as expected": opens the inline form; the accessible name says which observation. */
 export function ExpectedButton({
   subject,
   open,
@@ -33,11 +31,6 @@ export function ExpectedButton({
   );
 }
 
-/**
- * Inline form of a mark: optional reason (up to 500 characters, counted as the server does), confirm, cancel
- * and one sentence on where the mark holds. Enter confirms and Escape cancels; an error of the API stays in the
- * form. `initial` brings back the reason of a mark undone in this session.
- */
 export function ExpectedForm({
   subject,
   onSubmit,
@@ -49,7 +42,6 @@ export function ExpectedForm({
   onSubmit: (reason: string) => Promise<void>;
   onCancel: () => void;
   initial?: string;
-  /** Each change of the reason, so that a form closed by another can come back with it. */
   onDraft?: (reason: string) => void;
 }) {
   const { t } = useI18n();
@@ -110,11 +102,6 @@ export function ExpectedForm({
   );
 }
 
-/**
- * "Marked as expected on <date>: <reason>" and the action that undoes it ("Unmark" or, for a mark
- * without observation, "Remove mark"). `dated` leaves out "Marked as expected on", for a place whose
- * heading already says it.
- */
 export function ExpectedNote({
   mark,
   subject,
@@ -176,7 +163,6 @@ export function ExpectedNote({
   );
 }
 
-/** The mark of the project that takes an observation: its reason, from the project file, where it is changed. */
 export function ProjectMarkNote({ reason }: { reason: string }) {
   const { rich } = useI18n();
   return (

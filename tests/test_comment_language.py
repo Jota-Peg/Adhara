@@ -1,4 +1,3 @@
-"""Comments and docstrings are written in English: none contains a letter that only Portuguese uses."""
 import io
 import re
 import tokenize
@@ -10,12 +9,10 @@ PATTERNS = ('src/**/*.ts', 'src/**/*.tsx', 'src/**/*.css', 'server/*.py', 'scrip
             'playwright.config.ts')
 SKIPPED = {'src/i18n/pt-BR.ts', 'server/creation_texts.py'}
 PORTUGUESE = re.compile('[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]')
-# (file, exact text of the comment) -> reason. Keep this list empty unless a comment must name a Portuguese literal.
 EXCEPTIONS = {}
 
 
 def python_comments(text):
-    """(line, text) of each comment and each docstring, by tokenize and ast; a '#' inside a string is not a comment."""
     import ast
     found = []
     for token in tokenize.generate_tokens(io.StringIO(text).readline):
@@ -30,10 +27,9 @@ def python_comments(text):
 
 
 def c_like_comments(text, css=False, hash_comments=False):
-    """(line, text) of each comment of a TS/TSX/CSS/shell file, skipping string and template literals."""
     found = []
     i, n, line = 0, len(text), 1
-    template_depth = []  # Brace depth of each open `${` inside a template literal.
+    template_depth = []
     braces = 0
     while i < n:
         ch = text[i]
@@ -88,7 +84,6 @@ def regex_may_start(text, i):
 
 
 def skip_template(text, i, found, line):
-    """Index after the template literal that opens at i; comments inside `${}` are collected."""
     n = len(text)
     j = i + 1
     while j < n:

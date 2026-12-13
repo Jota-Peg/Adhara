@@ -1,4 +1,3 @@
-// The pieces of the map of a folder drawn by Canvas. The numbers come from src/folderMap.ts.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { BaseEdge, EdgeLabelRenderer, Handle, Position } from '@xyflow/react';
@@ -24,13 +23,8 @@ import './folder-map.css';
 type T = Translator['t'];
 type Plural = Translator['plural'];
 
-/**
- * Whether the maps of folders show the items without arrows ("All") or hide them ("Linked"): one choice
- * for every folder, kept between sessions.
- */
 const LOOSE_KEY = 'aae-map-items';
 const looseListeners = new Set<() => void>();
-/** The choice made on this page, which holds also where the storage refuses it. */
 let looseChoice: boolean | null = null;
 export function looseShown() {
   if (looseChoice !== null) return looseChoice;
@@ -46,7 +40,7 @@ function showLoose(shown: boolean) {
     if (shown) localStorage.removeItem(LOOSE_KEY);
     else localStorage.setItem(LOOSE_KEY, 'linked');
   } catch {
-    /* Storage is optional. */
+    // Listeners still need the in-memory choice.
   }
   looseListeners.forEach((listener) => listener());
 }
@@ -58,7 +52,6 @@ export function useLooseShown(): [boolean, (shown: boolean) => void] {
   return [useSyncExternalStore(subscribeLoose, looseShown), showLoose];
 }
 
-/** The class of a special file, the words of the Structure; a plain file has none. */
 function classWord(t: T, kind: string) {
   return kind === 'entry'
     ? t('Instructions')
@@ -73,10 +66,6 @@ function classWord(t: T, kind: string) {
             : '';
 }
 
-/**
- * Why a file has no references of its own in this reading, or '' when its text was read: the words of the
- * Structure's class column and of the Summary.
- */
 function readingWord(t: T, node: FileNode) {
   if (node.kind === 'symlink') return t('not followed');
   if (node.analysis === 'parsed') return '';
@@ -86,7 +75,6 @@ function readingWord(t: T, node: FileNode) {
   return t('other type');
 }
 
-/** "N references from files of A to files of B", by what each end is. */
 export function arrowSentence(plural: Plural, count: number, source: FileNode, target: FileNode) {
   const params = { source: source.name, target: target.name };
   const from = source.kind === 'directory',
@@ -120,7 +108,6 @@ export function arrowSentence(plural: Plural, count: number, source: FileNode, t
           );
 }
 
-/** What each group of the box "outside this folder" is. */
 export function outsideWord(t: T, kind: OutsideKind, projects: string[] = [], base?: ExternalRoot) {
   switch (kind) {
     case 'listed':
@@ -148,15 +135,10 @@ export function outsideWord(t: T, kind: OutsideKind, projects: string[] = [], ba
   }
 }
 
-/** What each group of the box "from outside this folder" is: where the files that write them are. */
 export function inboundWord(t: T, kind: InboundKind, projects: string[] = []) {
   return kind === 'self' ? t('To this folder (.)') : outsideWord(t, kind, projects);
 }
 
-/**
- * The second line of a card: its class or file count, internal references and states, then ↙ and ↗, the
- * Structure's numbers. `between` false (a map without arrows between the items): no ↙ and ↗.
- */
 export function ItemCard({
   item,
   badge,
@@ -166,7 +148,6 @@ export function ItemCard({
   item: FolderItem;
   badge?: ReactNode;
   between?: boolean;
-  /** The file selected in the view: marked as a selected card is. */
   marked?: boolean;
 }) {
   const { t, plural, formatNumber } = useI18n();
@@ -193,7 +174,6 @@ export function ItemCard({
   } else {
     const word = classWord(t, node.kind);
     if (word) facts.push(word);
-    // A symbolic link says nothing here: its icon and the "–" of ↗ say it was not followed.
     const state = node.kind === 'symlink' ? '' : readingWord(t, node);
     if (state) facts.push(state);
   }
@@ -204,10 +184,8 @@ export function ItemCard({
         : plural(item.internal, '{count} to itself', '{count} to itself'),
     );
   if (item.ownEntries.length) facts.push(t('own instructions'));
-  // A file whose text was not read points to what is not known: "–", as in the Structure.
   const reading = item.folder ? '' : readingWord(t, node);
   const reads = !reading || node.analysis === 'partial';
-  // The words of the Structure's columns, for the same numbers.
   const sums = item.folder
     ? `${plural(item.referencedBy, 'referenced by {count} file outside the folder', 'referenced by {count} files outside the folder')} · ${plural(item.pointsTo, 'references {count} file outside the folder', 'references {count} files outside the folder')}`
     : `${plural(item.referencedBy, 'referenced by {count} file', 'referenced by {count} files')} · ${reads ? plural(item.pointsTo, 'points to {count} file', 'points to {count} files') : t('points to: {state}', { state: reading })}`;
@@ -243,7 +221,7 @@ export function ItemCard({
 }
 
 export type LaneData = { text: string };
-/** The sentence over the cards of a folder without arrows between its items. */
+
 export function LaneTitle({ data }: NodeProps<Node<LaneData>>) {
   return <span className="folder-lane">{data.text}</span>;
 }
@@ -256,7 +234,7 @@ export type OutsideData = {
 export function OutsideBox({ data }: NodeProps<Node<OutsideData>>) {
   return <OutsideCard {...data} />;
 }
-/** The references that leave the folder, by what they reach: a card of the map, without arrows to it. */
+
 export function OutsideCard(data: OutsideData) {
   const { t, plural, formatNumber } = useI18n();
   return (
@@ -316,10 +294,7 @@ export type InboundData = {
 export function InboundBox({ data }: NodeProps<Node<InboundData>>) {
   return <InboundCard {...data} />;
 }
-/**
- * The references written in files outside the folder that reach it, by where those files are: a card
- * of the map, without arrows from it (the mirror of the box outside, with the rows it has).
- */
+
 export function InboundCard(data: InboundData) {
   const { t, plural, formatNumber } = useI18n();
   return (
@@ -378,12 +353,10 @@ export type SummedData = {
   source: FileNode;
   target: FileNode;
   open: (arrow: FolderArrow) => void;
-  /** With a card or an arrow in focus: this arrow is one of them (`lit`) or not (`faded`). */
   state: '' | 'lit' | 'faded';
-  /** The head of the arrow: `url(#…)` of the marker of this map. */
   head: string;
 };
-/** An arrow of the folder map: the route and the place of its number are computed beforehand. */
+
 export function SummedEdge(props: EdgeProps<Edge<SummedData>>) {
   const { plural, formatNumber } = useI18n();
   if (!props.data) return null;
@@ -435,7 +408,6 @@ export function SummedEdge(props: EdgeProps<Edge<SummedData>>) {
   );
 }
 
-/** The head of the arrows of a folder map: one size for every width of line, in the colour of the lines. */
 export function ArrowHead({ id }: { id: string }) {
   const half = ARROW_HEAD / 2;
   return (
@@ -458,22 +430,14 @@ export function ArrowHead({ id }: { id: string }) {
   );
 }
 
-/** A node without content: the room the lanes take outside the columns, for the framing of the map. */
 export function LaneRoom() {
   return <span className="folder-lane-room" aria-hidden="true" />;
 }
 
-/** The line between the drawing and the block of the items without arrows. */
 export function LooseRule() {
   return <span className="folder-loose-rule" aria-hidden="true" />;
 }
 
-/**
- * The references listed by the evidence picker of the folder map: an arrow or a group of the box. A group
- * writes its two ends under the title, `from` and `to` as the screen writes them, with the absolute paths of
- * the tooltip in `fromPath` and `toPath` when there are; an arrow, whose title names them, gives `origin`, the
- * file every reference is written in when it is one file, and its lines then say only the line.
- */
 export type FolderEvidence = {
   title: string;
   from?: string;
@@ -484,7 +448,7 @@ export type FolderEvidence = {
   relations: Relation[];
 };
 const PAGE = 50;
-/** The references of an arrow (or of a group outside), each with file, line and excerpt, page by page. */
+
 export function FolderEvidenceList({
   evidence,
   place,
@@ -492,7 +456,6 @@ export function FolderEvidenceList({
   onClose,
 }: {
   evidence: FolderEvidence;
-  /** A file as the map writes it: relative to its project (`writtenPath`). */
   place: (path: string) => string;
   onEdge: (id: string) => void;
   onClose: () => void;
@@ -500,9 +463,6 @@ export function FolderEvidenceList({
   const { t } = useI18n();
   const [shown, setShown] = useState(PAGE);
   const left = evidence.relations.length - shown;
-  // What had the focus when the list opened (the number of the arrow, clicked or by Enter): closing the
-  // list, by Esc or by its ×, gives the focus back to it, or to the number of the same arrow if the map
-  // drew it again.
   const opener = useRef<{ element: HTMLElement | null; arrow: string | null }>({
     element: null,
     arrow: null,
@@ -525,7 +485,6 @@ export function FolderEvidenceList({
   }, [onClose]);
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
-      // A dialog over the map answers its own Esc.
       if (event.key !== 'Escape' || document.querySelector('[aria-modal="true"]')) return;
       event.preventDefault();
       close();
@@ -559,7 +518,6 @@ export function FolderEvidenceList({
                     })}
               </strong>
               <small>{relationKinds[edge.kind] || edge.kind}</small>
-              {/* From its first character, cut only at its end; the whole excerpt in the tooltip. */}
               <span className="evidence-excerpt" title={excerpt}>
                 {excerpt}
               </span>

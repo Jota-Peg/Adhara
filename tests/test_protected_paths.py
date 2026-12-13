@@ -1,4 +1,3 @@
-"""AAE_PROTECTED_PATHS and protected-paths.txt: configuration, aliases and refusals without writing, on temporary files only."""
 import json
 import os
 import re
@@ -26,7 +25,6 @@ from tests.server_pack import portuguese
 
 
 def free_port():
-    """A free loopback port, never the one of the personal installation or of the interface suite."""
     while True:
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
@@ -49,7 +47,6 @@ class Fixture:
         (self.protected / 'AGENTS.md').write_text('# Protegido\n', encoding='utf-8')
         self.other = self.base / 'other'
         self.other.mkdir()
-        # Hermetic: the state comes from a temporary directory, never from the user's default one.
         self.state = self.base / 'state'
         self.state.mkdir()
         configure_state_dir(self.state)
@@ -103,7 +100,6 @@ class ProtectedPathsTests(Fixture, unittest.TestCase):
             self.assertTrue(is_protected(alias))
             self.assertTrue(is_protected(alias / 'AGENTS.md'))
             self.assertTrue(is_protected(alias / 'missing' / 'new'))
-        # A protected entry that is itself a link also protects its real target.
         with self.configure(str(alias)):
             self.assertTrue(is_protected(self.protected / 'AGENTS.md'))
             self.assertTrue(is_protected(alias / 'AGENTS.md'))
@@ -138,7 +134,6 @@ class ProtectedOperationsTests(Fixture, unittest.TestCase):
                         create_directory({**self.payload, 'parent': str(parent)})
                     with self.assertRaisesRegex(ValueError, ENVIRONMENT):
                         Workspace(parent / 'state')
-            # The destination itself may be the protected path.
             (self.other / 'new-agent').mkdir()
             with self.configure(str(self.other / 'new-agent')), self.assertRaisesRegex(ValueError, 'protected by'):
                 create_directory({**self.payload, 'parent': str(self.other)})
@@ -187,7 +182,7 @@ class StateFileTests(Fixture, unittest.TestCase):
             self.assertTrue(is_protected(self.protected / 'AGENTS.md'))
             self.assertTrue(is_protected(second / 'x'))
             self.assertFalse(is_protected(self.other), 'linha comentada não protege')
-            self.assertFalse(is_protected(self.base))  # Control: a path not listed stays allowed.
+            self.assertFalse(is_protected(self.base))
 
     def test_byte_order_mark_and_crlf_are_tolerated(self):
         (self.state / STATE_FILE).write_bytes(b'\xef\xbb\xbf' + f'{self.protected}\r\n'.encode())
@@ -262,7 +257,7 @@ class StateFileTests(Fixture, unittest.TestCase):
             for path in [alias, alias / 'AGENTS.md', alias / 'missing' / 'new']:
                 with self.subTest(path=path):
                     self.assertTrue(is_protected(path))
-        self.listing(str(alias))  # An entry that is a link also protects the real target.
+        self.listing(str(alias))
         with self.unconfigured():
             self.assertTrue(is_protected(self.protected / 'AGENTS.md'))
             self.assertFalse(is_protected(self.other))
@@ -274,14 +269,13 @@ class StateFileTests(Fixture, unittest.TestCase):
             self.assertTrue(is_protected(self.protected))
             self.listing('# nada')
             self.assertFalse(is_protected(self.protected))
-            (self.state / STATE_FILE).write_text('relativo\n')  # Breaking the file while running refuses, never allows.
+            (self.state / STATE_FILE).write_text('relativo\n')
             with self.assertRaises(ValueError):
                 is_protected(self.protected)
             (self.state / STATE_FILE).unlink()
             self.assertFalse(is_protected(self.protected))
 
     def default_state(self):
-        """The default state directory is inside the temporary HOME of the suite (never the real one)."""
         directory = self.base / 'home' / '.local/share/adhara/state'
         directory.mkdir(parents=True)
         return directory
@@ -302,7 +296,7 @@ class StateFileTests(Fixture, unittest.TestCase):
                 with self.subTest(target=target):
                     self.assertTrue(is_protected(target / 'x'))
             self.assertFalse(is_protected(self.protected), 'o arquivo de um estado não configurado não vale')
-            self.assertFalse(is_protected(self.other))  # Control: not listed.
+            self.assertFalse(is_protected(self.other))
             configure_state_dir(other_state)
             self.assertTrue(is_protected(self.protected))
             self.assertTrue(is_protected(default_target), 'o arquivo do estado padrão vale sempre')
@@ -315,7 +309,6 @@ class StateFileTests(Fixture, unittest.TestCase):
         self.assertEqual(server_main.default_state_dir, default_state_dir)
 
     def legacy_state(self):
-        """The state directory of version 1.0.0, inside the temporary HOME of the suite."""
         directory = self.base / 'home' / '.local/share/agent-architecture-explorer/state'
         directory.mkdir(parents=True)
         return directory
@@ -324,15 +317,14 @@ class StateFileTests(Fixture, unittest.TestCase):
         home = self.base / 'home'
         current, legacy = home / '.local/share/adhara/state', home / '.local/share/agent-architecture-explorer/state'
         with patch.dict(os.environ, {'HOME': str(home)}):
-            self.assertEqual(default_state_dir(), current)  # Neither exists.
+            self.assertEqual(default_state_dir(), current)
             legacy.mkdir(parents=True)
             self.assertEqual(default_state_dir(), legacy)
-            # A newer checkout keeps the protection of the list there (the CLI, the development server).
             self.listing(str(self.protected), state=legacy)
             self.assertTrue(is_protected(self.protected / 'AGENTS.md'))
             self.assertEqual([source.name for source in protected.sources({})], [ENVIRONMENT, str(legacy / STATE_FILE), str(self.state / STATE_FILE)])
             current.mkdir(parents=True)
-            self.assertEqual(default_state_dir(), current)  # Both: the new one is the default.
+            self.assertEqual(default_state_dir(), current)
             shutil.rmtree(legacy)
             self.assertEqual(default_state_dir(), current)
 
@@ -348,7 +340,7 @@ class StateFileTests(Fixture, unittest.TestCase):
             for path in (self.protected / 'AGENTS.md', second / 'x'):
                 with self.subTest(path=path):
                     self.assertTrue(is_protected(path, {}))
-            self.assertFalse(is_protected(self.other, {}))  # Control: not listed.
+            self.assertFalse(is_protected(self.other, {}))
             self.assertEqual([(source.name, len(source.entries)) for source in protected.sources({})],
                              [(ENVIRONMENT, 0), (str(default / STATE_FILE), 1), (str(legacy / STATE_FILE), 1), (str(self.state / STATE_FILE), 0)])
             with self.assertRaisesRegex(ValueError, 'is protected'):
@@ -380,7 +372,6 @@ class StateFileTests(Fixture, unittest.TestCase):
         home = self.base / 'home'
         default = self.default_state()
         self.listing(str(self.protected), state=default)
-        # The installer's link at the old name; and a server started with --state-dir on the old name.
         (home / '.local/share/agent-architecture-explorer').symlink_to('adhara', target_is_directory=True)
         with patch.dict(os.environ, {'HOME': str(home)}):
             self.assertEqual([source.name for source in protected.sources({})], [ENVIRONMENT, str(default / STATE_FILE), str(self.state / STATE_FILE)])
@@ -415,9 +406,8 @@ class StateFileTests(Fixture, unittest.TestCase):
                 Workspace(self.base / 'state-refused')
             with self.assertRaisesRegex(ValueError, STATE_FILE):
                 create_directory({**self.payload, 'parent': str(self.protected)})
-            with self.assertRaisesRegex(ValueError, STATE_FILE):  # The destination itself is listed.
+            with self.assertRaisesRegex(ValueError, STATE_FILE):
                 create_directory({**self.payload, 'parent': str(self.other)})
-            # Control: a parent not listed stays allowed.
             free = self.base / 'free'
             free.mkdir()
             created = Path(create_directory({**self.payload, 'parent': str(free)}))
@@ -443,7 +433,7 @@ class StateFileTests(Fixture, unittest.TestCase):
             documents = doc_snapshot.build_snapshot(model, payload)['documents']
             self.assertIn('rules.md', documents)
             self.assertNotIn('private/notes.md', documents)
-            self.listing('relativo')  # A broken file: the snapshot is refused.
+            self.listing('relativo')
             with self.assertRaisesRegex(ValueError, STATE_FILE):
                 doc_snapshot.build_snapshot(model, payload)
 
@@ -457,14 +447,13 @@ class StateFileTests(Fixture, unittest.TestCase):
         self.assertIsInstance(caught.exception.code, str)
         self.assertIn(STATE_FILE, caught.exception.code)
         self.assertIn('did not start', caught.exception.code)
-        # The same holds when the state itself is listed in the file.
         listed = self.base / 'listed-state'
         listed.mkdir()
         (listed / STATE_FILE).write_text(f'{listed}\n')
         with self.unconfigured(), patch.object(sys, 'argv', ['main.py', '--state-dir', str(listed), '--port', '0']):
             with self.assertRaisesRegex(SystemExit, STATE_FILE):
                 server_main.main()
-        self.assertEqual(tree(listed), [STATE_FILE])  # Refused before the lock file is written in it.
+        self.assertEqual(tree(listed), [STATE_FILE])
 
     def test_re_reading_is_cheap_for_the_snapshot_loop(self):
         entries = [self.base / f'entry-{index}' for index in range(20)]
@@ -481,11 +470,7 @@ class StateFileTests(Fixture, unittest.TestCase):
 
 
 class EntryValidationTests(Fixture, unittest.TestCase):
-    """A line that looks like a path and protects nothing is an error, never silently dropped."""
-
     def check_refused(self, content, pattern, was=None):
-        """The file with `content` is refused with a sentence that matches `pattern`; `was`: what the sentence
-        matched when the server wrote Portuguese, which a Portuguese interface still shows."""
         (self.state / STATE_FILE).write_bytes(content if isinstance(content, bytes) else content.encode())
         with self.assertRaisesRegex(ValueError, pattern) as caught:
             is_protected(self.other)
@@ -522,7 +507,6 @@ class EntryValidationTests(Fixture, unittest.TestCase):
                                    (f'"{self.protected}"\n', 'quotes', 'aspas')]:
             with self.subTest(hint=hint):
                 self.check_refused(content, f'likely cause: .*{re.escape(hint)}', f'provável causa: .*{re.escape(was)}')
-        # No suspect character: no hint.
         self.check_refused(f'{self.base}/protectd\n', 'does not exist\\. Fix', 'não existe\\. Corrija')
 
     def test_existing_names_with_unusual_characters_are_protected(self):
@@ -534,7 +518,7 @@ class EntryValidationTests(Fixture, unittest.TestCase):
             with self.subTest(name=name, source='arquivo'):
                 (self.state / STATE_FILE).write_text(f'{directory}\n', encoding='utf-8')
                 self.assertTrue(is_protected(directory / 'AGENTS.md'))
-                self.assertFalse(is_protected(self.other))  # Control: not listed.
+                self.assertFalse(is_protected(self.other))
             if os.pathsep not in name:
                 with self.subTest(name=name, source='variável'), self.configure(str(directory)):
                     (self.state / STATE_FILE).unlink()
@@ -548,7 +532,7 @@ class EntryValidationTests(Fixture, unittest.TestCase):
         odd.mkdir()
         (self.state / STATE_FILE).write_text(f'{odd}\n')
         self.assertTrue(is_protected(odd / 'x'))
-        self.assertFalse(is_protected(self.other))  # Control.
+        self.assertFalse(is_protected(self.other))
 
     def test_broken_symlink_entry_counts_as_existing(self):
         dangling = self.base / 'dangling'
@@ -577,7 +561,7 @@ class EntryValidationTests(Fixture, unittest.TestCase):
         target.unlink()
         real = self.base / 'real.txt'
         real.write_text(f'{self.protected}\n')
-        target.symlink_to(real)  # A link to a regular file still counts.
+        target.symlink_to(real)
         self.assertTrue(is_protected(self.protected / 'AGENTS.md'))
 
 
@@ -600,7 +584,7 @@ class ProtectionIntegrationTests(Fixture, unittest.TestCase):
             workspace = Workspace(self.state)
             workspace.open(str(root))
             note = str(root / 'AGENTS.md')
-            workspace.note(note, 'antes')  # Control: saves normally.
+            workspace.note(note, 'antes')
             saved = (self.state / 'workspace.json').read_text()
             for content in [f'{self.state}\n', 'relativo\n']:
                 with self.subTest(content=content):
@@ -630,7 +614,7 @@ class ProtectionIntegrationTests(Fixture, unittest.TestCase):
         self.assertEqual({(entry['path'], entry['source']) for entry in report['entries']},
                          {(str(self.other), ENVIRONMENT), (str(self.protected), str(default / STATE_FILE))})
         self.assertEqual([source['entries'] for source in report['sources']], [1, 1])
-        code, report = run()  # Control: without the variable, only the file.
+        code, report = run()
         self.assertEqual((code, [entry['path'] for entry in report['entries']]), (0, [str(self.protected)]))
         (default / STATE_FILE).write_text(f'{self.protected}\nnao-existe\n')
         code, report = run()
@@ -715,7 +699,7 @@ class ProtectionIntegrationTests(Fixture, unittest.TestCase):
             handle.write('nova linha\n\n')
         self.assertEqual(start, len('Adhara did not start: an earlier run.\n'.encode()))
         self.assertEqual(launch.last_log_line(log, start), 'nova linha')
-        with log.open('a') as handle:  # A run without output: nothing of the previous one shows.
+        with log.open('a') as handle:
             start = handle.tell()
         self.assertEqual(launch.last_log_line(log, start), '')
 
@@ -726,7 +710,7 @@ class ProtectionIntegrationTests(Fixture, unittest.TestCase):
         configure_state_dir(real / '.local/share/adhara/state')
         with patch.dict(os.environ, {'HOME': str(self.base / 'link-home')}):
             names = [source.name for source in protected.sources({})]
-        self.assertEqual(len(names), 2, names)  # The variable and a single file.
+        self.assertEqual(len(names), 2, names)
 
     def test_launcher_reports_the_last_non_empty_log_line(self):
         log = self.base / 'server.log'

@@ -1,4 +1,3 @@
-"""Scanner, scope matcher and compare-audit behaviour on hostile or unusual input, on disposable trees only."""
 import contextlib
 import errno
 import functools
@@ -46,8 +45,6 @@ def signature(report):
 
 
 class ExcludedAncestorTests(unittest.TestCase):
-    """EXCLUDED names apply below the opened root, never to the directories that contain it."""
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='aae-review-')
         self.addCleanup(self.temp.cleanup)
@@ -109,7 +106,6 @@ class ResolutionCacheTests(unittest.TestCase):
                 edges = {e['raw']: e['resolvedBy'] for e in model['edges'] if e['kind'] != 'scope'}
                 broken = sorted(i['target'] for i in model['issues'] if i['code'] == 'broken')
                 outcomes.append((edges, broken))
-            # The URI is anchored (file-relative only); the bare path descends the cascade.
             self.assertEqual(outcomes[0], ({'file:docs/x.md': None, 'docs/x.md': 'suffix'}, ['file:docs/x.md']))
             self.assertEqual(outcomes[1], outcomes[0])
 
@@ -124,7 +120,6 @@ class HostileReferenceTests(unittest.TestCase):
 
 
     def test_reference_with_a_name_above_255_bytes_is_broken_not_an_aborted_scan(self):
-        # Python 3.10/3.11 Path.exists()/is_symlink() raise ENAMETOOLONG; emulate them here.
         def strict(original):
             def check(path):
                 if any(len(part.encode()) > 255 for part in path.parts):
@@ -148,8 +143,6 @@ class HostileReferenceTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 3)
 
     def test_hostile_frontmatter_headers_are_read_in_linear_time(self):
-        # Headers at the size limit: escapes, doubled quotes, nested and unclosed flow,
-        # padding before a quote, colons and comment markers; none may raise or stall.
         size = scanner.FRONTMATTER_MAX_BYTES - 64
         headers = ['a: "' + '\\"' * (size // 2), "a: '" + "''" * (size // 2), 'a: ' + '[' * size, 'a: [' + "''," * (size // 3),
                    'a: [' + ' ' * size + "'", ':' * size, 'name: ' + ' ' * size + '[x', 'name: ' + ' #' * (size // 2),
@@ -162,8 +155,6 @@ class HostileReferenceTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 5)
 
     def test_declared_name_index_is_linear_in_twenty_thousand_inventoried_elements(self):
-        # One folder per file defeats the per-folder resolution cache: every wikilink is
-        # resolved against the same declared name, with ~10,000 declarers.
         with tempfile.TemporaryDirectory(prefix='aae-review-names-') as folder:
             root = Path(folder) / 'agent'
             make(root, {'AGENTS.md': '[[x]]\n'})
@@ -205,7 +196,6 @@ class CompareAuditInputTests(unittest.TestCase):
 
 
 def reference_match(pattern, relative):
-    """Slow, obviously correct glob semantics of server/scope.py, for comparison."""
     directory = pattern.endswith('/')
     pattern_segments = (pattern[:-1] if directory else pattern).split('/')
     segments = relative.split('/')
@@ -232,8 +222,6 @@ def reference_match(pattern, relative):
 
 
 class ScopeMatcherTests(unittest.TestCase):
-    """Scope patterns come from --scope, --source and from agent-architecture.json inside inspected trees."""
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='aae-review-scope-')
         self.addCleanup(self.temp.cleanup)

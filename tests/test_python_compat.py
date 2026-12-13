@@ -1,10 +1,3 @@
-"""A symlink loop gets the same refusal on every supported Python (3.10+).
-
-Before 3.13, `Path.resolve` raised RuntimeError on a loop; from 3.13 on, OSError (ELOOP) in strict
-mode and no error otherwise. `server/compat.py` gives the old versions the new definition. The
-tests run each case with the interpreter's own `Path.resolve` and again with the pre-3.13 one
-simulated, so they fail without the fix on any version.
-"""
 import contextlib
 import errno
 import http.client
@@ -32,7 +25,6 @@ LOOP = SYSTEM_ERRORS[errno.ELOOP]
 
 
 def legacy_resolve(self, strict=False):
-    """`Path.resolve` as Python 3.10 to 3.12 define it on POSIX."""
     def check_eloop(exc):
         if exc.errno == errno.ELOOP:
             raise RuntimeError(f'Symlink loop from {exc.filename!r}')
@@ -52,7 +44,6 @@ def legacy_resolve(self, strict=False):
 
 @contextlib.contextmanager
 def legacy_python(fixed):
-    """Simulate the pre-3.13 `Path.resolve`; with `fixed`, apply the compatibility patch over it."""
     with mock.patch.object(pathlib.Path, 'resolve', legacy_resolve):
         if fixed:
             compat.patch()
@@ -75,7 +66,7 @@ class SymlinkLoopTests(unittest.TestCase):
         self.ws = Workspace(self.base / 'state')
         self.ws.open(str(self.root))
         self.policy.unlink()
-        self.policy.symlink_to(self.policy)  # A document of the reading turned into a loop afterwards.
+        self.policy.symlink_to(self.policy)
         static = self.base / 'static'
         static.mkdir()
         (static / 'index.html').write_text('<title>Synthetic</title>', encoding='utf-8')
@@ -133,7 +124,6 @@ class SymlinkLoopTests(unittest.TestCase):
             self.assert_loop_refusals()
 
     def test_simulation_reproduces_the_pre_313_defect(self):
-        """Guards the simulation itself: without the patch, the old resolve is a 500."""
         with legacy_python(fixed=False):
             status, payload = self.request('/api/content?' + urlencode({'path': str(self.policy)}))
         self.assertEqual(status, 500)

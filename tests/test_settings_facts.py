@@ -1,6 +1,3 @@
-"""Facts of a Claude Code settings.json (server/external.py): only the allowed keys; of a hook, only the event, the
-matcher and the program; never a value of `env`, a header or a URL. A managed file and the other JSON files of the
-lists are never read: only their presence and size."""
 import builtins
 import json
 import os
@@ -84,7 +81,6 @@ class SettingsTests(unittest.TestCase):
         many = {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': f'./h{index}.sh'} for index in range(external.MAX_ITEMS + 5)]}]}}
         result = self.facts(many)
         self.assertEqual((len(result['facts']['hooks']), result['facts']['hooksCut']), (external.MAX_ITEMS, True))
-        # A hundred thousand hooks pass the size limit before any is read.
         many = {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': f'./h{index}.sh'} for index in range(100000)]}]}}
         self.assertEqual(self.facts(many), {'state': 'too-large', 'facts': {}})
 
@@ -109,8 +105,6 @@ class SettingsTests(unittest.TestCase):
 
 
 class OtherFilesTests(unittest.TestCase):
-    """Within a reading, the content read is the user's settings.json and config.toml, and the MCP and hooks files whose names it keeps."""
-
     def setUp(self):
         folder = tempfile.TemporaryDirectory(prefix='aae-settings-')
         self.addCleanup(folder.cleanup)
@@ -157,8 +151,6 @@ class OtherFilesTests(unittest.TestCase):
             return real_os_open(path, flags, *args, dir_fd=dir_fd, **kwargs)
         with mock.patch.object(builtins, 'open', spy_open), mock.patch.object(os, 'open', spy_os_open):
             result = external.collect([str(self.project)])
-        # Of the MCP files of Cursor and Antigravity only the server names leave the reading, and of Cursor's
-        # hooks.json what a hook of its own form gives (this one is of Claude Code's form, so nothing).
         read = [str(settings), *(str(self.base / relative) for relative in ('home/.cursor/mcp.json', 'home/.cursor/hooks.json',
                                                                               'home/.gemini/config/mcp_config.json'))]
         self.assertEqual(opened, read)

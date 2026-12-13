@@ -29,8 +29,6 @@ async function fixture(page: Page, dense = false) {
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   const parent = page.locator(`.scope-pane[data-scope="${root}"]`);
-  // Opening selects no file; these scenarios start from the map of AGENTS.md, chosen in the structure
-  // (which stays) and shown by the switch.
   await expect(parent.locator('.structure-view')).toBeVisible();
   await parent.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await showFileMap(page);
@@ -38,7 +36,6 @@ async function fixture(page: Page, dense = false) {
   return { root, parent };
 }
 
-/** A file chosen in the tree. */
 const choose = (page: Page, path: string) =>
   page.locator('.explorer').getByTitle(path, { exact: true }).click();
 
@@ -96,7 +93,6 @@ test('navigation review: a dense map discloses omitted relations', async ({ page
   await expect(parent.locator('.file-tile.focused')).toBeInViewport({ ratio: 0.9 });
   await choose(page, join(root, 'alpha'));
   await choose(page, join(root, 'AGENTS.md'));
-  // What the map did not draw is in its top left corner, whole, with what it leaves out in the tooltip.
   const counter = parent.locator('.map-notes > span');
   await expect(counter).toHaveText('+9 no inspetor');
   await expect(counter).toBeVisible();

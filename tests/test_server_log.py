@@ -1,10 +1,3 @@
-"""The server log never carries what the client sent in a request body (SPECS, section 7).
-
-Every POST route that reads a body gets a unique marker in valid and invalid fields, once answered
-normally and once with the client resetting the connection before the answer is written. The log
-(stderr of the server thread) must have one line per request and never the marker nor a traceback.
-Everything lives in temporaries, with HOME pointing inside the fixture.
-"""
 import hashlib
 import http.client
 import io
@@ -84,7 +77,6 @@ class ServerLogTests(unittest.TestCase):
             connection.close()
 
     def abandoned(self, route, raw):
-        """The client resets the connection after the server has the answer and before it is written."""
         entered, go = threading.Event(), threading.Event()
         respond = self.handler.send_response
 
@@ -107,7 +99,6 @@ class ServerLogTests(unittest.TestCase):
         self.assertEqual(self.log.getvalue().count(GONE), before + 1, route)
 
     def cases(self):
-        """(route, body) with the marker in fields the route accepts and in fields it refuses."""
         m, root, entry = self.marker, str(self.root), str(self.entry)
         primitives = [{'name': 'main', 'type': 'agent'}]
         sha = lambda: hashlib.sha256(self.guide.read_bytes()).hexdigest()  # noqa: E731
@@ -128,34 +119,34 @@ class ServerLogTests(unittest.TestCase):
             ('/api/reorder', {'order': [root], m: m}),
             ('/api/reference', {m: m}),
             ('/api/note', {'node': f'/{m}', 'body': m}),
-            ('/api/note', {'node': entry, 'body': m}),  # accepted: the note itself
+            ('/api/note', {'node': entry, 'body': m}),
             ('/api/note', {'node': entry, 'body': [m]}),
             ('/api/note', {'node': [m], 'body': m}),
             ('/api/expected', {'root': f'/{m}', 'key': m, 'reason': m}),
             ('/api/expected', {'root': root, 'key': m, 'reason': m}),
             ('/api/expected', {'root': root, 'key': [m], 'expected': m}),
             ('/api/edit/enable', {'root': f'/{m}'}),
-            ('/api/edit/enable', {'root': root, m: m}),  # accepted
+            ('/api/edit/enable', {'root': root, m: m}),
             ('/api/edit/read', {'path': str(self.root / f'{m}.md')}),
-            ('/api/edit/read', {'path': str(self.guide), m: m}),  # accepted
+            ('/api/edit/read', {'path': str(self.guide), m: m}),
             ('/api/edit/save', {'path': str(self.guide), 'baseSha256': m, 'text': m}),
             ('/api/edit/save', {'path': str(self.root / f'{m}.md'), 'baseSha256': '0' * 64, 'text': m}),
-            ('/api/edit/save', lambda: {'path': str(self.guide), 'baseSha256': sha(), 'text': f'# {m}\n'}),  # accepted
+            ('/api/edit/save', lambda: {'path': str(self.guide), 'baseSha256': sha(), 'text': f'# {m}\n'}),
             ('/api/edit/disable', {'root': f'/{m}'}),
             ('/api/trace', {'start': f'/{m}', 'end': f'/{m}'}),
             ('/api/trace', {'start': entry, 'end': str(self.guide), 'direction': m}),
             ('/api/trace', {'start': [m], 'end': {m: 1}}),
             ('/api/trace', {'start': entry, 'end': str(self.guide), 'conventions': m}),
-            ('/api/blueprint', {'name': m, 'primitives': primitives}),  # accepted
+            ('/api/blueprint', {'name': m, 'primitives': primitives}),
             ('/api/blueprint', {'name': f'/{m}', 'primitives': [{'name': m, 'type': m}]}),
             ('/api/blueprint', {'name': 'x', 'primitives': primitives, 'relationships': [{'from': m, 'to': m, 'type': m}]}),
             ('/api/create', {'parent': f'/{m}', 'name': 'fresh', 'primitives': primitives}),
-            ('/api/create', {'parent': str(self.base), 'name': m, 'primitives': primitives}),  # accepted, then exists
+            ('/api/create', {'parent': str(self.base), 'name': m, 'primitives': primitives}),
             ('/api/create', {'parent': [m], 'name': m, 'primitives': primitives}),
-            ('/api/edit/disable', {'root': root, m: m}),  # accepted
-            ('/api/open', f'{{"path": "{m}"'),  # not JSON
-            ('/api/open', [m]),  # not an object
-            ('/api/open', m.encode() + b'\xff\xfe'),  # not UTF-8
+            ('/api/edit/disable', {'root': root, m: m}),
+            ('/api/open', f'{{"path": "{m}"'),
+            ('/api/open', [m]),
+            ('/api/open', m.encode() + b'\xff\xfe'),
             ('/api/' + 'unknown', {'path': m}),
         ]
 
@@ -176,15 +167,12 @@ class ServerLogTests(unittest.TestCase):
         self.assertNotIn(self.marker, log)
         self.assertNotIn('Traceback', log)
         self.assertNotIn(str(self.base), log)
-        # One line per request, each with method and route (`-` for a route that is not one of the server's); the
-        # accepted save really wrote the marker.
         self.assertEqual(len(re.findall(r'\] "POST (?:/api/[a-z/]+|-)" \d{3} -$', log, re.MULTILINE)), requests)
         self.assertEqual(len(re.findall(r'\] "POST -" \d{3} -$', log, re.MULTILINE)), 2)
         self.assertNotIn('unknown', log)
         self.assertIn(self.marker, self.guide.read_text(encoding='utf-8'))
 
     def test_an_exception_that_escapes_a_request_is_one_line(self):
-        """The safety net: whatever escapes the routes is logged as class and errno, never the message nor a traceback."""
         def broken(handler):
             raise RuntimeError(f'escaped with {self.marker}')
         with patch.object(self.handler, 'do_POST', broken):
@@ -194,13 +182,11 @@ class ServerLogTests(unittest.TestCase):
         while 'Connection failed' not in self.log.getvalue() and time.monotonic() < deadline:
             time.sleep(0.02)
         log = self.log.getvalue()
-        # Where: the innermost frame of the server's own code, never the message.
         self.assertRegex(log, r'Connection failed: "POST /api/open" RuntimeError in main\.py:\d+\n')
         self.assertNotIn(self.marker, log)
         self.assertNotIn('Traceback', log)
 
     def test_a_defect_answered_as_a_type_error_can_be_traced_from_the_log(self):
-        """A TypeError raised by the server's code answers 400 like a mistyped field; the log says where it was raised."""
         def broken():
             raise TypeError(f'can only concatenate with {self.marker}')
         with patch.object(self.ws, 'refresh', broken):

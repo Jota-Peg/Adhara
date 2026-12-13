@@ -1,19 +1,3 @@
-"""Observations marked as expected: stable keys, scope suggestions and the stored marks.
-
-A mark is personal state of the app (``workspace.json``, per opened root), never
-written into an inspected root and never part of the reading: the scanner, the
-audit and every CLI command still report each observation. The interface only
-moves a marked observation out of what it counts as active.
-
-The key of an observation follows the identity rule of ``aae audit``
-(``audit._identity``, reused as is): code, path relative to the most specific
-opened root, destination as written (or the scope pattern) and the ordinal by
-line among equal keys of that root. Line, message and absolute paths never
-enter, so inserting lines above a reference or restarting keeps the mark;
-changing the written destination, moving the source file or changing the code
-gives another key. Removing the first of two identical references makes the
-second inherit the ordinal, and so the mark.
-"""
 from __future__ import annotations
 
 import json
@@ -42,24 +26,14 @@ LIMIT_TEXT = number(MAX_PER_ROOT)
 MAX_TEXT = 4096
 MAX_CODE = 100
 MAX_TIME = 64
-# Observations whose destination is missing: a runtimeWorkspace pattern absorbs them.
 ABSORBABLE = {'broken', 'unresolved-name'}
 
 
 def _light(item, path, extra):
-    """The fields audit._identity reads, for one observation of a single root."""
     return {'code': item['code'], '_root': None, 'path': path, 'line': item.get('line'), **extra}
 
 
 def annotate(model):
-    """(issues, signals, facts) for the interface; the model itself is never mutated.
-
-    `issues` and `signals` are copies of the model lists with `key` (and, for issues, a
-    `suggestion` when there is one); `facts` is {root: {key: {code, path, target}}} of this
-    reading, what a new mark stores and what tells a mark without observation (orphan).
-    Never mutated because the readings of `delta` copy issue fields into their
-    findings, and a new field there would change the delta.
-    """
     frame = audit._Frame(model['roots'])
     nodes = {node['id']: node for node in model['nodes']}
     manifests = {}
@@ -77,7 +51,7 @@ def annotate(model):
         for index, item in enumerate(model[kind]):
             root, path = frame.locate(item.get('node'))
             if root is None:
-                continue  # Outside every opened root (or no file): no project to keep a mark in.
+                continue
             if kind == 'issues':
                 extra = {field: item[field] for field in ('target', 'pattern') if item.get(field) is not None}
             else:
@@ -86,12 +60,10 @@ def annotate(model):
             per_root.setdefault(root, []).append((kind, index, _light(item, path, extra)))
     keys, facts = {'issues': {}, 'signals': {}}, {}
     for root, members in per_root.items():
-        # One standalone audit per root: the root never enters the key, the mark is stored under it.
         audit._identity([light for _, _, light in members], False)
         found = facts.setdefault(frame.roots[root], {})
         for kind, index, light in members:
             keys[kind][index] = light['id']
-            # What a mark keeps to describe itself once orphan; bounded like a restored mark.
             target = light.get('target', light.get('pattern'))
             found[light['id']] = {'code': light['code'], 'path': _bounded(light['path']), 'target': _bounded(target)}
     issues = []
@@ -107,48 +79,27 @@ def annotate(model):
 
 
 def _signal_target(signal, frame, root):
-    """Destination of a repeated reference, relative to its own project; None for other signals.
-
-    The scanner gives it in `to`, the destination as the model holds it (never read out of the
-    message). Always relative to the project that owns the source (with `..` when outside it), never
-    absolute and never relative to another opened root: opening or closing a neighbour must
-    not change the key.
-    """
     if signal['code'] != 'repeated-reference' or not isinstance(signal.get('to'), str):
         return None
     return posixpath.relpath(signal['to'], frame.roots[root])
 
 
 def suggestion(issue, frame, nodes, by_line, manifest):
-    """Where and how a declared scope would settle this observation: {places: [...]}, or None.
-
-    One place per opened root that contains the source, the project that owns it first, then
-    each enclosing root (its own agent-architecture.json applies to the file too, and it is the
-    one read when that root is opened alone). A place is {root, basis, pattern, kinds, manifest}:
-    `kinds` lists the declarations that fit, `manifest` what the root's agent-architecture.json
-    holds now. A place may carry no pattern, only the reason: `wildcard` (a literal part has *
-    or ?, which a v1 pattern cannot escape, so it would also settle other files) or `generic`
-    (an unreachable file that is neither an agent nor a skill: v1 cannot say "not for the
-    agent"). Never for `ambiguous`, which a declaration never absorbs, nor for the other codes.
-    Every pattern passes scope.py.
-    """
     code = issue['code']
     node = issue.get('node')
     if code not in ABSORBABLE and code != 'unreachable' or frame.locate(node)[0] is None:
         return None
     places = []
-    for index in frame.order:  # most specific first
+    for index in frame.order:
         if frame.inside(node, index) is None:
             continue
         root = frame.roots[index]
         hint = _hint(code, issue, root, nodes, by_line)
         if hint is None:
-            continue  # This root does not contain the destination.
+            continue
         places.append({'root': root, **hint, 'manifest': manifest(root)})
         if hint['pattern'] is None and len(places) == 1:
-            break  # The owner cannot declare it (wildcard or generic): no enclosing root can do better.
-        # An enclosing root may still be blocked by a wildcard in the name of a nested root; it is
-        # listed without a pattern so the interface can say why that alternative is missing.
+            break
     return {'places': places} if places else None
 
 
@@ -157,13 +108,12 @@ def _literal(text):
 
 
 def _hint(code, issue, project, nodes, by_line):
-    """{basis, pattern, kinds} of one project, or None when nothing applies there."""
     if code in ABSORBABLE:
         edge = next((edge for edge in by_line.get((issue['node'], issue.get('line')), ())
                      if edge['raw'] == issue.get('target')), None)
         destination = below(edge['target'], project) if edge else None
         if not destination:
-            return None  # Outside this project: none of its patterns can absorb it.
+            return None
         folder = posixpath.dirname(destination)
         if str(issue.get('target', '')).endswith('/'):
             basis, literal, pattern = 'directory', destination, destination + '/'
@@ -197,12 +147,6 @@ def _hint(code, issue, project, nodes, by_line):
 
 
 def manifest_state(root):
-    """What agent-architecture.json at `root` holds now, to word where a pattern goes.
-
-    {state: absent | unreadable | broken | no-scope | invalid-scope | empty-scope | scope,
-    lists: [kinds present in scope]}. Read only, bounded like the reader, never followed
-    through a link; the content is data, only parsed.
-    """
     try:
         with open_regular_file(os.path.join(root, 'agent-architecture.json')) as stream:
             data = stream.read(MAX_BYTES + 1)
@@ -225,7 +169,6 @@ def manifest_state(root):
     except ValueError:
         return {'state': 'invalid-scope', 'lists': []}
     lists = [kind for kind in KINDS if kind in manifest['scope']]
-    # A declaration with `exclude` only is no empty one: a new kind is added to it, never written over it.
     return {'state': 'scope' if lists or manifest['scope'].get('exclude') else 'empty-scope', 'lists': lists}
 
 
@@ -238,7 +181,6 @@ def _text(value, limit):
 
 
 def _mark(key, entry):
-    """A stored mark normalized to its known fields, or None when anything is off."""
     if not isinstance(key, str) or not KEY.fullmatch(key) or not isinstance(entry, dict):
         return None
     reason = normal(entry['reason']) if isinstance(entry.get('reason'), str) else None
@@ -252,7 +194,6 @@ def _mark(key, entry):
 
 
 def _moment(mark):
-    """Sort key of a mark by its time (an unreadable time counts as the oldest)."""
     try:
         return datetime.fromisoformat(mark['at']).timestamp()
     except (ValueError, OverflowError, OSError):
@@ -260,13 +201,6 @@ def _moment(mark):
 
 
 def restore(value):
-    """(marks, report) of a saved state; never fatal, the valid marks are kept.
-
-    `report` counts what was left out or changed: `invalid` (roots or marks with wrong
-    types or values), `over` (valid marks above the ceiling of a root: the most recent by
-    `at` stay, ties by key) and `normalized` (roots written in a non-canonical form, such
-    as a trailing slash, merged into the canonical one, so the next save rewrites them).
-    """
     report = {'invalid': 0, 'over': 0, 'normalized': 0}
     if value is None:
         return {}, report
@@ -299,7 +233,6 @@ def restore(value):
 
 
 def restore_messages(report):
-    """Warnings for `restoreErrors` about what restore() left out or rewrote."""
     messages = []
     if report['invalid']:
         messages.append(plural(report['invalid'], 'An invalid mark of an expected observation in the saved state was ignored.',
@@ -315,17 +248,11 @@ def restore_messages(report):
 
 
 def limit_message(orphans):
-    """Refusal at the ceiling: orphan marks count too and can be removed."""
     return say('Limit of {limit} marks in this project reached. Marks without a matching observation count too '
                '({orphans} now) and can be removed in the Audit; remove marks before creating others.', limit=LIMIT_TEXT, orphans=orphans)
 
 
 def validate(root, key, expected, reason, open_roots):
-    """Checks of a mark request; returns (expected, reason to store).
-
-    `None` in an optional field (`expected`, `reason`) means absent: marking, without reason.
-    The reason is stripped first and then measured in code points, as the interface counts.
-    """
     if not isinstance(root, str) or root not in open_roots:
         raise InvalidInput(say('The project is not open: open the folder before marking observations.'))
     if not isinstance(key, str) or not KEY.fullmatch(key):

@@ -1,10 +1,3 @@
-"""Corrections of the reader: `./` mentions that do not retreat, destinations through excluded
-folders, repeated reference labels, bounded evidence of manifest keys, the entries left out in
-the interface model, a manifest nested too deep and `no-entry` with a declared scope.
-
-Disposable trees only, with low limits by monkeypatch. Each case has its negative control
-next to it: the similar case that must not change.
-"""
 import contextlib
 import json
 import os
@@ -52,7 +45,6 @@ class Case(unittest.TestCase):
             return scanner.scan([str(self.root)])
 
     def findings(self, model):
-        """{target: code} of the reference findings."""
         return {i['target']: i['code'] for i in model['issues'] if i['code'] in REFERENCE_CODES}
 
     def marker(self, model, relative):
@@ -60,8 +52,6 @@ class Case(unittest.TestCase):
 
 
 class DotMentionThatDoesNotRetreat(Case):
-    """A `./x` mention whose first folder is next to the file is anchored: absent, it is broken."""
-
     PAD = {f'zpad/f{i}.txt': 'x\n' for i in range(8)}
 
     def test_local_folder_is_broken_even_when_the_lookup_index_overflowed(self):
@@ -72,7 +62,6 @@ class DotMentionThatDoesNotRetreat(Case):
         self.assertEqual(self.marker(model, 'scripts/falta.sh'), 'missing')
 
     def test_a_mention_that_retreats_still_depends_on_the_index(self):
-        # Control: written in a subfolder without a local `outra/`, the mention retreats to the root.
         model = self.scan({'a/nota.md': 'Rode `./outra/falta.sh` e `./falta.md`.\n', 'AGENTS.md': '[n](a/nota.md)\n', **self.PAD},
                           limit=6, lookup=2)
         self.assertFalse(model['stats']['inventory']['lookupComplete'])
@@ -89,7 +78,6 @@ class DotMentionThatDoesNotRetreat(Case):
         (self.base / 'scripts' / 'falta.sh').write_text('echo\n')
         (self.base / 'irma.md').write_text('# x\n')
         model = self.scan({'AGENTS.md': 'Rode `./scripts/falta.sh`.\n\nIrmã: `./irma.md`.\n', 'scripts/ok.sh': 'echo\n'})
-        # Control: without a local folder, the mention is still found in the repository above.
         self.assertEqual(self.findings(model), {'./scripts/falta.sh': 'broken', './irma.md': 'outside-root'})
 
     def test_root_dot_resolution_is_unchanged(self):
@@ -101,16 +89,12 @@ class DotMentionThatDoesNotRetreat(Case):
 
 
 class ThroughUnreadFolder(Case):
-    """A path through a folder the reader does not read (excluded, a symbolic link, not searchable) is
-    `unscanned`: its existence is not checked. The same from the root's file and from a subfolder."""
-
     def test_excluded_folder_is_unscanned_from_the_root_and_from_a_subfolder(self):
         cited = 'Confira `dist/index.js`, [b](build/nao.md) e [[build/nota]].\n'
         model = self.scan({'AGENTS.md': '[g](docs/guia.md)\n' + cited, 'docs/guia.md': cited, 'dist/index.js': 'x\n', 'build/nota.md': '# n\n'})
         self.assertEqual(self.findings(model), {})
         for relative in ('dist/index.js', 'build/nao.md', 'build/nota'):
             self.assertEqual(self.marker(model, relative), 'unscanned')
-        # Control: a missing destination outside any unread folder, cited from the subfolder, stays broken.
         (self.root / 'docs' / 'guia.md').write_text(cited + '[c](docs/falta.md)\n')
         self.assertEqual(self.findings(self.scan()), {'docs/falta.md': 'broken'})
 
@@ -120,7 +104,6 @@ class ThroughUnreadFolder(Case):
         self.assertEqual(self.findings(model), {})
         self.assertEqual(self.marker(model, 'atalho/x.md'), 'unscanned')
         self.assertEqual(self.marker(model, 'atalho/y.md'), 'unscanned')
-        # Control: the same names without the link, missing, are broken from the subfolder too.
         (self.root / 'atalho').unlink()
         self.assertEqual(self.findings(self.scan()), {'atalho/x.md': 'broken', './atalho/y.md': 'broken'})
 
@@ -139,7 +122,6 @@ class ThroughUnreadFolder(Case):
         model = self.scan()
         self.assertEqual(self.findings(model), {})
         self.assertEqual(self.marker(model, 'priv/x.md'), 'unscanned')
-        # Control: a missing file in a readable folder next to it stays broken.
         (self.root / 'docs' / 'guia.md').write_text(cited + '[c](docs/falta.md)\n')
         self.assertEqual(self.findings(self.scan()), {'docs/falta.md': 'broken'})
 
@@ -152,7 +134,6 @@ class ThroughUnreadFolder(Case):
         self.addCleanup(folder.chmod, 0o700)
         model = self.scan()
         self.assertEqual(self.findings(model), {'scripts/falta.sh': 'broken', './scripts/falta2.sh': 'broken', 'scripts/falta3.sh': 'broken'})
-        # Control: the listed file resolves to its inventoried node.
         self.assertIn(str(folder / 'existe.sh'), {e['target'] for e in model['edges']})
 
     def test_a_root_opened_inside_an_excluded_folder_is_read_normally(self):
@@ -163,8 +144,6 @@ class ThroughUnreadFolder(Case):
 
 
 class RepeatedReferenceLabel(Case):
-    """The first definition of a label wins (CommonMark); a definition line names only its own destination."""
-
     def edges(self, model):
         return sorted((e['line'], os.path.relpath(e['target'], self.root)) for e in model['edges'] if e['kind'] == 'markdown-reference')
 
@@ -212,7 +191,6 @@ class RepeatedReferenceLabel(Case):
         self.assertEqual(sorted(t for line, t in self.edges(model) if line == 1), ['a.md', 'b.md', 'c d.md'])
 
     def test_distinct_labels_stay_distinct(self):
-        # Control: different words are different labels.
         model = self.scan({'AGENTS.md': '[x][um dois]\n\n[um dois]: a.md\n[um tres]: b.md\n', 'a.md': '', 'b.md': ''})
         self.assertEqual(self.edges(model), [(1, 'a.md'), (3, 'a.md'), (4, 'b.md')])
 
@@ -224,7 +202,6 @@ class ManifestKeyEvidence(Case):
         evidence = {i['target']: i['evidence'] for i in model['issues'] if i['code'] == 'broken'}
         self.assertLessEqual(len(evidence[value]), scanner.EXCERPT)
         self.assertTrue(evidence[value].startswith('…'))
-        # Control: a short value keeps the whole `key: value`.
         self.assertEqual(evidence['falta.md'], 'instructions: falta.md')
 
 
@@ -274,7 +251,6 @@ class NoEntryWithDeclaredScope(Case):
         self.assertEqual(self.no_entry(model), [])
 
     def test_a_scope_without_starting_points_keeps_no_entry(self):
-        # Control: nothing starts the reading.
         model = self.scan({'leia.md': '# a\n', 'agent-architecture.json': self.scope(runtimeWorkspace=['work/'], entries=['nada/*.md'])})
         self.assertEqual(len(self.no_entry(model)), 1)
         self.assertIsNone(model['stats']['reachability'])

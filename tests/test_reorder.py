@@ -1,4 +1,3 @@
-"""Order of the open projects: validation, persistence, preservation and HTTP."""
 import json
 import sys
 import tempfile
@@ -41,9 +40,7 @@ class ReorderTests(unittest.TestCase):
         self.assertEqual(json.loads(self.ws.state_file.read_text())['roots'], [self.c, self.a, self.b])
         self.assertEqual(self.roots(self.ws.snapshot()), [self.c, self.a, self.b])
         self.assertEqual(self.roots(Workspace(self.state).snapshot()), [self.c, self.a, self.b])
-        # The saved projects keep the order in which they were opened.
         self.assertEqual([c['path'] for c in snapshot['savedCases']], [self.a, self.b, self.c])
-        # The same order a fresh scan would produce.
         self.assertEqual([n['id'] for n in snapshot['nodes']], [n['id'] for n in Workspace(self.state).snapshot()['nodes']])
 
     def test_identical_order_is_a_noop_without_rescan(self):
@@ -93,7 +90,6 @@ class ReorderTests(unittest.TestCase):
         self.assertFalse(any(snapshot['delta']['files']['totals'].values()))
 
     def test_reorder_rereads_disk_like_refresh(self):
-        # Reordering rereads the disk, so external edits enter the delta as in a refresh.
         Path(self.a, 'novo.md').write_text('# Novo\n', encoding='utf-8')
         Path(self.b, 'AGENTS.md').write_text('# Synthetic entry, edited\n', encoding='utf-8')
         snapshot = self.ws.reorder([self.b, self.a, self.c])

@@ -21,16 +21,12 @@ import {
   writeTree,
 } from './helpers';
 
-// The audit opens on what asks for action: tabs by level with their counts, one collapsed group per file
-// (20 files and 10 lines at a time), one short line per observation, the meaning of a type said once, the
-// counting notes in one collapsed section, and the same detail as the inspector under a click.
 function project(files: Record<string, string>) {
   const root = join(mkdtempSync(join(tmpdir(), 'aae-audit-levels-')), 'projeto');
   writeTree(root, files);
   return root;
 }
 
-// openOnly of helpers.ts for one root, and then it reloads the page.
 async function openOnly(page: Page, root: string) {
   const headers = await sessionHeaders(page);
   await closeAllProjects(page, headers);
@@ -44,13 +40,13 @@ async function openOnly(page: Page, root: string) {
 }
 const openAudit = (page: Page) =>
   page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
-/** The count of a level tab, as a number. */
+
 async function tabCount(page: Page, name: string) {
   const tab = auditTab(page, name);
   if (!(await tab.count())) return 0;
   return Number(await tab.locator('.audit-level-count').innerText());
 }
-/** Every file of the tree, with its text: nothing the audit does writes into the project. */
+
 function snapshot(root: string) {
   return readdirSync(root, { recursive: true })
     .map(String)
@@ -79,7 +75,6 @@ test('audit levels (a): it opens on problems, else warnings, else informative on
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // Problems and informative ones: opens on the problems.
   const withProblems = project({
     'AGENTS.md': '# Entrada\n[Falta](falta.md)\nTermos: [glossário](glossario).\n',
     'solto.md': '# Solto\n',
@@ -101,7 +96,6 @@ test('audit levels (a): it opens on problems, else warnings, else informative on
   expect(problems + informative).toBe(model.issues.length);
   await close();
 
-  // No problem, one warning (no entry point): opens on the warnings.
   close = await openOnly(page, project({ 'nota.md': '# Nota\n' }));
   await openAudit(page);
   await expect(auditTab(page, 'Problemas')).toHaveCount(0);
@@ -112,7 +106,6 @@ test('audit levels (a): it opens on problems, else warnings, else informative on
   await expect(auditRow(page, 'Sem ponto de entrada')).toHaveCount(1);
   await close();
 
-  // Only informative ones: opens on them.
   close = await openOnly(
     page,
     project({ 'AGENTS.md': '# Entrada\nTermos: [glossário](glossario).\n' }),
@@ -148,7 +141,6 @@ test('audit levels (b, c): 20 files and 10 lines at a time, and the meaning of a
   await openAudit(page);
   await expect(auditTab(page, 'Problemas')).toHaveText('Problemas 37');
 
-  // (b) 26 files: 20 groups, then "Mostrar mais"; the file with most observations first and open.
   await expect(auditFiles(page)).toHaveCount(20);
   const heads = auditFiles(page).locator('.observation-group-head');
   await expect(heads.first()).toContainText('AGENTS.md');
@@ -157,7 +149,6 @@ test('audit levels (b, c): 20 files and 10 lines at a time, and the meaning of a
   await expect(heads.nth(1)).toHaveAttribute('aria-expanded', 'false');
   const moreFiles = page.getByRole('button', { name: /^Mostrar mais 6 arquivos/ });
   await expect(moreFiles).toHaveText('Mostrar mais 6 arquivos · faltam 6');
-  // 12 lines in the open file: 10, then "Mostrar mais".
   await expect(auditRows(page)).toHaveCount(10);
   await expect(auditRows(page).locator('.file-observation-line')).toHaveText(
     Array.from({ length: 10 }, (_, index) => `L${index + 2}`),
@@ -171,12 +162,10 @@ test('audit levels (b, c): 20 files and 10 lines at a time, and the meaning of a
   await expect(auditFiles(page)).toHaveCount(26);
   await expect(moreFiles).toHaveCount(0);
 
-  // (c) One type in the list: its meaning once, above it, and neither on the lines nor in an open line.
   const meaning = observationCodes.broken.meaning;
   const panel = page.locator('.audit-content');
   await expect(page.locator('.audit-type-meaning')).toHaveText(meaning);
   await expect(panel.getByText(meaning, { exact: true })).toHaveCount(1);
-  // The line is short: no reader message, no tone word, no type repeated.
   const first = auditRows(page).first();
   await expect(first.locator('.file-observation-open')).toHaveText('falta-0.md');
   await expect(panel.locator('.audit-observations')).not.toContainText('Destino não encontrado');
@@ -187,8 +176,6 @@ test('audit levels (b, c): 20 files and 10 lines at a time, and the meaning of a
   await openAllAuditFiles(page);
   await expect(panel.getByText(meaning, { exact: true })).toHaveCount(1);
 
-  // Every level (problems and the informative documents without a path): no meaning above the list;
-  // an open line says it, once.
   await showAudit(page, 'Todas');
   await expect(page.locator('.audit-type-meaning')).toHaveCount(0);
   await expect(panel.getByText(meaning, { exact: true })).toHaveCount(0);
@@ -207,8 +194,6 @@ test('audit levels (d, e): no note on how the Summary counts; a project without 
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // A reference resolved by its unique name (only the CLI counts it, and the screen does not say so) and a
-  // missing one (the footer counts it).
   let close = await openOnly(
     page,
     project({
@@ -218,13 +203,10 @@ test('audit levels (d, e): no note on how the Summary counts; a project without 
   );
   await openAudit(page);
   await expect(auditRows(page)).toHaveCount(1);
-  // No note above or below the list: why the Summary and the list count differently is in the user guide.
   await expect(page.locator('.audit-content > .audit-note')).toHaveCount(0);
   await expect(page.locator('.audit-counting')).toHaveCount(0);
   await expect(page.locator('.audit-content')).not.toContainText('Resumo:');
-  // The screen does not mention the CLI: its count is in the user guide.
   await expect(page.locator('.audit-content')).not.toContainText('aae audit');
-  // A complete reading: no limit anywhere, and no "Leitura parcial" in the bar.
   await expect(partialStatus(page)).toHaveCount(0);
   await expect(page.getByLabel('Tipo de observação').locator('option[value="limit"]')).toHaveCount(
     0,
@@ -233,7 +215,6 @@ test('audit levels (d, e): no note on how the Summary counts; a project without 
   await expect(page.locator('.audit-content')).not.toContainText('Limite de leitura');
   await close();
 
-  // Nothing to show: one sentence, no tab at zero calling for attention.
   close = await openOnly(page, project({ 'AGENTS.md': '# Entrada\n[B](b.md)\n', 'b.md': '# B\n' }));
   await openAudit(page);
   await expect(page.locator('.audit-empty')).toHaveText('Nenhuma observação nesta leitura.');
@@ -256,7 +237,6 @@ test('audit levels (f): marking as expected from the audit takes the line out of
   await expect(auditTab(page, 'Problemas')).toHaveText('Problemas 2');
   const head = auditFiles(page).first().locator('.observation-group-head');
   await expect(head.locator('.observation-group-count')).toHaveText('· 2');
-  // The action is not on the lines: it is in the open line.
   await expect(page.locator('.audit-observations .expected-button')).toHaveCount(0);
   const line = await openAuditDetail(auditRow(page, 'falta-a.md'));
   await line
@@ -264,8 +244,6 @@ test('audit levels (f): marking as expected from the audit takes the line out of
       name: 'Marcar como esperada: Referência ausente (falta-a.md) em AGENTS.md:2',
     })
     .click();
-  // The form has no sentence beyond its field (that the CLI keeps reporting it is in the user guide); one
-  // form at a time: the declaration closes it, and back.
   const form = line.locator('.expected-form');
   await expect(form.locator('p')).toHaveCount(0);
   await expect(form).not.toContainText('CLI');
@@ -273,7 +251,6 @@ test('audit levels (f): marking as expected from the audit takes the line out of
   await line.getByRole('button', { name: 'Declarar no projeto…' }).click();
   await expect(line.locator('.diagnosis-scope')).toBeVisible();
   await expect(form).toHaveCount(0);
-  // The options in words, without the code next to them; no notes in a list.
   await expect(line.locator('.scope-choice label')).toHaveText([
     'Gerado na execução',
     'Arquivo local',
@@ -290,11 +267,9 @@ test('audit levels (f): marking as expected from the audit takes the line out of
   await expect(page.locator('.audit-expected-status')).toHaveText(
     'Marcada como esperada: Referência ausente (falta-a.md) em AGENTS.md:2.',
   );
-  // The line left the list: the focus stays in it, on the next line.
   await expect(page.locator(':focus')).toHaveAttribute('aria-label', /falta-b\.md/);
   await expect(auditRow(page, 'falta-a.md')).toHaveCount(0);
   await expect(auditRows(page)).toHaveCount(1);
-  // One line left: the group says no count.
   await expect(head.locator('.observation-group-count')).toHaveCount(0);
   await expect(auditTab(page, 'Problemas')).toHaveText('Problemas 1');
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 1');
@@ -306,7 +281,6 @@ test('audit levels (f): marking as expected from the audit takes the line out of
     'Referência ausente · falta-a.md',
   );
   await expect(expected.locator('.expected-note')).toContainText('Gerado na execução');
-  // Undone, it comes back to its file and its tab.
   await expected
     .getByRole('button', {
       name: 'Desmarcar: Referência ausente (falta-a.md) em AGENTS.md:2',
@@ -327,11 +301,9 @@ test('audit levels (g): "Leitura parcial" opens the warnings on the limits, and 
   const root = project({
     'AGENTS.md':
       '# Entrada\n[Grande](grande.md)\n[Falta](falta.md)\nTermos: [glossário](glossario).\n',
-    // Over the 1 MiB limit of one text: listed, not analysed.
     'grande.md': `# Grande\n${'linha sem referências\n'.repeat(60000)}`,
   });
   const close = await openOnly(page, root);
-  // Opened first on the problems, so that the links have something to change.
   await openAudit(page);
   await expect(auditTab(page, 'Problemas')).toHaveAttribute('aria-selected', 'true');
   await clickSummary(page, 'scan', 'limit');
@@ -341,7 +313,6 @@ test('audit levels (g): "Leitura parcial" opens the warnings on the limits, and 
   await expect(auditFiles(page)).toHaveCount(1);
   await expect(auditFiles(page).locator('.observation-group-head')).toContainText('grande.md');
   await expect(auditRows(page)).toHaveCount(1);
-  // The Summary's count of unresolved destinations: every level, the type that gathers them.
   await clickSummary(page, 'references', 'unresolved');
   await expect(auditTab(page, 'Todas')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('unresolved-targets');
@@ -366,18 +337,15 @@ test('audit levels (h): in the Relações tab, two citations of one file are one
     'b.md': '# B\n',
   });
   const close = await openOnly(page, root);
-  // Home lists the projects; the tree is in the project.
   await enterProject(page);
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
   await page.getByRole('button', { name: 'Relações', exact: true }).click();
   const rows = page.locator('.relation-list').first().locator('.relation-row');
   await expect(rows).toHaveCount(2);
   const inicio = rows.filter({ hasText: 'inicio.md' });
-  // The path only when it differs from the name; the numbers of the two citations together.
   await expect(inicio.locator('.relation-path')).toHaveText('fluxos/inicio.md');
   await expect(rows.filter({ hasText: 'b.md' }).locator('.relation-path')).toHaveCount(0);
   await expect(inicio.locator('.relation-lines')).toHaveText('L2, L3');
-  // At most two heights: the name line and the path line.
   const height = await inicio.evaluate((element) => element.getBoundingClientRect().height);
   expect(height).toBeLessThan(48);
   await inicio.getByRole('button', { name: 'Evidência: Link Markdown na linha 3' }).click();

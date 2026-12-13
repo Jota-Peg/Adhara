@@ -45,24 +45,12 @@ type Reading =
   | { state: 'ready'; context: SessionContext };
 type Show = (path: string) => string;
 
-/** The harness picked last, so that going to another view and back keeps the tab. */
 let chosen: ContextHarness | undefined;
-/** The sections left open, kept while the app is open: going to another view and back does not reset them. */
 let kept: Set<Section> = new Set(SECTIONS);
 
-/** The narrowest the path column gets, so the sizes of short paths line up across tabs. */
 const PATH_MIN = 240;
-/** The id of the one tooltip of the view, which the element it describes names in `aria-describedby`. */
 const TIP_ID = 'context-tip';
 
-/**
- * Context of a folder: what one harness loads in a session started there, as one sheet read from the top.
- * The five sections share the columns (order, path, size) and a third one that says how the file is there:
- * the ruler at the start, the kind and trigger, what a configuration file declares, why a file does not
- * enter. A row that depends on something the app does not see is lighter, with the condition in a tooltip;
- * what is not known apart from the rows marks the tab of the harness the same way. Choosing a file opens it
- * in the inspector.
- */
 export default function ContextView({
   model,
   folder,
@@ -70,14 +58,12 @@ export default function ContextView({
   onSelect,
 }: {
   model: Model;
-  /** The opened folder: the working directory of the session. */
   folder: string;
   selected: string;
   onSelect: (id: string) => void;
 }) {
   const { t, language } = useI18n();
   const tabs = model.stats.conventions?.harnesses;
-  // The deepest project that holds the folder, as the server takes it.
   const root = model.roots
     .filter((item) => within(folder, item.path))
     .reduce<
@@ -114,7 +100,6 @@ export default function ContextView({
       : reading.state === 'loading'
         ? reading.previous
         : undefined;
-  // The inspector follows the session on the screen: the cut of a file shows in its text.
   useEffect(() => shownContext.set(context ?? null), [context]);
   useEffect(() => () => shownContext.set(undefined), []);
   const ruler = useMemo(
@@ -139,7 +124,6 @@ export default function ContextView({
   const fit = usePathFit(list, context);
   const tablist = useRef<HTMLDivElement>(null);
   const cut = useCutTabs(tablist, language);
-  // What is not known apart from the rows makes the tab of the harness conditional.
   const sessionTip = context
     ? [
         ...new Set(
@@ -165,7 +149,6 @@ export default function ContextView({
         >
           {CONTEXT_HARNESSES.map((id) => {
             const active = harness === id;
-            // A name a narrow window cuts is whole in the tooltip, before what the tab is conditional on.
             const tip = [cut.includes(id) ? harnessName(id) : '', active ? sessionTip : '']
               .filter(Boolean)
               .join('\n');
@@ -182,7 +165,6 @@ export default function ContextView({
                   setHarness(id);
                 }}
               >
-                {/* The server's label is in English; the name comes from the interface's pack. */}
                 {harnessName(id)}
               </button>
             );
@@ -226,7 +208,6 @@ export default function ContextView({
   );
 }
 
-/** One section: its title in the margin (above the rows in a narrow view), then its rows. */
 function SectionView({
   section,
   context,
@@ -257,7 +238,6 @@ function SectionView({
   const groups = section === 'never' ? neverGroups(context.never, show, context.budget) : [];
   const entries = section === 'never' ? [] : sorted(section, context[section]);
   const empty = section === 'never' ? !groups.length : !entries.length;
-  // One file alone at the start, the only row: no order, ruler nor total to tell it from others.
   const alone = section === 'start' && entries.length === 1;
   const totals = context.totals.start;
   const total =
@@ -327,7 +307,6 @@ function SectionView({
   );
 }
 
-/** The rows of a section in the order shown: the topics of the auto memory cited in the index first. */
 function sorted(section: Section, entries: ContextEntry[]) {
   if (section !== 'demand') return entries;
   const rank = (entry: ContextEntry) =>
@@ -348,10 +327,6 @@ type RowProps = {
   onSelect: (id: string) => void;
 };
 
-/**
- * A row that opens its file, or one that does not open (a managed file, a file of a folder above the home
- * folder). A conditional row is lighter, its condition in the tooltip, and takes the focus to show it.
- */
 function Row({
   entry,
   selected,
@@ -376,7 +351,6 @@ function Row({
   );
 }
 
-/** A path as the view shows it: the folder in the muted tone, cut first, then the file's name. */
 function PathCell({
   entry,
   show,
@@ -385,14 +359,12 @@ function PathCell({
 }: {
   entry: ContextEntry;
   show: Show;
-  /** The cut of the file, which goes beside its name when the third column is narrow. */
   note?: string;
   children?: ReactNode;
 }) {
   const shown = show(entry.path);
   const cut = shown.lastIndexOf('/');
   return (
-    // The whole path in the tooltip; a conditional row's tooltip is its condition.
     <span className="context-path" title={conditionTip(entry) ? undefined : entry.path}>
       <span className="context-dir">{shown.slice(0, cut + 1)}</span>
       <span className="context-name">{shown.slice(cut + 1)}</span>
@@ -402,10 +374,6 @@ function PathCell({
   );
 }
 
-/**
- * A row of the start: its order, path and size, its place on the ruler, and its cut in the warning tone. A
- * file alone at the start keeps its path, size and cut.
- */
 function StartRow({
   entry,
   first,
@@ -422,8 +390,6 @@ function StartRow({
     <Row {...props} entry={entry} className={entry.via ? 'is-import' : ''}>
       <span className="context-number">{numbered ? formatNumber(entry.order!) : ''}</span>
       {entry.hook ? (
-        // The output of a SessionStart hook: what it runs, from the settings file that declares it; a
-        // conditional row's tooltip is its condition, as for a file.
         <span
           className="context-path is-command"
           title={
@@ -454,7 +420,6 @@ function StartRow({
   );
 }
 
-/** A file's place on the ruler of the start, against the same axis on every row, with the ceiling. */
 function RulerCell({ bar, ruler }: { bar: Bar | undefined; ruler: Ruler }) {
   const at = (value: number) => `${value * 100}%`;
   return (
@@ -482,15 +447,10 @@ function RulerCell({ bar, ruler }: { bar: Bar | undefined; ruler: Ruler }) {
   );
 }
 
-/**
- * A row of “Description only” (its kind) or of “On demand” (its kind and what brings it in); the kind only
- * where the path does not say it.
- */
 function FileRow({ demand, ...props }: RowProps & { demand: boolean }) {
   const { entry, show } = props;
   const kind = rowKind(entry, show(entry.path));
   const what = demand ? demandText(entry, show) : '';
-  // The whole text in the tooltip, where a narrow window cuts it; a conditional row's is its condition.
   const whole = conditionTip(entry) ? undefined : [kind, what].filter(Boolean).join(' · ');
   return (
     <Row {...props}>
@@ -508,11 +468,9 @@ function FileRow({ demand, ...props }: RowProps & { demand: boolean }) {
   );
 }
 
-/** What brings a file in on demand, with its patterns and folder written as in a file. */
 function Trigger({ entry, show, text }: { entry: ContextEntry; show: Show; text: string }) {
   const { rich } = useI18n();
   const trigger = entry.trigger;
-  // A sentence of the memory or a reason replaces the trigger.
   if (!trigger || text !== triggerText(trigger, show)) return <>{text}</>;
   if (trigger.kind === 'paths' || trigger.kind === 'globs') {
     const patterns = <code>{trigger.patterns.join(', ')}</code>;
@@ -529,11 +487,6 @@ function Trigger({ entry, show, text }: { entry: ContextEntry; show: Show; text:
   return <>{text}</>;
 }
 
-/**
- * A row of “Configuration”: the file, and what it declares stacked beside it. The path opens the file; a
- * server that waits for something (asked for at the start, approved once the folder is trusted) takes the
- * focus for its tooltip, so the row is no button.
- */
 function ConfigRow({ entry, selected, show, onSelect }: RowProps) {
   const tip = conditionTip(entry);
   const lines = configLines(entry.facts);
@@ -573,10 +526,6 @@ function ConfigRow({ entry, selected, show, onSelect }: RowProps) {
   );
 }
 
-/**
- * One line of what a configuration file declares. The servers of an MCP file go without the word “MCP”,
- * which its name already says.
- */
 function FactLine({ line, file }: { line: ConfigLine; file: string }) {
   const { t } = useI18n();
   switch (line.kind) {
@@ -613,7 +562,6 @@ function FactLine({ line, file }: { line: ConfigLine; file: string }) {
     }
     case 'mcp': {
       const words = { rejected: t('rejected'), off: t('turned off') };
-      // What a server waits for: its mark is that of a conditional row, the state in its tooltip.
       const waits = {
         pending: t('asked for at the start'),
         'if-trusted': t('approved once the folder is trusted'),
@@ -644,11 +592,6 @@ function FactLine({ line, file }: { line: ConfigLine; file: string }) {
   }
 }
 
-/**
- * The rows of “Does not enter” that share a reason, said once beside them (with a line down the rows when
- * there are several). The files of other conventions are one line per convention, with its count when
- * it has more than one.
- */
 function NeverRows({
   group,
   selected,
@@ -699,10 +642,6 @@ function NeverRows({
   );
 }
 
-/**
- * The width of the path column: that of the longest path of the tab, so the size stays near the name. It is
- * measured from the rows themselves, the closed sections too, so opening one moves nothing.
- */
 function usePathFit(list: RefObject<HTMLDivElement | null>, context?: SessionContext) {
   const [fit, setFit] = useState(PATH_MIN);
   useLayoutEffect(() => {
@@ -726,22 +665,12 @@ function usePathFit(list: RefObject<HTMLDivElement | null>, context?: SessionCon
       setFit(Math.max(PATH_MIN, Math.ceil(widest) + 16));
     };
     measure();
-    // The mono font may come after the first measure.
     document.fonts?.addEventListener('loadingdone', measure);
     return () => document.fonts?.removeEventListener('loadingdone', measure);
   }, [list, context]);
   return fit;
 }
 
-/**
- * The one tooltip of the view: what a conditional row depends on, shown on hover and on keyboard focus,
- * under the file's name. Esc or the scroll hides it, and moving the pointer shows it again. The element it
- * describes names it in `aria-describedby` while it shows.
- */
-/**
- * The tabs a narrow window cuts (only the last one gives way), measured again when the bar changes width,
- * the language changes the names or the fonts arrive.
- */
 function useCutTabs(tablist: RefObject<HTMLDivElement | null>, language: string) {
   const [cut, setCut] = useState<string[]>([]);
   useLayoutEffect(() => {
@@ -778,7 +707,6 @@ function useTip(context?: SessionContext) {
     setText(owner.current?.dataset.tip ?? '');
   }, []);
   const hide = useCallback(() => show(null), [show]);
-  // A new answer replaces the rows: the one described may be gone.
   useEffect(hide, [context, hide]);
   useLayoutEffect(() => {
     const tip = box.current;

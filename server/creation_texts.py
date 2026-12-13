@@ -1,14 +1,4 @@
-"""Starter texts of a created architecture, in English and Portuguese. Data only.
-
-Nothing here may name a file in backticks, write a path or write a link: the reader
-would turn it into a relation nobody drew. The only links are the `{path}` of the
-relation sentences, which `blueprint` fills with the drawn relation. Both languages keep
-the same keys and the same shape, line by line (tests/test_creation_defaults.py).
-
-`entry` (the AGENTS.md) holds `{name}` in its title and `{map}` where the Map lines go;
-each `node` text holds `{name}` in its title. `blueprint` replaces `{name}` first and
-concatenates the user's descriptions, so a placeholder typed by the user stays text.
-"""
+"""Extra paths or links in the starter text would create relations the user never drew."""
 
 LANGUAGES = ('en', 'pt')
 DEFAULT_LANGUAGE = 'en'

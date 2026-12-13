@@ -16,14 +16,12 @@ import { findingMark, markedAt } from './expected';
 import { formatDate, plural, t, useI18n } from './i18n';
 import { messageText, serverText } from './serverText';
 
-/** Label of a value read from the delta: own keys only, so "__proto__" or "constructor" never reach the page as objects. */
+// Inherited keys such as __proto__ can turn untrusted labels into objects.
 const labelOf = (labels: Record<string, string>, key: string | null | undefined) =>
   typeof key === 'string' && Object.hasOwn(labels, key) ? labels[key] : undefined;
 
-/** The moment of a scan in the local time of this computer, in the interface language ("02/10 14:03"). */
 const readingTime = (at: string) => formatDate(at, 'day-time');
 
-/** Items listed by the tool: files, relations and findings that differ from the reference. */
 export function deltaCount(delta: Delta | null | undefined) {
   if (!delta) return 0;
   const { files, relations, findings } = delta;
@@ -38,10 +36,6 @@ export function deltaCount(delta: Delta | null | undefined) {
   );
 }
 
-/**
- * Files, relations and findings in one reading only, whose file the other reading did not inventory: one sentence,
- * never a list, and outside the count of the dock.
- */
 export function describeUncompared(delta: Delta) {
   const { files, relations, findings } = delta;
   const others = joinList(
@@ -65,7 +59,6 @@ export function describeUncompared(delta: Delta) {
       ? plural(total, '{others} not compared', '{others} not compared', { others })
       : '';
   const one = files.uncompared ? files.uncompared === 1 : total === 1;
-  // A reading with more findings than the server keeps (`findings-truncated`) leaves findings uncompared too.
   const cap = findings.context.some((item) => item.code === 'findings-truncated');
   return what
     ? cap
@@ -84,18 +77,12 @@ export function describeUncompared(delta: Delta) {
     : '';
 }
 
-/** Codes of the warnings that say why relations and observations of a project were not compared. */
 const CONTEXT_CODES = new Set(['reference-context-changed', 'reference-context-unknown']);
 
-/** Projects whose relations and observations were not compared: the saved scan was read in other conditions. */
 export function notCompared(delta: Delta) {
   return delta.roots.filter((root) => root.context === 'changed' || root.context === 'unknown');
 }
 
-/**
- * Why relations and observations were not compared, one sentence per reason, naming the projects when several are
- * open. Empty when every project was compared.
- */
 export function describeContext(delta: Delta) {
   const multi = delta.roots.length > 1;
   const names = (context: string) =>
@@ -126,7 +113,6 @@ export function describeContext(delta: Delta) {
   return sentences;
 }
 
-/** Relations and findings of a file analysed in one of the scans only: one sentence, outside the count of the dock. */
 export function describeUnanalysed(delta: Delta) {
   const { relations, findings } = delta;
   const total = relations.unanalysed + findings.unanalysed;
@@ -146,7 +132,6 @@ export function describeUnanalysed(delta: Delta) {
   );
 }
 
-/** Short wording shared by the dock and the notice shown right after a reading. */
 export function describeDelta(delta: Delta) {
   const { files, relations, findings } = delta;
   return [
@@ -172,7 +157,6 @@ export function describeDelta(delta: Delta) {
     .join(' · ');
 }
 
-/** Where the reference of one root came from: loaded from the app state, or set in this server session. */
 function originLabel(root: DeltaRoot) {
   const origin =
     root.referenceOrigin === 'persisted'
@@ -185,7 +169,6 @@ function originLabel(root: DeltaRoot) {
     : t('{origin}, not written', { origin });
 }
 
-/** The name of the scope source a compare-audit note speaks of; undefined for a source this tool does not know. */
 function sourceName(source: string) {
   return source === 'manifest'
     ? 'agent-architecture.json'
@@ -193,7 +176,7 @@ function sourceName(source: string) {
       ? t('--scope option')
       : undefined;
 }
-/** compare-audit notes about the comparison itself, worded for the two readings of this tool. */
+
 function contextMessage(item: Delta['findings']['context'][number]) {
   if (item.code === 'audit-context-differs' && item.scopeSource) {
     const name = (source: string | null) => (source ? (sourceName(source) ?? source) : t('none'));
@@ -213,7 +196,6 @@ function Tag({
 }: {
   kind: 'added' | 'removed' | 'changed';
   finding?: boolean;
-  /** A new observation marked as expected: neutral, never the warm tone of a new one. */
   expected?: boolean;
   children: string;
 }) {
@@ -258,11 +240,6 @@ function More({ shown, total }: { shown: number; total: number }) {
   ) : null;
 }
 
-/**
- * "Changes" tool: what differs between the reference scan of each opened root and the current one.
- * A scan is what the server read from disk; the tool never says who changed a file or why.
- * The app never rescans by itself.
- */
 export default function ChangesPanel({
   model,
   busy,
@@ -274,10 +251,8 @@ export default function ChangesPanel({
   model: Model;
   busy: boolean;
   onAdopt: () => Promise<boolean>;
-  /** Opens a file, at a line when there is one; `target`: the destination written there, to mark. */
   onOpenFile: (path: string, line?: number, target?: string) => void;
   onOpenEdge: (edge: string) => void;
-  /** The panel's ×, after the button of the top line. */
   close?: ReactNode;
 }) {
   const { t, plural, rich } = useI18n();
@@ -295,7 +270,6 @@ export default function ChangesPanel({
     [...delta.roots]
       .sort((a, b) => b.path.length - a.path.length)
       .find((root) => path === root.path || path.startsWith(root.path + '/'));
-  // Relative to its opened root, prefixed with the root name when several roots are compared.
   const display = (path: string) => {
     const root = rootOf(path);
     if (!root) return path;
@@ -304,8 +278,6 @@ export default function ChangesPanel({
   };
   const exists = (path: string) => nodes.get(path)?.status === 'resolved';
   const total = deltaCount(delta);
-  // Reading times have one-second resolution: a reading with differences is never the reference itself.
-  // A project not compared is never "the saved scan is the current scan": updating it is the way out.
   const fresh =
     total === 0 &&
     !notCompared(delta).length &&
@@ -313,9 +285,7 @@ export default function ChangesPanel({
     !delta.findings.unanalysed &&
     delta.roots.every((root) => root.referenceAt === delta.current.at);
   const { files, relations, findings } = delta;
-  // New observations marked as expected are counted apart from the new ones that ask for attention.
   const expectedNew = findings.new.filter((item) => findingMark(model, item)).length;
-  // "saved on disk": loaded from the app state; "of this session": set by this server, saved unless a warning says otherwise.
   const persisted = delta.roots.filter((root) => root.referenceOrigin === 'persisted').length;
   const unsaved = delta.roots.filter((root) => !root.referenceSaved).length;
   const source =
@@ -325,8 +295,6 @@ export default function ChangesPanel({
         ? t('from an earlier session and of this one')
         : t('of this session');
   const nameOf = (path: string) => delta.roots.find((root) => root.path === path)?.name ?? path;
-  // The line per project only says what the header does not: the projects whose time or origin differ from
-  // it, with the origin named only when the projects differ in it.
   const times = new Set(delta.roots.map((root) => readingTime(root.referenceAt)));
   const origins = new Set(delta.roots.map((root) => originLabel(root)));
   const headerTime = readingTime(delta.reference.at);
@@ -346,7 +314,6 @@ export default function ChangesPanel({
   const otherContext = findings.context.filter((item) => item.code !== 'comparison-incomplete');
   const uncompared = describeUncompared(delta);
   const unanalysed = describeUnanalysed(delta);
-  // Projects whose relations and observations were not compared (saved scan read with other open projects).
   const skipped = notCompared(delta);
   const allSkipped = skipped.length === delta.roots.length;
   function fileRow(item: DeltaFile, kind: 'added' | 'removed' | 'changed') {
@@ -428,7 +395,6 @@ export default function ChangesPanel({
               ? `${t('was at line {line} in the saved scan', { line: String(item.line) })} · `
               : ''}
             {labelOf(relationKinds, item.kind) || item.kind}
-            {/* The written destination only when the evidence does not show it and it differs from the one shown. */}
             {!(kind === 'added' && item.evidence) && item.raw !== display(item.target) && (
               <>
                 {' '}
@@ -451,17 +417,11 @@ export default function ChangesPanel({
       </Row>
     );
   }
-  /**
-   * The short line of the Audit for a finding (the destination as written, or the fact of the case), from
-   * the observation of the current reading when there is one; a resolved one keeps only what it carries.
-   */
   function findingText(item: DeltaFinding) {
     const issue = model.issues.find((each) => each.id === item.id);
-    // A finding carries the facts of its observation (class and inbound of an `unreachable`, the phrase of its message).
     return shortText(issue ?? item, model);
   }
   function findingRow(item: DeltaFinding, kind: 'added' | 'removed') {
-    // Resolved observations stay as they are; a new one may be marked as expected (by its stable key).
     const mark = kind === 'added' ? findingMark(model, item) : undefined;
     const available =
       !!item.node &&
@@ -488,10 +448,8 @@ export default function ChangesPanel({
         </Tag>
         <span>
           {findingText(item)}
-          {/* The reader's caveat, as in the Audit: from the observation, or its message once resolved. */}
           {(() => {
             const issue = model.issues.find((each) => each.id === item.id);
-            // A resolved observation keeps the `conclusive` its scan gave it.
             return inconclusive(issue ?? item) ? (
               <em className="change-inconclusive"> · {inconclusiveNote()}</em>
             ) : null;
@@ -519,7 +477,6 @@ export default function ChangesPanel({
       </Row>
     );
   }
-  // Nothing listed, and nothing left out of the comparison for another reason than the inventory: "No changes."
   const empty = total === 0 && !skipped.length && !relations.unanalysed && !findings.unanalysed;
   return (
     <div className="changes-content">
@@ -589,7 +546,6 @@ export default function ChangesPanel({
             .join(' · ')}
         </p>
       )}
-      {/* What was not compared is a state, not a warning: the usual text colour (SPECS, alerts). */}
       {describeContext(delta).map((sentence) => (
         <p key={sentence} className="audit-note changes-context" role="note">
           <span>{sentence}</span>
@@ -604,7 +560,6 @@ export default function ChangesPanel({
             role="alert"
           >
             <span>
-              {/* A warning about several projects says how many; one about one project is named after it. */}
               {multi && (item.roots?.length ?? 1) === 1
                 ? t('{name}: {message}', { name: nameOf(item.root), message: messageText(item) })
                 : messageText(item)}
@@ -616,7 +571,6 @@ export default function ChangesPanel({
           <span>{serverText(findings.error, findings.errorPhrase)}</span>
         </p>
       )}
-      {/* A partial comparison is said once, naming the projects it applies to. */}
       {partialRoots.length > 0 && findings.totals.resolved > 0 && (
         <p className="audit-note changes-warning changes-partial">
           <span>

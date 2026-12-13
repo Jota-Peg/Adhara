@@ -48,10 +48,7 @@ import { nodeIndex, projectOf, showsMarker } from './observations';
 import { useI18n } from './i18n';
 
 const SEARCH_LIMIT = 150;
-/**
- * The logical objects in the order of the model; with more than one open project, grouped by the project
- * that holds each one (in the order of the projects), the root null for a single project.
- */
+
 function objectGroups(model: Model) {
   if (model.roots.length < 2) return [{ root: null, objects: model.objects }];
   const groups = new Map<string, Model['objects']>();
@@ -64,10 +61,6 @@ function objectGroups(model: Model) {
     .filter((group) => group.objects.length);
 }
 
-/**
- * One row of the tree (file or folder, without its children). Memoized: a render of the workspace that
- * does not change the item skips it, so a large expanded tree (as a class filter leaves it) stays fast.
- */
 const TreeRow = memo(function TreeRow({
   node,
   depth,
@@ -130,7 +123,7 @@ const TreeRow = memo(function TreeRow({
     </div>
   );
 });
-/** The new order with `path` placed at `index` (an index of the list without it). */
+
 function placed(order: string[], path: string, index: number) {
   const others = order.filter((item) => item !== path);
   return [...others.slice(0, index), path, ...others.slice(index)];
@@ -154,7 +147,6 @@ export default function Explorer({
   onLeft,
 }: {
   hidden: boolean;
-  /** Sliding out (see --motion-panel in style.css): on the screen, without input, until `onLeft`. */
   leaving?: boolean;
   onLeft?: () => void;
   overview: (path: string) => void;
@@ -162,13 +154,10 @@ export default function Explorer({
   model: Model;
   selected: string;
   select: (id: string) => void;
-  /** "Close": closes the project and keeps it saved (its notes and Changes baseline too). */
   remove: (path: string) => void;
-  /** Persists a new order of the opened projects; rejects with the server message on failure. */
   reorder: (order: string[]) => Promise<void>;
   search: string;
   setSearch: (s: string) => void;
-  /** Observations of each item, for the "With observations" button. */
   observations: Map<string, Issue[]>;
   classFilter: ClassFilter;
   setClassFilter: (filter: ClassFilter) => void;
@@ -191,7 +180,7 @@ export default function Explorer({
     try {
       localStorage.setItem('aae-collapsed-roots', JSON.stringify([...collapsedRoots]));
     } catch {
-      /* Optional browser persistence. */
+      // A storage failure must not prevent toggling a root.
     }
   }, [collapsedRoots]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -204,11 +193,9 @@ export default function Explorer({
         path = path.slice(0, path.lastIndexOf('/'));
         next.add(path);
       }
-      // Unchanged when the ancestors were already open: no second render of the whole tree.
       return next.size === previous.size ? previous : next;
     });
   }, [selected]);
-  // Stable handlers for the memoized rows; they call the latest select and overview.
   const latest = useRef({ select, overview });
   useLayoutEffect(() => {
     latest.current = { select, overview };
@@ -230,15 +217,11 @@ export default function Explorer({
     } else latest.current.select(node.id);
   }, []);
   const [tab, setTab] = useState('files');
-  // Declared objects are rare: with skills only, or skills and sub-agents, the tab says so.
   const onlySkills = model.objects.every((object) => object.type === 'skill');
   const noDeclared = model.objects.every(
     (object) => object.type === 'skill' || object.type === 'agent',
   );
-  // Order of the opened projects. While a new order is being saved the list already shows it; a server
-  // error brings the previous order back, with the message next to the list.
   const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
-  // The server's message and the move, said in words when drawn (so in the language of the moment).
   const [orderError, setOrderError] = useState('');
   const [announcement, setAnnouncement] = useState<{
     name: string;
@@ -256,7 +239,6 @@ export default function Explorer({
     path: string;
     pointer: number;
     startY: number;
-    /** Index of the dragged project in the list without it. */
     index: number;
     moved: boolean;
   } | null>(null);
@@ -283,7 +265,6 @@ export default function Explorer({
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, []);
-  // Esc cancels a drag wherever the focus is (pressing the mouse on the handle may not focus it).
   const dragging = !!drag;
   useEffect(() => {
     if (!dragging) return;
@@ -313,7 +294,6 @@ export default function Explorer({
       setOrderError((error as Error).message);
     } finally {
       setPendingOrder(null);
-      // Focus follows the moved project only for this move (and its undoing on an error).
       requestAnimationFrame(() => {
         refocus.current = '';
       });
@@ -324,7 +304,6 @@ export default function Explorer({
     if (index < 0 || index >= order.length) return;
     void commitOrder(placed(order, root.path, index), root, true);
   }
-  /** Insertion index (in the list without the dragged project) for the pointer height. */
   function dropIndex(path: string, y: number) {
     const headers = [
       ...(scrollRef.current?.querySelectorAll<HTMLElement>('[data-root-header]') ?? []),
@@ -337,7 +316,6 @@ export default function Explorer({
   function startDrag(event: ReactPointerEvent<HTMLButtonElement>, root: Root) {
     if (busy || roots.length < 2 || event.button !== 0) return;
     event.preventDefault();
-    // preventDefault also blocks the default focus: focus explicitly so ↑/↓ work right after a click.
     event.currentTarget.focus();
     event.currentTarget.setPointerCapture(event.pointerId);
     setOrderError('');
@@ -351,7 +329,6 @@ export default function Explorer({
   }
   function moveDrag(event: ReactPointerEvent<HTMLButtonElement>) {
     if (!drag || event.pointerId !== drag.pointer) return;
-    // Near the edges the list scrolls, so a project can be dropped beyond what is visible.
     const box = scrollRef.current?.getBoundingClientRect();
     if (box && event.clientY < box.top + 24) scrollRef.current!.scrollTop -= 12;
     if (box && event.clientY > box.bottom - 24) scrollRef.current!.scrollTop += 12;
@@ -374,7 +351,6 @@ export default function Explorer({
   const dragTarget = drag?.moved ? placed(order, drag.path, drag.index) : null;
   const dragChanges = !!dragTarget && dragTarget.join('\0') !== order.join('\0');
   const draggedName = drag ? roots.find((root) => root.path === drag.path)?.name : '';
-  // The line that shows where the dragged project will land: before the project now at that position.
   const dropBefore = dragChanges
     ? (order.filter((path) => path !== drag!.path)[drag!.index] ?? '')
     : null;
@@ -397,13 +373,10 @@ export default function Explorer({
       );
     return map;
   }, [model.nodes]);
-  // Inventoried files of the projects only: reference placeholders are never listed or counted as
-  // files, and the files outside the projects (`listRoot`) are listed at the foot, by LinkedRoots.
   const files = useMemo(
     () => model.nodes.filter((n) => isFile(n) && !outsideInventory.has(n.status) && !n.listRoot),
     [model.nodes],
   );
-  // The class filter keeps the folders on the way to every kept file (as the Structure does).
   const keptFolders = useMemo(() => {
     if (!include) return null;
     const folders = new Set<string>();
@@ -417,21 +390,17 @@ export default function Explorer({
           folders.add(path);
     return folders;
   }, [files, include]);
-  // Choosing a class reveals where its files are: the folders on the way open (they can be closed again).
   useEffect(() => {
     if (keptFolders) setExpanded((previous) => new Set([...previous, ...keptFolders]));
   }, [keptFolders]);
   const shown = (n: FileNode) =>
     !include || (n.kind === 'directory' ? !!keptFolders?.has(n.path) : include(n));
-  // The counts of the selector and of "With observations" have the base of the coverage in the bottom bar,
-  // as the filter does: files without symbolic links, which the tree lists only without a filter.
   const counted = useMemo(() => files.filter(isCountedFile), [files]);
   const classCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const node of counted) counts.set(classOf(node), (counts.get(classOf(node)) ?? 0) + 1);
     return counts;
   }, [counted]);
-  // The files the observations column marks: with a problem or a warning.
   const observed = counted.filter(
     (node) =>
       showsMarker(observations.get(node.id) ?? []) &&
@@ -462,7 +431,6 @@ export default function Explorer({
       });
   }
   const nodes = nodeIndex(model);
-  // Destinations that do not exist as inventoried files stay out of the main list, collapsed below it.
   const matches = search
     ? model.nodes.filter(
         (n) =>
@@ -473,8 +441,6 @@ export default function Explorer({
   const hits = matches.filter(isFile),
     unresolved = matches.filter(isUnresolved);
   return (
-    // No title row nor footer: collapsing is in the top bar, the "More" menu and Ctrl+B; the files read
-    // are counted in the Summary.
     <aside
       hidden={hidden}
       className={`explorer${leaving ? ' is-leaving' : ''}`}
@@ -531,7 +497,6 @@ export default function Explorer({
         </button>
       </div>
       {tab === 'files' && !search && model.roots.length > 0 && (
-        // One line: a selector of the class (each with its count) and "With observations".
         <div className="class-filter" role="group" aria-label={t('Filter files by class')}>
           <select
             aria-label={t('File class')}
@@ -546,8 +511,6 @@ export default function Explorer({
             <option value="">
               {t('All', { context: 'files' })} · {formatNumber(counted.length)}
             </option>
-            {/* Only the classes the projects have: a "0" beside a memory the explorer lists at its
-                foot, outside the projects, would read as a contradiction. The chosen one stays. */}
             {classKeys
               .filter((key) => classCounts.get(key) || classFilter.only === key)
               .map((key) => (
@@ -640,7 +603,6 @@ export default function Explorer({
         ) : tab === 'objects' ? (
           <div className="object-list">
             {objectGroups(model).map(({ root, objects }) => [
-              // With more than one project, the objects of each under its name.
               root && (
                 <p key={`project:${root.path}`} className="object-project" title={root.path}>
                   {root.name}
@@ -649,8 +611,6 @@ export default function Explorer({
               ...objects.map((o) => {
                 const node = nodes.get(o.node);
                 return (
-                  // Name and path on one line each, at a fixed height: the name ends in an ellipsis, the path is
-                  // cut at the start; both whole in the tooltip.
                   <button
                     key={o.id}
                     className={selected === o.node ? 'selected' : ''}
@@ -763,7 +723,6 @@ export default function Explorer({
                     <FolderOpen size={15} />
                     <strong>{root.name}</strong>
                   </button>
-                  {/* With one project there is nothing to order: no menu. */}
                   {roots.length > 1 && (
                     <details
                       className="root-menu"
@@ -849,7 +808,6 @@ export default function Explorer({
       </div>
       <LinkedRoots model={model} selected={selected} select={select} />
       {drag?.moved && (
-        // At the foot of the explorer, never over a project where the dragged one could land.
         <p className="project-drag-hint" aria-hidden="true">
           {dragChanges
             ? t('Drop to place {name} at position {position} of {count} · Esc cancels', {

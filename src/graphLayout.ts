@@ -14,7 +14,6 @@ export type RelationBundle = {
   steps: { index: number; reverse: boolean }[];
 };
 
-/** One selectable bundle per directed pair; every evidence remains available. */
 export function bundleRelations(edges: Relation[], trace: Trace | null): RelationBundle[] {
   const bundles = new Map<string, RelationBundle>();
   for (const edge of edges) {
@@ -38,10 +37,6 @@ export function bundleRelations(edges: Relation[], trace: Trace | null): Relatio
   return [...bundles.values()];
 }
 
-/**
- * The map of a file (or of a trace, a filter, the overview): the selection, its neighbours and entries.
- * `_folder` is not read: the map of a folder is laid out by src/folderMap.ts.
- */
 export function contextualGraph(
   model: Model,
   selected: string,
@@ -51,7 +46,6 @@ export function contextualGraph(
   isolate = false,
 ) {
   const byId = nodeIndex(model);
-  // Scope relations are never drawn: the Trace of the app does not follow them either.
   const allowed = model.edges.filter((edge) => edge.kind !== 'scope');
   const visible = new Set<string>(trace?.found ? trace.nodes : []);
   if (selected) visible.add(selected);
@@ -61,8 +55,6 @@ export function contextualGraph(
     visible.add(edge.source);
     visible.add(edge.target);
   }
-  // The entry points of the open projects are the context of a file's map; a trace keeps to its files, the
-  // selection and its neighbours, so a path inside one project does not bring in the others.
   for (const root of trace?.found ? [] : model.roots) {
     const candidates = root.entries.length
       ? root.entries
@@ -93,7 +85,6 @@ export function contextualGraph(
   return { files, allowed, bundles: bundleRelations(edges, trace), hidden };
 }
 
-/** Layers by structural distance for the union of filtered paths, including inverse traversal. */
 export function pathLayers(files: FileNode[], edges: Relation[], anchor: string) {
   const adjacency = new Map<string, Set<string>>();
   for (const edge of edges) {
@@ -119,7 +110,6 @@ export function pathLayers(files: FileNode[], edges: Relation[], anchor: string)
   return levels;
 }
 
-/** Three roomy columns, centered on the selected file; long traces get their own ordered columns. */
 export function positionFiles(
   files: FileNode[],
   selected: string,

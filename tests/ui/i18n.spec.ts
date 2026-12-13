@@ -8,12 +8,9 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { LANGUAGES, translator } from '../../src/i18n/translate';
 
-// The translation core with packs written here, and scripts/i18n-check.mjs, without a browser.
-
 const html = (node: ReactNode) => renderToStaticMarkup(createElement('p', null, node));
 const strong = (chunks: ReactNode) => createElement('strong', null, chunks);
 
-/** Runs the check tool; `--json` unless told otherwise. */
 function check(...args: string[]) {
   const run = spawnSync(process.execPath, ['scripts/i18n-check.mjs', ...args], {
     encoding: 'utf8',
@@ -28,10 +25,8 @@ test('i18n: the English phrase is the text; the pack translates it, and what it 
   expect(en.t('Open project')).toBe('Open project');
   expect(pt.t('Open project')).toBe('Abrir projeto');
   expect(pt.t('Open {name}', { name: 'AGENTS.md' })).toBe('Abrir AGENTS.md');
-  // A phrase without an entry: English, with no error.
   expect(pt.t('Close project')).toBe('Close project');
   expect(pt.t('Line {line} of {name}', { line: '12', name: 'x' })).toBe('Line 12 of x');
-  // Only the pack's own entries count, never what every object inherits.
   expect(pt.t('toString')).toBe('toString');
   expect(pt.t('constructor')).toBe('constructor');
 });
@@ -62,7 +57,6 @@ test('i18n: plural by Intl.PluralRules with 0, 1, 2 and 1,000 in both languages'
     ['1,000 files', '1.000 arquivos'],
     ['1.5 files', '1,5 arquivos'],
   ]);
-  // A form need not repeat the number; other parameters fill both forms.
   const folders = {
     'A file in {folder} | {count} files in {folder}':
       'Um arquivo em {folder} | {count} arquivos em {folder}',
@@ -74,7 +68,6 @@ test('i18n: plural by Intl.PluralRules with 0, 1, 2 and 1,000 in both languages'
   expect(p.plural(3, 'A file in {folder}', '{count} files in {folder}', { folder: 'docs' })).toBe(
     '3 arquivos em docs',
   );
-  // Without the pair, or with a translation that is not a pair: the English forms, by English rules.
   expect(pt.plural(0, '{count} item', '{count} items')).toBe('0 items');
   const broken = translator('pt', { '{count} item | {count} items': '{count} itens' });
   expect(broken.plural(1, '{count} item', '{count} items')).toBe('1 item');
@@ -106,8 +99,6 @@ test('i18n: parameters and numbers; a missing parameter stays written; tags are 
   );
   expect(pt.formatNumber(1234567.5)).toBe('1.234.567,5');
   expect(en.formatNumber(1234567.5)).toBe('1,234,567.5');
-  // Dates and times too, in the local time of the computer: Portuguese as the interface wrote them
-  // before, English in its own order and clock; what is not a date stays as it came.
   const moment = new Date(2026, 10, 7, 9, 5).toISOString();
   expect(pt.formatDate(moment, 'date')).toBe('07/11/2026');
   expect(pt.formatDate(moment, 'day-time')).toBe('07/11 09:05');
@@ -117,7 +108,6 @@ test('i18n: parameters and numbers; a missing parameter stays written; tags are 
   expect(en.formatDate(moment, 'time')).toBe('9:05 AM');
   expect(en.formatDate(new Date(2026, 10, 18, 13, 56), 'day-time')).toBe('11/18 1:56 PM');
   expect(en.formatDate('not a date', 'date')).toBe('not a date');
-  // Past the types (`as never`), a missing parameter shows instead of throwing or vanishing.
   expect(en.t('Open {name}', {} as never)).toBe('Open {name}');
   expect(en.t('Press <kbd>Ctrl+K</kbd> to search <b>{name}</b>', { name: 'x' })).toBe(
     'Press Ctrl+K to search x',
@@ -160,7 +150,6 @@ test('i18n: every translation of the Portuguese pack keeps the parameters and ta
   expect(run.status, run.stderr).toBe(0);
   const result = JSON.parse(run.stdout);
   expect(result.entries).toBeGreaterThan(0);
-  // A translation with another {parameter} or <tag> would show broken text: this list must be empty.
   expect(result.mismatched).toEqual([]);
 });
 
@@ -226,7 +215,6 @@ export function texts() {
   ]);
   expect(result.missing[0].file).toBe(join('src', 'texts.ts'));
 
-  // The report is text by default, exit 0; --strict fails while a list is not empty; bad use is 2.
   const text = check(...args);
   expect(text.status).toBe(0);
   expect(text.stdout).toContain('(a) Phrases without a translation, shown in English (2)');

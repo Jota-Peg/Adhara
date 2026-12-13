@@ -1,5 +1,3 @@
-/* Context view: one sheet read from the top. The five sections share the columns (order, path, size) and a
-   third one that changes with the section; their titles sit in the margin, beside the first row. */
 .context-view {
   container-type: inline-size;
   display: flex;
@@ -27,7 +25,6 @@
   overflow: hidden;
 }
 .context-tabs button {
-  /* A tab is never narrower than its name, but the last one: it is cut, whole in its tooltip. */
   flex: none;
   white-space: nowrap;
 }
@@ -49,8 +46,6 @@
   font-size: var(--fs-ui);
 }
 .context-list {
-  /* The longest path of the tab sets the path column (--context-fit, from ContextView.tsx), up to half
-     the view; the ruler has the same width on every row, so the rows share one axis. */
   --context-title: 128px;
   --context-path: min(var(--context-fit, 240px), 50cqw);
   --context-columns: 22px var(--context-path) 56px minmax(0, 1fr);
@@ -62,7 +57,6 @@
   opacity: 0.6;
 }
 
-/* A section: the title in the margin, the rows beside it. */
 .context-section {
   display: grid;
   grid-template-columns: var(--context-title) minmax(0, 1fr);
@@ -105,7 +99,7 @@
 .context-title[aria-expanded='true'] .context-chevron {
   transform: rotate(90deg);
 }
-/* An empty section is its title, faded, with no arrow. */
+
 .context-view .context-section.is-empty .context-title {
   padding-left: 16px;
   color: var(--muted);
@@ -133,7 +127,6 @@
   overflow: hidden;
 }
 
-/* A row: order, path, size and the third column; the same columns in every section. */
 .context-view .context-list .context-row {
   display: grid;
   grid-template-columns: var(--context-columns);
@@ -180,9 +173,7 @@
   overflow: hidden;
   font-family: var(--font-mono);
 }
-/* The folder gives way first, cut at its end, then the cut beside the name; the name gives way last, when
-   it alone is wider than the column. Shrinking shares out by weight, and any share of a cut text adds its
-   ellipsis, so the weights are far apart and the name has none. */
+
 .context-dir {
   flex: 0 100000 auto;
   min-width: 0;
@@ -202,7 +193,7 @@
 .is-import .context-path {
   padding-left: 18px;
 }
-/* The command of a hook has no folder before it: it gives way itself. */
+
 .context-path.is-command .context-name {
   flex: 0 1 auto;
   min-width: 0;
@@ -251,8 +242,6 @@
   text-overflow: ellipsis;
 }
 
-/* The ruler: each file at its place and with its weight, on the same axis for every row; the part a limit
-   cuts in the warning tone, the output of a hook open, the ceiling dashed down the rows. */
 .context-ruler {
   position: relative;
   flex: none;
@@ -280,7 +269,7 @@
   min-width: 2px;
   background: var(--edge-color);
 }
-/* Two classes: the dark theme gives every border the colour of the lines (dark.css). */
+
 .context-ruler .context-cut {
   border: 1px solid var(--tone-warning);
   border-left: 0;
@@ -297,12 +286,10 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  /* Four dashes per row, so they meet across the rows. */
   background: linear-gradient(var(--text) 50%, transparent 0) 0 0 / 1px calc(var(--context-row) / 4)
     repeat-y;
 }
 
-/* A conditional row: lighter, its name underlined in dots; the condition is in the tooltip. */
 .context-view
   .context-list
   .context-row.is-conditional
@@ -318,7 +305,6 @@
   cursor: help;
 }
 
-/* Configuration: what a file declares, stacked in the third column. */
 .context-view .context-list .context-row.is-config {
   align-items: start;
   height: auto;
@@ -376,8 +362,6 @@
   margin-left: 6px;
 }
 
-/* Does not enter: the reason said once for the rows that share it, with a line down them when they are
-   several. */
 .context-group {
   display: grid;
   grid-template-columns: var(--context-columns);
@@ -417,7 +401,6 @@
   line-height: 16px;
 }
 
-/* The one tooltip of the view, under the name of the row it describes. */
 .context-tip {
   position: fixed;
   z-index: 1000;
@@ -431,7 +414,6 @@
   pointer-events: none;
 }
 
-/* A narrower centre (the inspector open): the titles go above their rows and the ruler is shorter. */
 @container (max-width: 1000px) {
   .context-list {
     --context-ruler: 180px;
@@ -452,7 +434,7 @@
     padding: 0;
   }
 }
-/* Where the ruler leaves no room beside it, the cut of a file goes beside its name. */
+
 @container (max-width: 800px) {
   .context-note.is-wide {
     display: none;
@@ -461,8 +443,7 @@
     display: block;
   }
 }
-/* The small window: the path takes what is left, the third column a fixed width; what is cut is whole in its
-   tooltip. */
+
 @container (max-width: 700px) {
   .context-list {
     --context-columns: 16px minmax(0, 1fr) 50px 172px;
@@ -495,7 +476,7 @@
     padding-left: 12px;
   }
 }
-/* The small window with the inspector open: a shorter ruler leaves the room to the path. */
+
 @container (max-width: 480px) {
   .context-list {
     --context-columns: 14px minmax(0, 1fr) 46px 92px;
@@ -509,13 +490,11 @@
   }
 }
 
-/* Linked roots: a group pinned to the foot of the explorer, its rows those of the tree. */
 .linked-roots {
   flex: none;
   max-height: 46%;
   overflow: auto;
   border-top: 1px solid var(--line);
-  /* No room above the sticky heading, where the rows scrolled under it would show. */
   padding: 0 0 4px;
 }
 section.linked-roots > button.linked-heading {
@@ -528,7 +507,6 @@ section.linked-roots > button.linked-heading {
   padding: 0 var(--space-3);
   border: 0;
   border-radius: 0;
-  /* The heading stays in view while the group's own list scrolls under it. */
   position: sticky;
   top: 0;
   z-index: 1;
@@ -551,8 +529,6 @@ html[data-theme='dark'] section.linked-roots > button.linked-heading {
   font-size: var(--fs-meta);
 }
 
-/* The inspector's text of a file the harness of the Context view cuts: a 1 px line after the last line
-   that enters, the sentence in the warning tone, and the lines left out in the muted tone. */
 html .inspector .source-code > div.source-cut {
   display: block;
   margin: 4px 12px 4px 0;
@@ -568,7 +544,6 @@ html .inspector .source-code > div.is-left-out code * {
   color: var(--muted);
 }
 
-/* The facts of a configuration file outside the projects, in place of its text. */
 .listed-facts {
   margin: 0;
   padding: 10px 12px;

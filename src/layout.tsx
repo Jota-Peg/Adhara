@@ -8,7 +8,6 @@ type Layout = {
   bottom: boolean;
   explorerWidth: number;
   inspectorWidth: number;
-  /** Tool panel height in px; null until the user resizes it (then `defaultBottomHeight` applies). */
   bottomHeight: number | null;
 };
 export const defaults: Layout = {
@@ -16,37 +15,21 @@ export const defaults: Layout = {
   inspector: false,
   bottom: false,
   explorerWidth: 246,
-  // About 66 characters of prose in the text of a file.
   inspectorWidth: 580,
   bottomHeight: null,
 };
-/** Default tool panel height: at most 45% of the window, so the map keeps room. */
+
 export const defaultBottomHeight = () => Math.round(Math.min(420, innerHeight * 0.45));
-/** The same default as a CSS length, so it follows the window while no height is saved. */
 export const defaultBottomHeightCss = 'min(420px, 45vh)';
-/** Limits of each panel size. The inspector also has a drawn limit (`inspectorMax`); its bound here only keeps a saved number sane. */
 export const bounds = {
   explorerWidth: [180, 420],
   inspectorWidth: [260, 4000],
   bottomHeight: [100, 800],
 } as const;
-/**
- * The least height of the view in the centre: the header line of its Structure, three list rows and the line
- * under it, and the header of a trace or a filter that takes its place. The bottom panel never makes it lower
- * than that (App, `--bottom-room`); `low` is the window up to 550 px high.
- */
 export const paneMinHeight = (low: boolean) =>
   low ? 30 + 25 + 3 * 24 + 24 : 36 + 31 + 3 * 30 + 31;
-/**
- * The least width the centre keeps beside the inspector, so the view still shows names, not their first
- * letter. The view may be narrower in a narrow window, never because the inspector was dragged.
- */
 const CENTER_MIN_WIDTH = 320;
-/**
- * The widest the inspector is drawn: the window less the explorer, the two 1 px dividers and the centre's
- * minimum; never below the inspector's own minimum. A compact window caps it at 44% of the window, so its
- * buttons never crowd. A saved width above the limit is drawn at the limit and stays saved.
- */
+
 export function inspectorMax(windowWidth: number, explorerRoom: number, compact: boolean) {
   const room = windowWidth - explorerRoom - CENTER_MIN_WIDTH - 2;
   return Math.max(
@@ -54,7 +37,7 @@ export function inspectorMax(windowWidth: number, explorerRoom: number, compact:
     compact ? Math.min(windowWidth * 0.44, room) : Math.floor(room),
   );
 }
-/** The width the explorer takes when shown; mirrors `.app-shell .explorer` in style.css. */
+
 export function explorerRoom(windowWidth: number, explorerWidth: number, compact: boolean) {
   return Math.max(180, Math.min(explorerWidth, windowWidth * (compact ? 0.32 : 0.28)));
 }
@@ -76,7 +59,7 @@ export function useWindowHeight() {
   }, []);
   return height;
 }
-/** The drawn height of an element, following its resizes (0 until it is measured). */
+
 export function useHeight(ref: RefObject<HTMLElement | null>) {
   const [height, setHeight] = useState(0);
   useLayoutEffect(() => {
@@ -95,14 +78,13 @@ export function useLayout() {
     const initial = { ...defaults };
     try {
       const saved = JSON.parse(localStorage.getItem('aae-layout') || '{}');
-      // Only the keys of this layout are read; any other saved key is ignored.
       for (const key of ['explorer', 'inspector', 'bottom'] as const)
         if (typeof saved?.[key] === 'boolean') initial[key] = saved[key];
       for (const key of Object.keys(bounds) as (keyof typeof bounds)[])
         if (typeof saved?.[key] === 'number' && Number.isFinite(saved[key]))
           initial[key] = Math.max(bounds[key][0], Math.min(bounds[key][1], saved[key]));
     } catch {
-      /* Storage is optional. */
+      // Unreadable preferences use the default layout.
     }
     return initial;
   });
@@ -110,7 +92,7 @@ export function useLayout() {
     try {
       localStorage.setItem('aae-layout', JSON.stringify(layout));
     } catch {
-      /* Storage is optional. */
+      // Keep the current layout in memory if storage is full.
     }
   }, [layout]);
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 1023px)').matches);
@@ -146,14 +128,8 @@ export function useLayout() {
   };
 }
 
-/**
- * Keeps a side panel mounted while it leaves, so its CSS exit animation can play: `leaving` lasts from
- * `open` turning false until `done` (the animation end) or, if that never comes, `fallback` ms. With
- * reduced motion it leaves at once. While leaving, the panel is inert.
- */
 export function usePresence(open: boolean, fallback = 400) {
   const [shown, setShown] = useState(open);
-  // Adjusted during the render, so no frame goes without the panel or keeps a closed one.
   if (open && !shown) setShown(true);
   if (!open && shown && reducedMotion()) setShown(false);
   const leaving = shown && !open;

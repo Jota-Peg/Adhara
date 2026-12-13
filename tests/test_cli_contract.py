@@ -1,4 +1,3 @@
-"""CLI boundary: structured errors, the launcher, the installed copy and the read-only command set."""
 import argparse
 import ast
 import contextlib
@@ -69,7 +68,6 @@ class CLIContractTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)['kind'], 'freeze')
 
     def test_installer_adds_headless_launcher_and_preserves_existing_state(self):
-        # Use only a new synthetic installation; never modify the personal install.
         source = self.folder / 'source'
         repository = Path(__file__).resolve().parents[1]
         (source / 'dist').mkdir(parents=True)
@@ -86,7 +84,6 @@ class CLIContractTests(unittest.TestCase):
         state.write_text('{"synthetic":true}')
         protected_list = dest / 'state/protected-paths.txt'
         protected_list.write_text('# synthetic\n')
-        # Leftovers of an older installation must not survive an update.
         stale = [dest / 'dist/assets/index-old.css', dest / 'server/obsolete.py']
         for path in stale:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -111,10 +108,7 @@ class CLIContractTests(unittest.TestCase):
 
 
 class CLIStaysReadOnlyTests(unittest.TestCase):
-    """Editing belongs to the app, behind a grant the user gives per project: the CLI gains no command that writes."""
-
     COMMANDS = {'protected', 'schema', 'audit', 'compare-audit', 'freeze', 'inventory'}
-    # These commands are not part of this CLI.
     REMOVED = ('experiment', 'preview', 'replay', 'summarize', 'compare', 'compare-inventory')
 
     def test_the_commands_are_the_same(self):
@@ -131,7 +125,6 @@ class CLIStaysReadOnlyTests(unittest.TestCase):
                 imported.add(node.module or '')
                 imported.update(alias.name for alias in node.names)
         self.assertFalse({name for name in imported if 'editing' in name}, imported)
-        # Nor through what it imports.
         root = Path(cli.__file__).resolve().parents[1]
         loaded = subprocess.run([sys.executable, '-I', '-B', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import server.cli; '
                                  'print(sorted(name for name in sys.modules if "editing" in name))', str(root)],

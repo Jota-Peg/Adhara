@@ -9,10 +9,6 @@ import { messageText, serverFact, serverText, wordPhrase } from '../../src/serve
 import type { ServerPhrase } from '../../src/serverText';
 import { newProfile } from './helpers';
 
-// The sentences of the server in the language of the interface (src/serverText.ts): the rule without a
-// browser, with the Portuguese pack of the server, and then the screen, with a mocked model.
-
-// The packs of a Portuguese interface, in the order a server phrase is looked up.
 const packs = [ptBRServer, ptBR];
 
 const said = (phrase: string, params: Record<string, unknown> = {}) => ({
@@ -21,7 +17,7 @@ const said = (phrase: string, params: Record<string, unknown> = {}) => ({
   ),
   messagePhrase: { phrase, params } as ServerPhrase,
 });
-/** Paths and names that a careless formatter would mangle. */
+
 const STRANGE = [
   'a{b}c',
   '{raw}',
@@ -37,14 +33,11 @@ test('server text: a phrase the pack has is worded with its parameters whole; on
     const phrase = { phrase: 'Target not found: {raw}', params: { raw } };
     expect(wordPhrase('pt', packs, phrase)).toBe(`Destino não encontrado: ${raw}`);
     expect(wordPhrase('en', undefined, phrase)).toBe(`Target not found: ${raw}`);
-    // A code of message this pack does not know: the English phrase, with the same parameters, and no error.
     const unknown = { phrase: 'A sentence of a newer server about {raw}.', params: { raw } };
     expect(wordPhrase('pt', packs, unknown)).toBe(`A sentence of a newer server about ${raw}.`);
   }
-  // Only the pack's own entries count, never what every object inherits.
   expect(wordPhrase('pt', packs, { phrase: 'toString' })).toBe('toString');
   expect(wordPhrase('pt', packs, { phrase: 'constructor' })).toBe('constructor');
-  // A parameter without a value stays written; a phrase without `params`, or with a wrong one, does not break.
   expect(wordPhrase('pt', packs, { phrase: 'Target not found: {raw}' })).toBe(
     'Destino não encontrado: {raw}',
   );
@@ -68,7 +61,6 @@ test('server text: a phrase inside a phrase is worded on its own, and a number f
   expect(wordPhrase('pt', packs, nested)).toBe(
     'Leitura salva não gravada no diretório de estado do aplicativo (/s): falha de gravação (disco cheio). Ela vale só até reiniciar o servidor.',
   );
-  // A sentence the pack lacks keeps its English and still words what it holds.
   expect(
     wordPhrase('pt', packs, {
       phrase: 'Newer wrapper: {reason}',
@@ -82,16 +74,13 @@ test('server text: a phrase inside a phrase is worded on its own, and a number f
   };
   expect(wordPhrase('pt', packs, limit)).toContain('Limite de 5.000 marcações');
   expect(wordPhrase('en', undefined, limit)).toContain('Limit of 5,000 marks');
-  // Any other number keeps the digits the server sent.
   expect(wordPhrase('pt', packs, limit)).toContain('(12000 agora)');
-  // A sentence the interface pack already has (the screen says it too) is found there.
   expect(wordPhrase('pt', packs, { phrase: 'Could not save the file. Nothing was saved.' })).toBe(
     'Não foi possível gravar o arquivo. Nada foi gravado.',
   );
   expect(wordPhrase('pt', [], { phrase: 'Could not save the file. Nothing was saved.' })).toBe(
     'Could not save the file. Nothing was saved.',
   );
-  // A fact is read by name, only when it is a text, a number or a flag.
   const item = {
     messagePhrase: { phrase: 'x', params: { hidden: 2, minimum: false, inner: { phrase: 'y' } } },
   };
@@ -104,7 +93,6 @@ test('server text: a phrase inside a phrase is worded on its own, and a number f
   expect(serverFact(item, 'toString')).toBeUndefined();
 });
 
-/** `action` with the interface in `language`, then back in the language it was in. */
 function inLanguage<T>(language: 'en' | 'pt', action: () => T): T {
   const before = getLanguage();
   setLanguage(language);
@@ -118,14 +106,10 @@ const placeholders = (phrase: string) =>
   Object.fromEntries([...phrase.matchAll(/\{(\w+)\}/g)].map(([, name]) => [name, `«${name}»`]));
 
 test('server text: each phrase with two or more parameters puts them where the earlier server did', () => {
-  // The Portuguese the server wrote before it wrote English, with the value «name» for each parameter `name`
-  // (tests/test_server_texts.py checks the same with the Python reading of the pack). A translation with two
-  // parameters swapped keeps the same set of parameters, and differs here.
   const before: Record<string, string> = JSON.parse(
     readFileSync('tests/server_phrases_before_english.json', 'utf8'),
   );
   expect(Object.keys(before)).toHaveLength(46);
-  // The three about a saved scan that was not written or deleted say "leitura salva", the glossary's name for it; their parameters stay in the same order.
   const reworded = [
     'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
     'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
@@ -153,25 +137,18 @@ type SavedFinding = {
   earlier?: boolean;
 };
 
-/** The line of a finding from its fields only: what is left when nothing of its message is read. */
 const fieldsOnly = (item: SavedFinding) =>
   item.code === 'limit' && typeof item.count === 'number' && typeof item.bytes === 'number'
     ? `${item.count} text file${item.count === 1 ? '' : 's'} listed but not analyzed (${item.bytes.toLocaleString('en')} bytes)`
     : shortText({ ...item, message: '', messagePhrase: undefined });
 
 test('server text: a finding the earlier server saved in a baseline shows as it did in Portuguese, and only its fields in English', () => {
-  // Each finding of tests/findings_before_english.json, as the earlier server saved it in a baseline (Portuguese,
-  // without a phrase; the delta marks it `earlier`), and the one this server reads for it (same id). Its message
-  // is never read: in Portuguese the line is the one of the finding of this server, which is the line the earlier
-  // interface showed; in English it is what its fields say (destination, pattern, class, counts), or nothing.
   const all: { before: SavedFinding; now: SavedFinding | null }[] = JSON.parse(
     execFileSync('python3', ['-B', 'tests/findings_before_english.py', '--pairs'], {
       encoding: 'utf8',
     }),
   );
   expect(all).toHaveLength(110);
-  // Only the candidates of a skill under `.claude/skills/` and its support file are gone: the Claude Code convention starts the reading there;
-  // and the invalid version of `{"version": 2}`, a valid scope declaration.
   expect(
     all.filter(({ now }) => now === null).map(({ before }) => [before.code, before.path]),
   ).toEqual([
@@ -194,7 +171,6 @@ test('server text: a finding the earlier server saved in a baseline shows as it 
       before.message,
     ).toEqual(inLanguage('en', () => ['', fieldsOnly(now)]));
   }
-  // The line of the inventory limit, read in Portuguese as the interface of the earlier server read it.
   const limits = pairs
     .map(({ before }) => ({ ...before, earlier: true }))
     .filter((item) => item.message.startsWith('Limite de inventário'));
@@ -205,7 +181,6 @@ test('server text: a finding the earlier server saved in a baseline shows as it 
   expect(inLanguage('en', () => limits.map((item) => shortText(item)))).toEqual(['', '']);
 });
 
-/** The inventory limit as the earlier server wrote it, from its sentence recorded with «name» for each parameter. */
 const before: Record<string, string> = JSON.parse(
   readFileSync('tests/server_phrases_before_english.json', 'utf8'),
 );
@@ -226,8 +201,6 @@ const savedLimit = (
     .replace('«omitted»', String(omitted));
 
 test('server text: the inventory limit of a project named like a copy reads as it did, and its name is never a sentence', () => {
-  // Names a file manager gives to copies, one of them a word of the pack ("manifesto"); before, a name with " ("
-  // lost the line, and "manifesto (cópia)" came out as "manifest (cópia)" in English.
   for (const name of ['agente (cópia)', 'manifesto (cópia)', 'Projeto (2)', 'disco cheio']) {
     const saved = { code: 'limit', message: savedLimit(name, 10, 1, 7, 53), earlier: true };
     expect(
@@ -242,7 +215,6 @@ test('server text: the inventory limit of a project named like a copy reads as i
       name,
     ).toEqual(['', '']);
   }
-  // Longer than the earlier server could write it, the sentence is not read, and shows as it came.
   const long = {
     code: 'limit',
     message: savedLimit('a'.repeat(9000), 10, 1, 7, 53),
@@ -252,7 +224,6 @@ test('server text: the inventory limit of a project named like a copy reads as i
 });
 
 test('server text: a reason an earlier server saved is never read: as it came in Portuguese, a phrase of this server in English', () => {
-  // `texts.restored` sends the reason of a refused update kept by an earlier server next to a phrase of its own.
   const phrase = {
     phrase:
       'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
@@ -270,7 +241,6 @@ test('server text: a reason an earlier server saved is never read: as it came in
       `A última atualização desta leitura salva não foi gravada no diretório de estado do aplicativo (/s): ${reason}. A comparação usa a leitura salva antes dela; este aviso sai quando uma leitura for salva de novo.`,
     );
   }
-  // A message without a phrase that the pack does not have shows as it came, in both languages.
   for (const message of ['Destino não encontrado: x.md', "[Errno 13] Permission denied: 'docs'"])
     for (const language of ['en', 'pt'] as const)
       expect(inLanguage(language, () => serverText(message))).toBe(message);
@@ -295,7 +265,6 @@ test('server text: a phrase that lacks a parameter it names, or holds one that c
       inLanguage('pt', () => serverText(sent, { phrase, params } as unknown as ServerPhrase)),
       JSON.stringify(params),
     ).toBe(sent);
-  // Control: the same phrase, well made; a parameter the phrase does not name is a fact, never checked.
   expect(
     inLanguage('pt', () => serverText(sent, { phrase, params: { raw: 'x.md', fact: null } })),
   ).toBe('Destino não encontrado: x.md');
@@ -320,7 +289,6 @@ const model = {
   edges: [],
   objects: [],
   issues: [
-    // A sentence of the server this interface has in its pack, with a strange parameter.
     {
       id: 'i1',
       code: 'manifest',
@@ -328,7 +296,6 @@ const model = {
       line: null,
       ...said('Invalid manifest: {reason}', { reason: '{x} 100% "aspas" ação' }),
     },
-    // A sentence of a newer server: the pack does not have it.
     {
       id: 'i2',
       code: 'limit',
@@ -336,7 +303,6 @@ const model = {
       line: null,
       ...said('A limit of a newer server was reached in {path}.', { path: strangePath }),
     },
-    // A sentence without a phrase that the pack does not have (the text of a system error): as sent.
     {
       id: 'i3',
       code: 'unreadable',
@@ -344,7 +310,6 @@ const model = {
       line: null,
       message: "[Errno 13] Permission denied: 'c.md'",
     },
-    // A sentence without parameters is its own phrase.
     {
       id: 'i4',
       code: 'limit',
@@ -388,7 +353,6 @@ async function open(page: Page) {
         json: { token: 'test-session', home: '/tmp', defaultParent: '/tmp' },
       });
     if (path === 'workspace') return route.fulfill({ json: model });
-    // A refusal with a parameter, as the server answers it.
     if (path === 'refresh')
       return route.fulfill({
         status: 400,
@@ -404,18 +368,15 @@ async function open(page: Page) {
   return errors;
 }
 
-/** Every text of the strip under the top bar, its list opened when it has one. */
 async function strip(page: Page) {
   const more = page.locator('.error-banner .strip-action[aria-expanded="false"]');
   if (await more.count()) {
     await more.first().click();
-    // Open, the list is the notices themselves: the count leaves.
     await expect(page.locator('.error-banner .strip-list > .strip-action')).toHaveCount(0);
   }
   return page.locator('.error-banner').innerText();
 }
 
-/** The short text of every line of the Audit, all levels, every file open. */
 async function auditLines(page: Page) {
   await page
     .getByRole('button', { name: /^(Auditoria|Audit)$/ })
@@ -444,14 +405,12 @@ test('server text on the screen, in Portuguese: the pack words what it has, and 
     "[Errno 13] Permission denied: 'c.md'",
     'Arquivo listado, mas não analisado: limite de tamanho de texto.',
   ]);
-  // A refusal of the API, with its parameter whole.
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await expect(page.locator('.error-banner')).toContainText(`Não é uma pasta: ${strangePath}`);
   expect(errors).toEqual([]);
 });
 
 test.describe('in English', () => {
-  // A new profile, in English (as tests/ui/language.spec.ts).
   test.use({ storageState: newProfile });
 
   test('server text on the screen, in English: every sentence as the server sent it', async ({
@@ -477,7 +436,6 @@ test.describe('in English', () => {
   });
 });
 
-// Changes with a baseline saved by the earlier server: the projects are named as a file manager names copies.
 const copies = ['agente (cópia)', 'manifesto (cópia)', 'Projeto (2)'];
 const base = '/tmp/aae-server-text-changes';
 const [agent, manifest, project] = copies.map((name) => `${base}/${name}`);
@@ -490,7 +448,7 @@ const savedFinding = (code: string, node: string | null, message: string, extra 
   earlier: true,
   ...extra,
 });
-/** A model whose Changes lists `resolved` (findings of a baseline of the earlier server) and the warning of a refused update. */
+
 function changesModel(resolved: ReturnType<typeof savedFinding>[], reason: string) {
   const paths = [agent, manifest, project];
   return {
@@ -618,7 +576,6 @@ const savedFindings = [
   }),
 ];
 
-/** Changes opened on a mocked model; the time from the click until its lines show, and their text. */
 async function changesLines(page: Page, mocked: object) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -690,7 +647,6 @@ test.describe('Changes in English', () => {
       'resolved was at Projeto (2)/docs in the saved scan · Read failure',
       'resolved was at manifesto (cópia)/ruim/agent-architecture.json in the saved scan · Invalid manifest',
       'resolved was at no file in the saved scan · Partial scan',
-      // The destination is a field: as written, never a word of the pack.
       'resolved manifesto was at manifesto (cópia)/AGENTS.md:2 in the saved scan · Broken reference',
     ]);
     expect(panel).toContain(
@@ -713,8 +669,6 @@ test.describe('Changes in English', () => {
   test('Changes with a saved message of 200,000 characters shows at once, in both languages', async ({
     page,
   }) => {
-    // A saved baseline is untrusted: a message made of the separators of many sentences, and an inventory limit
-    // longer than the earlier server could write, are shown or left out, never searched.
     const long = 'x: o caminho x não existe; provável causa: x'.repeat(4600);
     const huge = [
       savedFinding('unreadable', `${project}/docs`, long),

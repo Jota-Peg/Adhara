@@ -1,4 +1,3 @@
-/* Opened projects in the explorer (order, removal), the list of projects on Home, the dialog of forgetting. */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -120,7 +119,7 @@
   top: 100%;
   width: 168px;
 }
-/* The tool bar's "Mais" menu shares the look of the project actions; it is fixed above its button. */
+
 .root-menu > div,
 .dock-menu {
   z-index: 30;
@@ -130,7 +129,7 @@
   border-radius: 6px;
   box-shadow: 0 8px 24px #0004;
 }
-/* Every menu item, in every menu: one line, one height, the type of the bar buttons. */
+
 .root-menu button,
 .dock-menu button {
   width: 100%;
@@ -181,7 +180,6 @@ html .removed-notice > button:not(.icon-button) {
   font-size: var(--fs-meta);
 }
 
-/* The button of an action that erases (the verb of a confirmation): the one element in brick red. */
 button.danger {
   background: #a3361f;
   color: #fff;
@@ -200,15 +198,13 @@ html[data-theme='dark'] button.danger:hover {
   background: #923522;
   color: #fff;
 }
-/* Home: the list of projects, with the rows and columns of the Structure (structure.css) and one more
-   column at the end for the ×. The two actions stay above; the list scrolls under its header of columns. */
+
 html .home {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
   padding: 16px 18px 0;
-  /* The list sits on the page, not in a box: one surface. */
   background: var(--surface);
 }
 html .home > .welcome-actions {
@@ -236,7 +232,7 @@ html .home > .welcome-actions {
     grid-template-columns: minmax(0, 1fr) 3.5rem 4.75rem 5.5rem 24px;
   }
 }
-/* The line under the headings ends where the columns end, at the × of the rows. */
+
 .home-list .structure-columns {
   border-bottom: 0;
 }
@@ -246,8 +242,7 @@ html .home > .welcome-actions {
 .home-list .structure-row {
   cursor: pointer;
 }
-/* The 2 px at the left of a row of the Structure are room for the mark of a selection; the border colour
-   of the dark theme (dark.css paints every border) must not draw them as a line here. */
+
 .home-list :is(.structure-row, .structure-grid) {
   border-left-color: transparent;
 }
@@ -257,7 +252,7 @@ html .home > .welcome-actions {
 .home-list .structure-row.is-closed .structure-open svg {
   color: var(--muted);
 }
-/* The folder of a project, cut at the start so its end stays visible; the whole path is in the tooltip. */
+
 .home-list .home-path {
   display: block;
   overflow: hidden;
@@ -276,8 +271,7 @@ html .home > .welcome-actions {
   display: flex;
   justify-content: flex-end;
 }
-/* The relation cap after the count of open projects: a text button in the warning colour; its 24 px target
-   does not make the header taller. */
+
 html[data-theme] .home-list .structure-summary .home-cap,
 html[data-theme] .home-list .structure-summary .home-cap:hover {
   display: inline-flex;
@@ -295,7 +289,7 @@ html[data-theme] .home-list .structure-summary .home-cap:hover {
 html[data-theme] .home-list .structure-summary .home-cap:hover {
   text-decoration-thickness: 2px;
 }
-/* The × of a row: the icon buttons of the header of a trace or a filter (map-workspace.css). */
+
 :is(.home-list, .saved-case) .forget-button {
   padding: 5px;
   border: 0;
@@ -330,7 +324,6 @@ html[data-theme] .home-list .structure-summary .home-cap:hover {
   }
 }
 
-/* The small dialog of a confirmation: the question as its title, short sentences, Cancel and the verb. */
 html .modal.small {
   width: 420px;
 }
@@ -358,7 +351,7 @@ html .modal.small {
   margin: 0;
   padding: 0;
 }
-/* Both sentences hold the same place: checking the box changes the text, never the height. */
+
 .confirm-consequence {
   display: grid;
   margin-top: 4px !important;

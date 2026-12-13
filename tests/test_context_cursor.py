@@ -1,8 +1,3 @@
-"""What Cursor loads in a session (server/context.py, table `cursor`): every rule of the table, from its sources.
-
-No run of the editor stands behind this table: the rules come from the documentation, and the order of the start
-files comes from no source (`orderBasis: none`).
-"""
 import json
 import os
 
@@ -10,7 +5,6 @@ from tests.context_model import Tree, context
 
 
 def unsure(code):
-    """An unknown condition as the answer gives it, with its sentence."""
     return {'code': code, 'state': 'unknown', 'message': context.UNSURE[code]}
 
 
@@ -36,7 +30,6 @@ class CursorTree(Tree):
         self.top = self.folder(self.work / 'app', git=True)
 
     def placed(self, result):
-        """{path relative to the project: (section, rule)}."""
         return {name: (section, entry['rule']) for section in ('start', 'description', 'demand', 'config', 'never')
                 for name, entry in zip(self.names(result[section], self.top), result[section])}
 
@@ -63,8 +56,6 @@ class Rules(CursorTree):
                                     '.cursor/rules/agent.mdc': {'kind': 'model-decision'}, '.cursor/rules/manual.mdc': {'kind': 'mention'}})
         self.assertEqual(result['never'][0]['reason'], 'wrong-extension')
         self.assertEqual({entry['kind'] for section in ('start', 'demand', 'never') for entry in result[section]}, {'rule'})
-        # The one the documentation leaves out stands where the first rule of its pattern puts it, as what decides
-        # between them is what is not known, with the code as its condition; out of the total, which is not complete.
         bare = self.by_path(result, rules / 'bare.mdc')['start']
         self.assertEqual(bare['conditions'], [unsure('cursor-rule-type')])
         self.assertEqual(result['totals']['start'], {'files': 1, 'bytes': len(rule(always=True, globs='src/**', description='Always')),
@@ -74,7 +65,6 @@ class Rules(CursorTree):
         self.assertIn('how they load is not known', notice['message'])
 
     def test_an_empty_globs_counts_as_left_out(self):
-        # Cursor's own rule template writes `description:` and `globs:` empty (ed-rules-types, tabela-verificada).
         rules = self.top / '.cursor/rules'
         self.write(rules / 'template.mdc', '---\ndescription: \nglobs: \nalwaysApply: false\n---\nRULE\n')
         self.write(rules / 'agent.mdc', '---\ndescription: Use for React\nglobs:\nalwaysApply: false\n---\nRULE\n')
@@ -86,7 +76,6 @@ class Rules(CursorTree):
         self.assertEqual(result['unknown'], [])
 
     def test_a_globs_list_the_reader_could_not_read_leaves_the_type_unknown(self):
-        # A key written twice is a value the reader does not take.
         self.write(self.top / '.cursor/rules/open.mdc', '---\nglobs: src/**\nglobs: docs/**\nalwaysApply: false\n---\nRULE\n')
         result = self.resolve(self.top)
         self.assertEqual(self.placed(result), {'.cursor/rules/open.mdc': ('start', 'rules-unclear')})
@@ -106,7 +95,6 @@ class Rules(CursorTree):
                          [('rules-always', 'documented', False), ('agents-md', 'inferred', False), ('claude-md', 'documented', False),
                           ('cursorrules', 'inferred', False)])
         self.assertEqual({entry['kind'] for entry in result['start']}, {'rule', 'instructions'})
-        # The scan does not read a file named `.cursorrules` (no text extension), but takes its size by fstat.
         self.assertEqual((result['start'][3]['bytes'], result['start'][3]['node']), (7, str(self.top / '.cursorrules')))
         self.assertEqual(result['totals']['start'], {'files': 4, 'bytes': 42, 'complete': True})
         self.assertEqual(self.codes(result['notes']), ['cursor-order', 'cursor-user-rules-account', 'cursor-nested-claude', 'cursor-memory',
@@ -124,7 +112,6 @@ class Rules(CursorTree):
                          {str(self.top / 'pkg/AGENTS.md'): {'kind': 'folder-read', 'folder': str(self.top / 'pkg')},
                           str(self.top / 'pkg/sub/AGENTS.md'): {'kind': 'folder-read', 'folder': str(self.top / 'pkg/sub')}})
         below = self.resolve(self.top / 'pkg', self.top)
-        # The files of the root are where the documentation does not say: each where it would be read, as not documented.
         self.assertEqual(self.placed(below), {'pkg/AGENTS.md': ('start', 'agents-md'), 'pkg/sub/AGENTS.md': ('demand', 'nested-agents-md'),
                                               '.cursor/rules/always.mdc': ('start', 'above-unknown'), 'AGENTS.md': ('start', 'above-unknown')})
         self.assertEqual(self.names(below['start'], self.top), ['pkg/AGENTS.md', '.cursor/rules/always.mdc', 'AGENTS.md'])
@@ -132,12 +119,10 @@ class Rules(CursorTree):
         self.assertEqual(below['totals']['start'], {'files': 1, 'bytes': 4, 'complete': False})
 
     def test_the_rules_of_a_folder_below_are_named_as_not_documented(self):
-        # A session in web/ loads web/.cursor/rules; whether one at the root does, no source says.
         nested = self.write(self.top / 'web/.cursor/rules/components.mdc', rule(always=True))
         mcp = self.write(self.top / 'web/.cursor/mcp.json', '{}')
         self.assertEqual(self.placed(self.resolve(self.top / 'web', self.top))['web/.cursor/rules/components.mdc'], ('start', 'rules-always'))
         result = self.resolve(self.top)
-        # Each where the rule of its name would put it, as not documented; the notice still names them.
         self.assertEqual(self.placed(result), {'web/.cursor/rules/components.mdc': ('start', 'below-unknown'),
                                                'web/.cursor/mcp.json': ('config', 'below-unknown')})
         rules = self.by_path(result, nested)['start']
@@ -173,7 +158,6 @@ class SkillsAndAgents(CursorTree):
                                  'g': ('user-skills', 'user'), 'h': ('user-skills-cursor', 'user'), 'i': ('user-compat-skills', 'user'),
                                  'j': ('user-compat-skills-codex', 'user')})
         nested = self.by_path(result, self.top / 'pkg/.agents/skills/e/SKILL.md')['description']
-        # Whether a skill of a folder below is offered depends on the files in use: said, and out of the total.
         self.assertEqual(nested['conditions'], [unsure('folder-scope')])
         self.assertEqual(result['totals']['description'], {'files': 8, 'bytes': 8 * len(SKILL), 'complete': False})
         self.assertEqual({entry['body']['trigger'] for entry in result['description']}, {'invoke'})
@@ -222,7 +206,6 @@ class Configuration(CursorTree):
         self.assertEqual(result['never'], [])
 
     def test_of_the_claude_settings_only_the_hooks_are_given(self):
-        # ed-hooks-claude: Cursor reads the hooks of these files, and nothing else of them.
         hooks = '"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo done"}]}]}'
         self.write(self.top / '.claude/settings.json', '{"outputStyle": "terse", %s}' % hooks)
         self.write(self.home / '.claude/settings.json', '{"outputStyle": "plain", "claudeMdExcludes": ["a"]}')
@@ -230,12 +213,10 @@ class Configuration(CursorTree):
         self.assertEqual(self.by_path(result, self.top / '.claude/settings.json')['config']['facts'],
                          {'hooks': [{'event': 'Stop', 'matcher': '', 'program': 'echo', 'command': 'echo done'}]})
         self.assertNotIn('facts', self.by_path(result, self.home / '.claude/settings.json')['config'])
-        # Claude Code still gives every fact of the same files.
         claude = self.resolve(self.top, name='claude-code')
         self.assertEqual(set(self.by_path(claude, self.top / '.claude/settings.json')['config']['facts']), {'outputStyle', 'hooks'})
 
     def test_of_the_claude_hooks_only_the_events_cursor_runs_and_how_many_were_left_out(self):
-        # ed-hooks-claude: Notification and PermissionRequest are not supported.
         events = {event: [{'hooks': [{'type': 'command', 'command': 'notify-send hi'}]}] for event in ('Notification', 'Stop', 'PermissionRequest')}
         self.write(self.home / '.claude/settings.json', json.dumps({'hooks': events}))
         user = self.by_path(self.resolve(self.top), self.home / '.claude/settings.json')['config']
@@ -246,7 +227,6 @@ class Configuration(CursorTree):
         self.assertEqual(user['facts'], {'hooksLeftOut': {'count': 1, 'events': ['Notification']}})
 
     def test_the_hooks_of_cursor_and_the_mcp_servers_by_name_with_no_secret(self):
-        # ed-hooks: {"version": 1, "hooks": {event: [{command, matcher, type}]}}; ed-mcp: {"mcpServers": {name: {...}}}.
         hooks = {'version': 1, 'hooks': {'beforeShellExecution': [{'command': './hooks/approve.sh --strict', 'matcher': 'curl|wget'}],
                                          'stop': [{'type': 'prompt', 'prompt': 'Summarize'}]}}
         self.write(self.top / '.cursor/hooks.json', json.dumps(hooks))
@@ -259,7 +239,6 @@ class Configuration(CursorTree):
         self.assertEqual(self.by_path(result, self.top / '.cursor/hooks.json')['config']['facts'], {'hooks': [
             {'event': 'beforeShellExecution', 'matcher': 'curl|wget', 'program': './hooks/approve.sh', 'command': './hooks/approve.sh --strict'},
             {'event': 'stop', 'matcher': '', 'program': ''}]})
-        # Of the user's file, only the program: a JSON outside the projects often holds a token.
         self.assertEqual(self.by_path(result, self.home / '.cursor/hooks.json')['config']['facts']['hooks'][0],
                          {'event': 'beforeShellExecution', 'matcher': 'curl|wget', 'program': './hooks/approve.sh'})
         for path in (self.top / '.cursor/mcp.json', self.home / '.cursor/mcp.json'):

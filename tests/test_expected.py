@@ -1,7 +1,3 @@
-"""Observations marked as expected: stable key, storage, API and scope suggestion.
-
-The mark is personal app state (workspace.json); the reader, the audit and the CLI do not change.
-"""
 import json
 import os
 import shutil
@@ -74,15 +70,12 @@ class ExpectedTests(unittest.TestCase):
     def stored(self):
         return json.loads(self.ws.state_file.read_text(encoding='utf-8')).get('expected', {})
 
-    # Stable identity
-
     def test_key_mirrors_the_audit_id_of_a_standalone_audit_of_the_project(self):
         report = audit.audit(scan([self.root]))
         ids = {(item['code'], item.get('path'), item.get('target')): item['id'] for item in report['findings']}
         for item in self.ws.snapshot()['issues']:
             path = os.path.relpath(item['node'], self.root) if item['node'] != self.root else '.'
             self.assertEqual(item['key'], ids[(item['code'], path, item.get('target'))], item['code'])
-        # The reader's id (with line and absolute path) stays the one of the reading.
         self.assertEqual([item['id'] for item in self.ws.snapshot()['issues']], [item['id'] for item in scan([self.root])['issues']])
 
     def test_key_survives_lines_inserted_above_a_reread_and_a_restart(self):
@@ -107,13 +100,11 @@ class ExpectedTests(unittest.TestCase):
         self.assertNotIn(key, self.keys(self.ws.refresh()))
         agents.write_text(text, encoding='utf-8')
         self.assertIn(key, self.keys(self.ws.refresh()))
-        # Moving the source file changes the key.
         Path(self.root, 'instrucoes').mkdir()
         os.replace(agents, Path(self.root, 'instrucoes/AGENTS.md'))
         moved = self.ws.refresh()
         self.assertNotIn(key, self.keys(moved))
         os.replace(Path(self.root, 'instrucoes/AGENTS.md'), agents)
-        # Another code for the same written destination: a name without a file becomes ambiguous.
         name = self.find(self.ws.refresh(), 'unresolved-name', 'saida.md')['key']
         write(self.root, {'a/saida.md': '# a\n', 'b/saida.md': '# b\n'})
         ambiguous = self.find(self.ws.refresh(), 'ambiguous', 'saida.md')
@@ -129,12 +120,9 @@ class ExpectedTests(unittest.TestCase):
         marks = self.ws.snapshot()['expected'][self.root]
         self.assertIn(first['key'], marks)
         self.assertNotIn(second['key'], marks)
-        # Known limit: without the first, the second becomes ordinal 0 and inherits the mark.
         write(self.root, {'AGENTS.md': '# Loja\ntexto\n[b](falta.md)\n'})
         (left,) = [item for item in self.ws.refresh()['issues'] if item.get('target') == 'falta.md']
         self.assertEqual(left['key'], first['key'])
-        # And the other side (documented): an identical one inserted ABOVE the marked one inherits the mark,
-        # and the reviewed one is active again.
         write(self.root, {'AGENTS.md': '# Loja\n[nova](falta.md)\ntexto\n[b](falta.md)\n'})
         inserted, reviewed = sorted((item for item in self.ws.refresh()['issues'] if item.get('target') == 'falta.md'), key=lambda item: item['line'])
         self.assertEqual(inserted['key'], first['key'])
@@ -163,7 +151,6 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(sorted(facts[item['key']]['target'] for item in signals), ['docs/guia.md', 'notas/c.md'])
         guide = next(item for item in signals if facts[item['key']]['target'] == 'docs/guia.md')
         self.ws.expect(self.root, guide['key'], True, '')
-        # A new repetition above does not take the mark of the other.
         write(self.root, {'AGENTS.md': '# Loja\n[Skill](skills/s1/SKILL.md)\n[Skill](skills/s1/SKILL.md)\n' + Path(self.root, 'AGENTS.md').read_text(encoding='utf-8').split('\n', 1)[1]})
         self.ws.refresh()
         again = {fact['target']: key for key, fact in self.ws._annotated()[2][self.root].items() if fact['code'] == 'repeated-reference'}
@@ -185,8 +172,6 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(signal(self.ws.close(shared)), key)
         self.assertIn(key, self.ws.snapshot()['expected'][self.root])
 
-    # Storage and API
-
     def test_mark_is_stored_in_the_app_state_never_in_the_root_and_remarking_updates_the_reason(self):
         before = listing(self.root)
         item = self.find()
@@ -199,7 +184,6 @@ class ExpectedTests(unittest.TestCase):
         self.ws.expect(self.root, item['key'], True, 'outro motivo')
         self.assertEqual(self.stored()[self.root][item['key']]['reason'], 'outro motivo')
         self.assertEqual(len(self.stored()[self.root]), 1)
-        # Unmarking what does not exist is harmless and writes nothing.
         saved = self.ws.state_file.read_text(encoding='utf-8')
         self.assertEqual(self.ws.expect(self.root, 'f' * 16, False), {'expected': {self.root: self.stored()[self.root]}})
         self.assertEqual(self.ws.state_file.read_text(encoding='utf-8'), saved)
@@ -232,7 +216,6 @@ class ExpectedTests(unittest.TestCase):
             'motivo com RLM': ((self.root, item['key'], True, 'abc\u200fdef'), 'direção do texto'),
             'motivo com ALM': ((self.root, item['key'], True, 'abc\u061cdef'), 'direção do texto'),
         }
-        # Each case names the Portuguese a Portuguese interface shows (what the server wrote before); the server says it in English.
         english = {'não está aberto': 'is not open', 'mal formada': 'Malformed', 'motivo': 'reason', '500 caracteres': '500 characters', 'booleana': 'boolean',
                    'não encontrada': 'not found', 'caracteres de controle': 'control characters', 'direção do texto': 'text direction'}
         for name, (args, message) in cases.items():
@@ -243,15 +226,12 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(self.ws.state_file.read_text(encoding='utf-8'), saved)
         self.ws.expect(self.root, item['key'], True, 'x' * 500)
         self.assertEqual(len(self.stored()[self.root][item['key']]['reason']), 500)
-        # Measured after trimming, in code points (as the interface counts): spaces at the edges do not count.
         self.ws.expect(self.root, item['key'], True, '  ' + 'y' * 500 + '  ')
         self.assertEqual(self.stored()[self.root][item['key']]['reason'], 'y' * 500)
         self.ws.expect(self.root, item['key'], True, '😀' * 500)
         self.assertEqual(self.stored()[self.root][item['key']]['reason'], '😀' * 500)
-        # A line break is accepted; null in an optional field counts as absent (marked, without a reason).
         self.ws.expect(self.root, item['key'], True, 'linha 1\nlinha 2')
         self.assertEqual(self.stored()[self.root][item['key']]['reason'], 'linha 1\nlinha 2')
-        # CR LF and a lone CR are line breaks; a pasted TAB becomes a space.
         self.ws.expect(self.root, item['key'], True, 'a\r\nb\rc\td')
         self.assertEqual(self.stored()[self.root][item['key']]['reason'], 'a\nb\nc d')
         self.ws.expect(self.root, item['key'], None, None)
@@ -264,7 +244,6 @@ class ExpectedTests(unittest.TestCase):
         with patch.object(expected, 'MAX_PER_ROOT', 2):
             self.ws.expect(self.root, relatorio, True)
             self.ws.expect(self.root, others[0], True)
-            # The marked one becomes an orphan: the written destination changes.
             agents = Path(self.root, 'AGENTS.md')
             agents.write_text(agents.read_text(encoding='utf-8').replace('out/relatorio.md', 'out/outro.md'), encoding='utf-8')
             self.ws.refresh()
@@ -273,11 +252,10 @@ class ExpectedTests(unittest.TestCase):
             self.assertIn('Limit of', str(error.exception))
             self.assertIn('without a matching observation count too (1 now)', str(error.exception))
             self.assertIn('sem observação correspondente também contam (1 agora)', portuguese(error.exception.args[0]))
-            # Updating the reason of an existing mark is still allowed.
             self.ws.expect(self.root, others[0], True, 'novo')
         self.assertEqual(expected.MAX_PER_ROOT, 5000)
         self.assertIn('5,000', expected.limit_message(0))
-        self.assertIn('Limite de 5.000 marcações', portuguese(expected.limit_message(0)))  # the number, written for the language
+        self.assertIn('Limite de 5.000 marcações', portuguese(expected.limit_message(0)))
         self.assertEqual(set(self.stored()[self.root]), {relatorio, others[0]})
 
     def test_close_keeps_and_forget_erases_only_that_project(self):
@@ -316,7 +294,6 @@ class ExpectedTests(unittest.TestCase):
         restored = Workspace(self.state)
         snapshot = restored.snapshot()
         self.assertEqual(set(snapshot['expected'][self.root]), {key, '5' * 16, '9' * 16})
-        # On load, the same rule as the route: TAB and CR LF edited by hand become a space and a line break.
         self.assertEqual(snapshot['expected'][self.root]['9' * 16]['reason'], 'com tab\nfim')
         self.assertNotIn('extra', snapshot['expected'][self.root]['5' * 16])
         self.assertTrue(any('invalid marks of expected observations' in error for error in snapshot['restoreErrors']))
@@ -328,7 +305,6 @@ class ExpectedTests(unittest.TestCase):
             self.ws.state_file.write_text(json.dumps(state), encoding='utf-8')
             with self.subTest(expected=broken):
                 self.assertEqual(Workspace(self.state).snapshot()['expected'], {})
-        # The next save writes only the valid marks.
         state['expected'] = {self.root: {key: good, 'curta': good}}
         self.ws.state_file.write_text(json.dumps(state), encoding='utf-8')
         again = Workspace(self.state)
@@ -348,7 +324,7 @@ class ExpectedTests(unittest.TestCase):
         kept = snapshot['expected'][self.root]
         self.assertEqual(len(kept), 2)
         self.assertEqual(kept[key]['reason'], 'a mais recente')
-        self.assertIn('0000000000000000', kept)  # A tie in time: the key decides, deterministically.
+        self.assertIn('0000000000000000', kept)
         self.assertTrue(any('above the ceiling' in error and 'most recent' in error for error in snapshot['restoreErrors']))
         self.assertTrue(any('acima do teto de 5.000' in portuguese(error) and 'mais recentes' in portuguese(error) for error in snapshot['restoreErrors']))
         self.assertFalse(any('invalid' in error for error in snapshot['restoreErrors']))
@@ -398,7 +374,6 @@ class ExpectedTests(unittest.TestCase):
             self.assertIn(message, json.load(error.exception)['error'])
             error.exception.close()
         self.assertEqual(post({'root': self.root, 'key': key, 'expected': False}), {'expected': {}})
-        # Errors of the request body, common to every route.
         for data, message in [(b'{"root": ', 'is not valid JSON'), ('{"reason": "ação"}'.encode('latin-1'), 'is not UTF-8')]:
             req = Request(f'http://127.0.0.1:{server.server_port}/api/expected', data=data,
                           headers={'Content-Type': 'application/json', 'X-AAE-Token': 'tok'})
@@ -407,8 +382,6 @@ class ExpectedTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 400)
             self.assertIn(message, json.load(error.exception)['error'])
             error.exception.close()
-
-    # Nothing changes in the reader or the CLI
 
     def test_cli_audit_and_the_reading_are_the_same_with_and_without_marks(self):
         def cli():
@@ -427,15 +400,12 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(after, before)
         self.assertEqual(json.dumps(self.ws.model, sort_keys=True), model)
         self.assertEqual(json.dumps(self.ws.refresh()['delta']['findings']['totals']), json.dumps(json.loads(delta)['findings']['totals']))
-        # The CLI still reports the marked observation, with the same id that serves as the key.
         ids = {item['id'] for item in json.loads(after)['findings']}
         self.assertIn(self.find()['key'], ids)
 
     def test_snapshot_never_mutates_the_model(self):
         self.ws.snapshot()
         self.assertFalse(any('key' in item or 'suggestion' in item for item in self.ws.model['issues'] + self.ws.model['signals']))
-
-    # Scope declaration suggestion
 
     def places(self, snapshot, code, target=None, node=None):
         return self.find(snapshot, code, target, node=node).get('suggestion', {}).get('places', [])
@@ -462,7 +432,6 @@ class ExpectedTests(unittest.TestCase):
             ('broken', 'docs/falta.md'): ('existing-folder', 'docs/falta.md', ['runtimeWorkspace', 'localFiles']),
             ('broken', 'rascunhos/'): ('directory', 'rascunhos/', ['runtimeWorkspace', 'localFiles']),
             ('unreachable', 'skills/s1/SKILL.md'): ('skills', 'skills/*/SKILL.md', ['implicitLoads']),
-            # Any other file: v1 cannot say "not for the agent"; marking it as expected is the way.
             ('unreachable', 'notas/c.md'): ('generic', None, []),
             ('unreachable', 'notas/solto.md'): ('generic', None, []),
             ('unreachable', 'skills/s1/c.md'): ('generic', None, []),
@@ -470,7 +439,6 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual({hint['manifest']['state'] for hint in hints.values()}, {'absent'})
         ambiguous = self.find(snapshot, 'ambiguous', 'c.md')
         self.assertNotIn('suggestion', ambiguous)
-        # Each suggestion, alone and with each reading offered, makes its observation go away; the ambiguous one stays.
         for key, hint in hints.items():
             for kind in hint['kinds']:
                 self.assertEqual(validate_scope({'version': 1, kind: [hint['pattern']]})[kind], [hint['pattern']])
@@ -480,7 +448,6 @@ class ExpectedTests(unittest.TestCase):
                     self.assertNotIn(key, self.keys(after))
                     self.assertFalse(any(item['code'] == 'manifest' for item in after['issues']))
                     self.assertIn(ambiguous['key'], self.keys(after))
-        # All together: only the ambiguous one and the generic files stay, and the destinations become "declared".
         merged = {'version': 1}
         for hint in hints.values():
             if hint['pattern']:
@@ -505,8 +472,6 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(hint('README.md'), ('generic', None, []))
         self.assertEqual(hint('docs/agents/guia.md'), ('generic', None, []))
         self.assertEqual(hint('mod/SKILL.md'), ('generic', None, []))
-        # A sub-agent loads on a trigger (only its description is always in context): implicitLoads, never entries.
-        # The `.claude/agents/` of the opened root needs none: the Claude Code convention starts the reading there.
         self.assertEqual(hint('sub/.claude/agents/rev.md'), ('agents', 'sub/.claude/agents/*.md', ['implicitLoads']))
         self.assertFalse([item for item in snapshot['issues'] if item['node'] == str(Path(self.root, '.claude/agents/revisor.md'))])
         self.assertEqual(hint('x/skills/s2/SKILL.md'), ('skills', 'x/skills/*/SKILL.md', ['implicitLoads']))
@@ -529,7 +494,6 @@ class ExpectedTests(unittest.TestCase):
             'sem-scope': ({'version': 1}, 'no-scope', []),
             'scope-vazio': ({'version': 1, 'scope': {'version': 1}}, 'empty-scope', []),
             'scope-invalido': ({'version': 1, 'scope': {'version': 3, 'runtimeWorkspace': ['x/']}}, 'invalid-scope', []),
-            # Only `exclude`: a kind is added to it, never written over it.
             'so-exclude': ({'scope': {'version': 2, 'exclude': ['arquivo']}}, 'scope', []),
             'scope-local': ({'scope': {'version': 1, 'localFiles': ['config/*.local.json']}}, 'scope', ['localFiles']),
             'json-quebrado': ('{"version": 1, "scope": ', 'broken', []),
@@ -552,11 +516,9 @@ class ExpectedTests(unittest.TestCase):
         own, outer = self.places(snapshot, 'broken', 'gerado/novo.md')
         self.assertEqual((own['root'], own['pattern']), (child, 'gerado/'))
         self.assertEqual((outer['root'], outer['pattern']), (self.root, 'filha/gerado/'))
-        # A destination outside the child, inside the opened parent: only the parent can absorb it.
         (only,) = self.places(snapshot, 'broken', '../out/pai.md')
         self.assertEqual((only['root'], only['pattern']), (self.root, 'out/'))
         key = self.find(snapshot, 'broken', 'gerado/novo.md')['key']
-        # The child's declaration holds with both open; the parent's also holds with the parent open alone.
         self.apply(child, 'runtimeWorkspace', 'gerado/')
         self.assertNotIn(key, self.keys(self.ws.refresh()))
         Path(child, 'agent-architecture.json').unlink()
@@ -571,13 +533,11 @@ class ExpectedTests(unittest.TestCase):
         snapshot = self.ws.open(child)
         own, outer = self.places(snapshot, 'broken', 'gerado/novo.md')
         self.assertEqual((own['root'], own['basis'], own['pattern']), (child, 'folder', 'gerado/'))
-        # In the parent the path goes through fil*ha: the place is listed, without a pattern, for the interface to explain.
         self.assertEqual((outer['root'], outer['basis'], outer['pattern'], outer['kinds']), (self.root, 'wildcard', None, []))
 
     def test_no_suggestion_for_an_invalid_pattern(self):
         write(self.root, {'AGENTS.md': '# Loja\n[Barra](a\\b.md)\n'})
         (broken,) = [item for item in self.ws.refresh()['issues'] if item['code'] == 'broken']
-        # scope.py does not accept a backslash: no suggestion, instead of an invalid pattern.
         self.assertNotIn('suggestion', broken)
 
 if __name__ == '__main__':

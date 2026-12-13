@@ -10,7 +10,6 @@ import { useI18n } from './i18n';
 import type { ScopeView, ViewMode } from './scopeNavigation';
 import './scope-workspace.css';
 
-/** Structure | Map | Context of the view in the centre, in the top bar. Switching replaces the current history entry (see `withMode`). */
 export function ViewModeToggle({
   model,
   view,
@@ -24,7 +23,6 @@ export function ViewModeToggle({
   const name = view.path.split('/').at(-1) || view.path;
   const mode = viewMode(model, view);
   const directory = model.nodes.find((n) => n.id === view.selected)?.kind === 'directory';
-  // The Map shows the context of the file only when it is already on it; the switch opens the folder.
   const fileContext = !directory && mode === 'map' && !view.folderMap;
   return (
     <span
@@ -81,16 +79,12 @@ export function ScopePane({
 }: {
   model: Model;
   view: ScopeView;
-  /** The selection of the window: a file outside every project while this view is held for it. */
   selection?: string;
   paths: string[];
   theme: Theme;
-  /** `inherit`: the mode of the place clicked, for a view that opens with this selection. */
   onSelect: (id: string, inherit?: ViewMode) => void;
   onEdge: (id: string) => void;
-  /** Switches this view between the folder structure and the map, without a new history entry. */
   onMode: (mode: ViewMode) => void;
-  /** The map of this view on the context of its selected file, instead of its folder. */
   onFileContext: () => void;
 }) {
   const { t } = useI18n();
@@ -100,12 +94,8 @@ export function ScopePane({
   };
   const node = model.nodes.find((n) => n.id === view.selected);
   const mode = viewMode(model, view);
-  // The Map of a folder: a folder selected, or a file whose view was switched to Map (its folder).
   const folderShown = node?.kind === 'directory' || !!view.folderMap;
-  // Structure of a file: its folder (the nearest inventoried one in this view), with the file marked.
   const folder = useMemo(() => viewFolder(model, view), [model, view]);
-  // The map of a file is read in the folder with its own entry that holds it (the root of the view, or
-  // a folder inside it entered in the same view), as in a view of that folder.
   const scope = scopeFor(view.selected, paths) ?? view.path;
   const scoped = useMemo(() => {
     const nodes = model.nodes.filter(
@@ -120,7 +110,6 @@ export function ScopePane({
     );
     const boundary = model.nodes
       .filter((node) => boundaryIds.has(node.id))
-      // A file of a base outside the projects keeps its path in the base, under the base's group.
       .map((node) => ({
         ...node,
         root: null,
@@ -179,7 +168,6 @@ export function ScopePane({
           selected={folderShown ? '' : view.selected}
           marked={folderShown && node?.kind !== 'directory' ? view.selected : undefined}
           trace={null}
-          // On the map of the folder of the selected file, a click on its card shows its map.
           onSelect={(id) =>
             view.folderMap && node?.kind !== 'directory' && id === view.selected
               ? onFileContext()

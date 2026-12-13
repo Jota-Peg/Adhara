@@ -1,4 +1,3 @@
-"""One server per state folder: the lock on server.lock (server/workspace.py, server/main.py), on temporary folders only."""
 import os
 from pathlib import Path
 import signal
@@ -41,7 +40,7 @@ class StateLockTests(unittest.TestCase):
         self.assertIn('http://127.0.0.1:', first.stdout.readline())
         alias = self.base / 'alias'
         alias.symlink_to(self.state, target_is_directory=True)
-        for state in (self.state, alias):  # Another spelling of the same folder is the same lock.
+        for state in (self.state, alias):
             with self.subTest(state=state):
                 second = self.start(state)
                 self.assertEqual(second.wait(timeout=20), 1)
@@ -60,7 +59,7 @@ class StateLockTests(unittest.TestCase):
         child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], close_fds=False)
         self.addCleanup(child.wait)
         self.addCleanup(child.kill)
-        self.assertIsNone(hold_state(self.state))  # Held: another open of the file does not get it.
+        self.assertIsNone(hold_state(self.state))
         os.close(held)
         again = hold_state(self.state)
         self.assertIsNotNone(again, 'the child kept the lock')

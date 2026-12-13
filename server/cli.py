@@ -1,4 +1,3 @@
-"""Read-only CLI for builders of file-based agents. JSON stdout is the contract."""
 from __future__ import annotations
 
 import argparse
@@ -15,12 +14,9 @@ from .scanner import InvalidInput, ReaderError, open_regular_file
 
 MAX_INPUT_BYTES = 8 * 1024 * 1024
 EXIT_CODES = {'pass': 0, 'fail': 1, 'error': 2, 'inconclusive': 3}
-# compare-audit --format lines: at most this many lines and bytes, then one line that counts the rest; a path,
-# a target or a reason is cut at MAX_FIELD characters.
 MAX_LINES = 50
 MAX_LINES_BYTES = 16 * 1024
 MAX_FIELD = 500
-# The new findings it lists: what a change made worse. A new info finding is left out, unless --fail-on counts it.
 LINE_SEVERITIES = frozenset({'warning', 'error'})
 VERSION = 'aae 4 (CLI contract v4: audit v3, schema v2; other reports v1)'
 REPORT_VERSIONS = {'schema': 2, 'audit': 3, 'compare-audit': 1, 'freeze': 1, 'inventory': 1, 'protected': 1, 'error': 1}
@@ -32,12 +28,6 @@ class Parser(argparse.ArgumentParser):
 
 
 def control_path(filename):
-    """Absolute, normalized path of a control file argument.
-
-    `..` is resolved lexically, as the shell user expects of `sub/../x.json`. That is the path
-    on disk only when what each `..` cancels is a real folder: a `..` right after a symbolic link
-    is refused, and open_regular_file refuses a link in any component that is left.
-    """
     text = os.path.expanduser(str(filename))
     kept = [] if text.startswith('/') else [part for part in os.getcwd().split('/') if part]
     for part in text.split('/'):
@@ -55,7 +45,6 @@ def control_path(filename):
 
 
 def load_json(filename):
-    """Bound control inputs; never follow symlinks or echo document contents."""
     path = control_path(filename)
     try:
         with open_regular_file(path) as stream:
@@ -116,7 +105,6 @@ def parser():
 
 
 def schema_contract():
-    """Self-contained discovery for agents without access to project documentation."""
     commands = {}
     subcommands = next(action for action in parser()._actions if isinstance(action, argparse._SubParsersAction))
     for name, command in subcommands.choices.items():
@@ -259,7 +247,7 @@ def dispatch(args):
     if args.command == 'schema':
         return schema_contract()
     if args.command == 'protected':
-        listed = protected_sources()  # InvalidInput (broken configuration) becomes kind error, exit 2.
+        listed = protected_sources()
         return {'version': 1, 'kind': 'protected', 'status': 'pass',
                 'sources': [{'source': source.name, 'present': source.present, 'entries': len(source.entries)} for source in listed],
                 'entries': [{'path': str(entry), 'source': source.name} for source in listed for entry in source.entries]}
@@ -277,21 +265,16 @@ def dispatch(args):
     return suite_contract.freeze(snapshot, suite, relocate=args.relocate, rebind=args.rebind)
 
 
-# Escaped in a line: control characters (C0, C1 and DEL), format characters (text direction marks among them),
-# lone surrogates and the line and paragraph separators, so nothing that str.splitlines() breaks on stays.
 ESCAPED = frozenset({'Cc', 'Cf', 'Cs', 'Zl', 'Zp'})
 
 
 def _plain(value, limit=MAX_FIELD):
-    """A text on one line of the terminal, each character of ESCAPED escaped, cut at `limit` characters."""
     text = str(value)
     escaped = ''.join(char.encode('unicode_escape').decode('ascii') if unicodedata.category(char) in ESCAPED else char for char in text[:limit])
     return escaped[:limit] + '…' if len(escaped) > limit or len(text) > limit else escaped
 
 
 def _wants_lines(argv):
-    """Whether the arguments ask compare-audit for --format lines, read before they are parsed, so that an error
-    in the others is one line too. An abbreviation counts, as argparse takes it (--form lines)."""
     words = list(sys.argv[1:] if argv is None else argv)
     if words[:1] != ['compare-audit']:
         return False
@@ -303,16 +286,10 @@ def _wants_lines(argv):
 
 
 def comparison_lines(result):
-    """compare-audit as plain text for a hook: the audit-context-differs and comparison-incomplete notes, then each
-    new finding of severity warning or error (what the change made worse; a new info finding, such as a name resolved
-    by its suffix, is no reason to speak, unless --fail-on counts it, so a failing gate always says why) as `path:line code target` (the pattern for a finding without a target; `[root] ` first when the
-    reports have several roots), with ` [expected: reason]` when a project mark takes it; nothing else. An error is
-    `code: message`. At most MAX_LINES lines and MAX_LINES_BYTES bytes, then `… and N more`."""
     if result.get('kind') != 'audit-comparison':
         lines = [f"{item['code']}: {_plain(item['message'])}" for item in result.get('findings', [])]
     else:
         lines = [f"{item['code']}: {', '.join(item['differs'])}" for item in result['findings'] if item['code'] == audit_report.CONTEXT_CODE]
-        # A partial side: a hook gets exit 3 with a line that says why, never an empty text.
         lines += [f"{item['code']}: {_plain(item['message'])}" for item in result['findings'] if item['code'] == 'comparison-incomplete']
         fail_on = (result.get('gate') or {}).get('failOn', ())
         for item in result['new']:
@@ -322,7 +299,6 @@ def comparison_lines(result):
             if place and type(item.get('line')) is int:
                 place += f":{item['line']}"
             words = [place, _plain(item['code'])] if place else [_plain(item['code'])]
-            # What tells the finding apart: the target as written, or the pattern of a scope or of a mark.
             subject = item.get('target') if item.get('target') is not None else item.get('pattern')
             if subject is not None:
                 words.append(_plain(subject))
@@ -334,7 +310,6 @@ def comparison_lines(result):
     kept, size = [], 0
     for index, line in enumerate(lines):
         size += len(line.encode('utf-8', 'backslashreplace')) + 1
-        # The last line, `… and N more`, has room left for it.
         if index == MAX_LINES or size > MAX_LINES_BYTES - 32:
             kept.append(f'… and {len(lines) - index} more')
             break
@@ -349,17 +324,14 @@ def main(argv=None):
         lines = getattr(args, 'format', 'json') == 'lines'
         result = dispatch(args)
     except (InvalidInput, OSError, RecursionError) as exc:
-        # Only what was asked: arguments, control files, roots and scope. OS error strings can include
-        # arbitrary paths, but never file contents. A RecursionError comes from a control file too deep.
         message = str(exc) if isinstance(exc, InvalidInput) else 'Could not read the input; check paths, permissions and limits.'
         result = {'version': 1, 'kind': 'error', 'status': 'error', 'findings': [
             {'code': 'invalid-input', 'severity': 'error', 'message': message}]}
     except KeyboardInterrupt:
         result = {'version': 1, 'kind': 'error', 'status': 'inconclusive', 'findings': [
             {'code': 'interrupted', 'severity': 'warning', 'message': 'Run interrupted.'}]}
-    except Exception as exc:  # A defect never leaves a traceback in place of the documented JSON and exit code.
+    except Exception as exc:
         failure = exc if isinstance(exc, ReaderError) else ReaderError(exc)
-        # One line on stderr: the type and where it was raised, never a document's content.
         print(f'aae: internal-error: {failure.kind} in {failure.where}', file=sys.stderr)
         result = {'version': 1, 'kind': 'error', 'status': 'error', 'findings': [
             {'code': 'internal-error', 'severity': 'error', 'message': f'Internal failure ({failure.kind} in {failure.where}); the read did not finish.'}]}
@@ -368,7 +340,7 @@ def main(argv=None):
         try:
             text.encode('utf-8')
         except UnicodeEncodeError:
-            text = text.encode('utf-8', 'backslashreplace').decode('utf-8')  # a name that is not UTF-8 travels escaped
+            text = text.encode('utf-8', 'backslashreplace').decode('utf-8')
         if text:
             print(text)
         return EXIT_CODES.get(result.get('status', 'pass'), 2)
@@ -376,7 +348,7 @@ def main(argv=None):
     try:
         text.encode('utf-8')
     except UnicodeEncodeError:
-        text = json.dumps(result, ensure_ascii=True, allow_nan=False)  # a name that is not UTF-8 travels escaped
+        text = json.dumps(result, ensure_ascii=True, allow_nan=False)
     print(text)
     return EXIT_CODES.get(result.get('status', 'pass'), 2)
 

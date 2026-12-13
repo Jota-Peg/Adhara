@@ -182,12 +182,8 @@ import type { ClassFilter } from './fileClasses';
 import { markOf, rememberReason, rememberedReason, splitExpected } from './expected';
 
 type Tool = 'trace' | 'audit' | 'changes';
-/** A Trace field that does not designate one file: candidates to choose or suggestions, next to the field. */
 type FieldProblem = Exclude<TraceTarget, { kind: 'found' }>;
-/**
- * A file selected in a view whose folder map draws no card for it (an item without arrows counts while
- * the map shows them): its own map shows it.
- */
+
 function cardless(model: Model, view: ScopeView) {
   const item = model.nodes.find((node) => node.id === view.selected);
   return (
@@ -200,28 +196,26 @@ function cardless(model: Model, view: ScopeView) {
 function toolName(tool: Tool, t: Translator['t']) {
   return tool === 'trace' ? t('Trace') : tool === 'audit' ? t('Audit') : t('Changes');
 }
-/** The name of a bottom panel, for its region. */
+
 function toolTitle(tool: Tool, t: Translator['t']) {
   if (tool === 'trace') return t('Trace between files');
   if (tool === 'audit') return t('Audit of references');
   return t('Changes between scans');
 }
-/** What leaves the right side of the bottom bar, in this order, when the tools leave it too little room. */
+
 const STATUS_LEAVING = ['cursor', 'editing', 'unsaved'] as const;
 type StatusLeaving = (typeof STATUS_LEAVING)[number];
-/** The project's name in "Editing on" shrinks to this before anything leaves, as in the top bar. */
 const STATUS_NAME_EM = 5;
-/** Lines of the file preview mounted at first and added by each "Show"; lines kept around a far line. */
 const PREVIEW_LINES = 400;
 const NO_ISSUES: Issue[] = [];
 const PREVIEW_CONTEXT = 200;
-/** A file name that may wrap only after `-`, `_`, `.` or `/`, never inside a word. */
+
 function breakableName(name: string) {
   return name
     .split(/(?<=[-_./])/)
     .flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]));
 }
-/** The text of a line with the ranges marked, as text nodes and `mark` elements made here, never parsed. */
+
 function markedText(text: string, ranges: [number, number][]) {
   const parts: ReactNode[] = [];
   let at = 0;
@@ -237,10 +231,7 @@ function markedText(text: string, ranges: [number, number][]) {
   if (at < text.length) parts.push(text.slice(at));
   return parts;
 }
-/**
- * The inspector's text of a configuration file outside the projects: only the facts the scan read. Its
- * text comes with the editor, after the permission of its base (`editable`).
- */
+
 function ListedFacts({
   facts,
   editable,
@@ -268,12 +259,6 @@ function ListedFacts({
   );
 }
 
-/**
- * Read-only text of the inspector with numbered lines. Mounts the first 400 lines of a long text (up to
- * 1 MiB) and 400 more per request; a highlighted line beyond them is shown with the lines around it. The
- * destination written by the reference (`target`, in its `syntax`) is marked on that line. `cut`: the
- * lines the harness of the Context view leaves out, after a 1 px line that says so. Memoized.
- */
 const SourcePreview = memo(function SourcePreview({
   path,
   text,
@@ -289,7 +274,6 @@ const SourcePreview = memo(function SourcePreview({
   target?: string;
   syntax?: string;
   cut?: { from: number; to: number } | null;
-  /** The lines with a problem or a warning: their number takes its tone. */
   tones?: Map<number, 'problem' | 'warning'>;
 }) {
   const { t } = useI18n();
@@ -297,8 +281,6 @@ const SourcePreview = memo(function SourcePreview({
     'Only the lines shown are on the page: the browser search (Ctrl+F) and copying do not reach the others.',
   );
   const lines = useMemo(() => text.split('\n'), [text]);
-  // Markdown and JSON by their syntax roles, read from the whole text (a fenced block or a comment spans
-  // lines); TOML in two tones, its tokens also read whole.
   const language = syntaxLanguage(path);
   const spans = useMemo(
     () => (language ? new Highlighter(language).lines(text) : undefined),
@@ -308,25 +290,19 @@ const SourcePreview = memo(function SourcePreview({
     () => (codeLanguage(path) === 'toml' ? tomlLines(text) : undefined),
     [path, text],
   );
-  // The editor takes this text's place and gives it back with the line in view at the same top.
   const code = useRef<HTMLPreElement>(null);
   useLayoutEffect(() => {
     const element = code.current;
     restoreReadOnlyPlace(path, element);
     return () => holdReadOnlyPlace(path, element);
   }, [path]);
-  // Lines from the top; and, around a highlighted line beyond them, the lines added above and below.
   const [shown, setShown] = useState({ top: PREVIEW_LINES, above: 0, below: 0 });
-  // Coming back from the editor: around the line it had in view, as around a highlighted line, until
-  // another line is highlighted.
   const [around, setAround] = useState(() => heldEditorLine(path) ?? 0);
   const firstLine = useRef(line);
   useEffect(() => {
     if (line !== firstLine.current) setAround(0);
   }, [line]);
-  // With no line to show, the cut is what is shown: its lines are mounted.
   const focus = around || line || (cut?.from ?? 0);
-  // A line beyond the end: the file changed on disk after the reading that gave the evidence.
   const missing = line > lines.length;
   const far = focus > shown.top && focus <= lines.length;
   const start = far ? Math.max(0, focus - 1 - PREVIEW_CONTEXT - shown.above) : 0;
@@ -353,7 +329,6 @@ const SourcePreview = memo(function SourcePreview({
           })}
         </button>
       )}
-      {/* The column of the numbers is as wide as the largest number of the file (editor.css). */}
       <pre
         className={language === 'markdown' ? 'source-code is-prose' : 'source-code'}
         ref={code}
@@ -422,11 +397,7 @@ const SourcePreview = memo(function SourcePreview({
     </>
   );
 });
-/**
- * Suggestions of a Trace field: up to 100 items other than folders whose path contains the typed text, each
- * written as the field writes a chosen file: after the name of its project, relative to it, when that names
- * only this file; else the absolute path.
- */
+
 function FileOptions({ id, model, text }: { id: string; model: Model; text: string }) {
   const files = useMemo(
     () => new Set(model.nodes.filter((n) => n.kind !== 'directory').map((n) => n.id)),
@@ -434,7 +405,6 @@ function FileOptions({ id, model, text }: { id: string; model: Model; text: stri
   );
   const matches = useMemo(() => {
     const typed = text.toLowerCase();
-    // The same reading as resolveTracePath: relative to each project, with or without its name.
     const designates = (value: string) =>
       model.roots.reduce(
         (count, root) =>
@@ -450,7 +420,6 @@ function FileOptions({ id, model, text }: { id: string; model: Model; text: stri
     for (const node of model.nodes) {
       if (node.kind === 'directory') continue;
       const named = namedPath(model, node.path);
-      // The absolute path only when it is what is typed: the folders above a project are in every path.
       if (!(typed.startsWith('/') ? node.path : named).toLowerCase().includes(typed)) continue;
       found.push(named !== node.path && designates(named) === 1 ? named : node.path);
       if (found.length === 100) break;
@@ -473,14 +442,10 @@ type StripNotice = {
   dismiss?: () => void;
   dismissLabel?: string;
 };
-/**
- * The strip below the header: one message, or "N notices" that opens the list, which then stays open. It
- * speaks as an alert when a failure is among its messages.
- */
+
 function WindowStrip({ notices }: { notices: StripNotice[] }) {
   const { t, plural } = useI18n();
   const [expanded, setExpanded] = useState(false);
-  // The button leaves when the list opens: the focus goes to the list.
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     if (expanded) list.current?.focus();
@@ -533,7 +498,7 @@ function WindowStrip({ notices }: { notices: StripNotice[] }) {
     </div>
   );
 }
-/** The count of a bottom tool, one format for all: "Audit · 5", the number muted or in the tone it counts. */
+
 function ToolCount({ tone, children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span className="tool-count" aria-hidden="true">
@@ -542,7 +507,7 @@ function ToolCount({ tone, children }: { tone?: Tone; children: ReactNode }) {
     </span>
   );
 }
-/** The contexts of the window: the inspector as the maps see it. */
+
 function WindowContexts({
   inspector,
   children,
@@ -558,7 +523,6 @@ export default function App() {
   const { t, plural: i18nPlural, rich, formatNumber, language, setLanguage } = useI18n();
   const otherLanguage = language === 'en' ? 'pt' : 'en';
   const [model, setModel] = useState<Model>();
-  // The projects of the model on the screen: a new reading compares with them to know which ones left.
   const shownRoots = useRef<string[]>([]);
   useEffect(() => {
     shownRoots.current = model?.roots.map((root) => root.path) ?? [];
@@ -566,7 +530,6 @@ export default function App() {
   const [home, setHome] = useState('');
   const [parent, setParent] = useState('');
   const [error, setError] = useState('');
-  // A failed copy of a path, said in the strip in the language of the moment.
   const [copyFailed, setCopyFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [navigation, setNavigation] = useState<{ entries: Visit[]; index: number }>({
@@ -575,7 +538,6 @@ export default function App() {
   });
   const { entries: history, index: historyIndex } = navigation;
   const { selected, views, held } = history[historyIndex];
-  // The history entry on the screen now, for a reading that ends after the user went elsewhere.
   const onScreen = useRef(navigation.entries[navigation.index]);
   onScreen.current = navigation.entries[navigation.index];
   const { layout, setLayout, compact, isOpen, show, reset: resetLayout } = useLayout();
@@ -591,13 +553,12 @@ export default function App() {
   const closeDialog = useCallback(() => setDialog(null), []);
   const [filters, setFilters] = useState<MapFilter[]>(readFilters);
   const [highlight, setHighlight] = useState('');
-  // The filter opened as a view: one at a time, in the centre.
   const [filterView, setFilterView] = useState('');
   useEffect(() => {
     try {
       writeFilters(filters);
     } catch {
-      /* Optional browser persistence. */
+      // Filters still work in memory when storage is blocked.
     }
   }, [filters]);
   const activeFilter = filters.find((filter) => filter.id === highlight);
@@ -612,7 +573,6 @@ export default function App() {
     setHighlight(id);
     setBottomOpen(false);
   };
-  // "Hide panels" remembers which panels were open; "Show panels" brings those back (the explorer when none was).
   const panelsBeforeHiding = useRef<
     { explorer: boolean; inspector: boolean; bottom: boolean } | undefined
   >(undefined);
@@ -638,11 +598,8 @@ export default function App() {
     if (before.bottom) setBottomOpen(true);
   };
   const [bottom, setBottom] = useState<Tool>('trace');
-  // The changes a reading found, said in words when drawn (so in the language of the moment).
   const [edgeId, setEdgeId] = useState('');
   const [sourceLine, setSourceLine] = useState(0);
-  // Observation opened from the audit: named above the highlighted line while that line is still shown,
-  // with the destination as written (and its syntax) to mark on the line when no relation holds it.
   const [observation, setObservation] = useState<{
     id: string;
     node: string;
@@ -671,25 +628,17 @@ export default function App() {
   const confirmedNotes = useRef(new Map<string, { version: number; value: string }>());
   const [content, setContent] = useState<{ path: string; text: string; truncated: boolean }>();
   const [contentError, setContentError] = useState('');
-  // The server keeps the text of a configuration file outside the projects (`external-config`).
   const [contentWithheld, setContentWithheld] = useState(false);
   const [contentLoading, setContentLoading] = useState(false);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [direction, setDirection] = useState('directed');
   const [trace, setTrace] = useState<Trace | null>(null);
-  /**
-   * Home: the list of projects, shown when nothing is selected and no traced path or filter takes the centre
-   * (or when no project is open). The explorer and the inspector stay out so the list takes the width.
-   */
   const atHome =
     !!model &&
     (!model.roots.length ||
       (!selected && !(bottomOpen && bottom === 'trace' && trace) && !activeFilter && !openFilter));
-  // On Home the panels come in only when asked for (their button, the More menu, Ctrl+B, Ctrl+K), without
-  // changing the saved layout, which comes back on leaving Home (Ctrl+K opens the explorer for good).
   const [homePanels, setHomePanels] = useState<ReadonlySet<'explorer' | 'inspector'>>(new Set());
-  // While the reading is still on its way the app opens on Home: a panel asked for then stays asked for.
   const onHome = atHome || !model;
   useEffect(() => {
     if (!onHome) setHomePanels(new Set());
@@ -707,10 +656,7 @@ export default function App() {
   };
   const explorerShown = shown('explorer');
   const inspectorPanel = usePresence(!!model?.roots.length && shown('inspector'));
-  // The explorer stays mounted (search, scroll and open folders kept) and slides out before it hides.
   const explorerPanel = usePresence(!!model?.roots.length && explorerShown);
-  // Capped when drawing so the centre keeps 320 px for the view; the saved width is not written down to it,
-  // so it comes back in a wider window.
   const windowWidth = useWindowWidth();
   const inspectorLimit = inspectorMax(
     windowWidth,
@@ -720,8 +666,6 @@ export default function App() {
     compact,
   );
   const inspectorWidth = Math.min(layout.inspectorWidth, inspectorLimit);
-  // The view in the centre keeps its least height (paneMinHeight); the bottom panel gets what it leaves,
-  // never more than it asked for (--bottom-room).
   const mainRef = useRef<HTMLElement>(null);
   const mainHeight = useHeight(mainRef);
   const windowHeight = useWindowHeight();
@@ -729,7 +673,6 @@ export default function App() {
   const bottomRoom = mainHeight && !atHome ? mainHeight - leastPane : null;
   const [forgetting, setForgetting] = useState('');
   const closeForget = useCallback(() => setForgetting(''), []);
-  // A project's view in the centre, the place of the first-run tour; it waits for dialogs and scans.
   const viewShown = !!model?.roots.length && !atHome;
   const tour = useTour(viewShown, dialog === null && !forgetting && !busy);
   const [startProblem, setStartProblem] = useState<FieldProblem>();
@@ -741,8 +684,6 @@ export default function App() {
     for (const id of ['trace-start', 'trace-end'])
       showPathEnd(document.getElementById(id) as HTMLInputElement | null);
   }, [start, end, showPathEnd]);
-  // A file chosen for a field ("Set as A/B" or a candidate) keeps its id beside the text shown:
-  // the text, relative to its project, is never read again while the user has not edited it.
   const chosen = useRef<Partial<Record<'start' | 'end', { text: string; id: string }>>>({});
   const fieldTarget = (which: 'start' | 'end', text: string): TraceTarget | null => {
     const choice = chosen.current[which];
@@ -756,19 +697,12 @@ export default function App() {
   }
   const fieldTargets = useMemo(
     () => ({ start: fieldTarget('start', start), end: fieldTarget('end', end) }),
-    // `chosen` changes only together with the text of its field.
     [model, home, start, end],
   );
-  // Errors of the Trace tool stay in the tool, never in the global banner.
   const [traceError, setTraceError] = useState('');
   const [auditView, setAuditView] = useState<AuditView>(defaultAuditView);
-  // The reading in which the audit view was chosen: when the reading changed while the Audit was off the
-  // screen, the panel applies the opening rule again as it mounts.
   const auditViewModel = useRef<Model | undefined>(undefined);
   const [auditProject, setAuditProject] = useState(allProjects);
-  // The Summary, in a box under its button of the top bar: its tab, the project chosen in its selector (null
-  // while it follows the active view), whether the box is open, and whether its tab takes the focus when it
-  // draws.
   const [summaryTab, setSummaryTab] = useState<SummaryTab>('scan');
   const [summaryChoice, setSummaryChoice] = useState<string | null>(null);
   const [summaryBox, setSummaryBox] = useState(false);
@@ -778,14 +712,8 @@ export default function App() {
     setSummaryBox(false);
     if (focus) summaryButton.current?.focus();
   }, []);
-  // An observation the Audit shows when it draws (its group open, its line in view), once: the Audit
-  // clears it.
   const [auditReveal, setAuditReveal] = useState('');
-  // Class filter above the tree: it filters the tree and the Structure, never the map or the model.
   const [classFilter, setClassFilter] = useState<ClassFilter>(noClassFilter);
-  // Observations of the inspector: a folder's whole list hidden under its summary (until shown again or
-  // opened by a marker); the file whose list is open over its text (by its count, or a marker); and the
-  // occurrence whose facts are open.
   const [observationsHidden, setObservationsHidden] = useState(false);
   const [observationsFor, setObservationsFor] = useState('');
   const [occurrence, setOccurrence] = useState('');
@@ -798,16 +726,10 @@ export default function App() {
     setOccurrence('');
   }, [selected]);
   const contentRef = useRef<HTMLDivElement>(null);
-  // How long the last reading of the disk asked by this window took, from the request to the screen
-  // drawn: a save is followed by a reading only when it was fast (editing.ts).
   const lastReading = useRef<number | undefined>(undefined);
-  // The readings of the disk this window asked for, numbered when asked, and the model each one gave: the
-  // report of a save waits for a reading asked after it, never a snapshot (after a restart, the new
-  // server's snapshot is a reading made before the save).
   const readingsAsked = useRef(0);
   const readingOf = useRef(new WeakMap<Model, number>());
   const [contentVersion, setContentVersion] = useState(0);
-  // Each click on the line of an observation, also on the line already highlighted: the editor goes there.
   const [lineJump, setLineJump] = useState(0);
   const [editorFoot, setEditorFoot] = useState<HTMLElement | null>(null);
   const editing = useEditing({
@@ -817,7 +739,6 @@ export default function App() {
     lastReading: () => lastReading.current,
     readingsAsked: () => readingsAsked.current,
     readingOf: (of) => readingOf.current.get(of),
-    // Another file is read when it is selected; reading it now would reload the one shown, at the top.
     changed: (path) => {
       if (path === sourcePath) setContentVersion((version) => version + 1);
     },
@@ -828,7 +749,6 @@ export default function App() {
     },
     error: setError,
   });
-  // After the session was renewed the server is another process: its snapshot, without reading the disk.
   const reconnected = useRef(() => {});
   reconnected.current = () =>
     void updateModel('workspace', undefined, { quiet: true, keepView: true }).catch(() => {});
@@ -845,11 +765,6 @@ export default function App() {
       .catch((e) => setError(e.message));
     return stop;
   }, []);
-  /**
-   * Selects an item: a new history entry, the inspector on its File tab. It never opens the inspector by
-   * itself (see `pick`). `inherit`: the mode of a view that opens with this selection. `fileContext`: the
-   * view that shows the file goes to the file's map, also when the file was already selected.
-   */
   const select = useCallback(
     (id: string, currentModel = model, inherit?: ViewMode, fileContext = false) => {
       setEdgeId('');
@@ -868,32 +783,19 @@ export default function App() {
     [model],
   );
   const currentMode = activeMode(model, history[historyIndex]);
-  /**
-   * A click on an item changes one thing at a time. When what the centre shows changes (a map moves to
-   * the clicked file), the inspector stays as it was; when it does not (the Structure keeps its list, or
-   * the file was already selected), the click opens the inspector on the file. A folder only opens.
-   * `inherit`: the mode of the place clicked, for a view that opens with this selection.
-   */
   function pick(id: string, inherit = currentMode) {
     const item = model?.nodes.find((node) => node.id === id);
     if (item?.kind === 'directory') return overview(id, inherit);
     const view = viewFor(id, visit(model, history[historyIndex], id, inherit).views);
-    // A file outside every project has no view: the centre stays, and the inspector opens it.
     const structure =
       !!model &&
       (!!item?.listRoot || (view ? viewMode(model, view) !== 'map' : inherit === 'context'));
-    // A file left without a card on the map of its folder has no click there: chosen here, it shows its
-    // own map, and Back gives the folder map again.
     const fileContext =
       !!model && !!view?.folderMap && !structure && view.selected === id && cardless(model, view);
     const again = id === selected;
     select(id, model, inherit, fileContext);
     if (item && !fileContext && (again || structure)) show('inspector', true);
   }
-  // Structure × map is how a view shows its selection, not navigation: it replaces the current history
-  // entry, so going back and forward returns each entry with the mode it had when it was left. The Map
-  // opens on the folder, with the file's card marked; a file without a card there shows its own map, as
-  // when it is chosen in the tree or the search.
   function setViewMode(path: string, mode: ViewMode) {
     setNavigation((previous) => ({
       ...previous,
@@ -945,16 +847,12 @@ export default function App() {
     setSearch('');
   }
   const node = useMemo(() => model?.nodes.find((n) => n.id === selected), [model, selected]);
-  // The folder of the active view, whose references the Summary counts: the folder selected, or the folder of
-  // the file selected; none on Home.
   const summaryFolder =
     !node || atHome || isUnresolved(node)
       ? ''
       : node.kind === 'directory'
         ? node.id
         : dirname(node.id);
-  // The project of the Summary ('' for every open project): the one chosen in its selector, while it is
-  // open; otherwise the project of the active view (every project on Home, with several open).
   const summaryRoots = model?.roots ?? [];
   const summaryProject =
     summaryChoice !== null &&
@@ -966,7 +864,6 @@ export default function App() {
           summaryRoots[0]?.path ??
           allProjects);
   const changes = deltaCount(model?.delta);
-  // Relations and observations of some project not compared: the count is a lower bound, never "no change".
   const skipped = model?.delta ? notCompared(model.delta).length > 0 : false;
   const partial = useMemo(() => partialReading(model), [model]);
   const isDirectory = node?.kind === 'directory';
@@ -979,7 +876,6 @@ export default function App() {
     [model, selected],
   );
   const nodeMap = model ? nodeIndex(model) : new Map<string, FileNode>();
-  // Markers, the class filter, badges and the inspector count only active observations; marked ones are listed apart.
   const split = model ? splitExpected(model) : undefined;
   const observations = useMemo(
     () => (model && split ? observationsByNode(model, split.issues) : new Map<string, Issue[]>()),
@@ -990,8 +886,6 @@ export default function App() {
       model && split ? observationsByNode(model, split.expectedIssues) : new Map<string, Issue[]>(),
     [model, split],
   );
-  // The count of the Audit button: active problems and warnings, the base of the Structure's observations
-  // column and of Home; the tooltip says it by tone.
   const auditCount = useMemo(() => {
     const counts = { problem: 0, warning: 0 };
     for (const item of split?.issues ?? []) {
@@ -1008,7 +902,6 @@ export default function App() {
     };
   }, [split, t]);
   async function markExpected(root: string, key: string, expected: boolean, reason = '') {
-    // Undoing keeps the reason for this session: marking again fills the form with it.
     const previous = model?.expected[root]?.[key];
     if (!expected && previous) rememberReason(root, key, previous.reason);
     const marks = await setExpected(root, key, expected, reason);
@@ -1030,7 +923,6 @@ export default function App() {
   const referenceIssue = (edge: Relation) =>
     referenceIssues.get(`${edge.origin}\n${edge.line}\n${edge.raw}`);
   const openDiagnosisRef = useRef<(id: string) => void>(() => {});
-  // The observations of the files inside each folder, up to the project that holds the file.
   const inside = useMemo(() => {
     const map = new Map<string, Issue[]>();
     if (!model) return map;
@@ -1068,7 +960,6 @@ export default function App() {
           <ObservationBadge items={items} onOpen={() => openDiagnosisRef.current(item.id)} />
         ) : null;
       },
-      // On the base of the counts beside the filter: a symbolic link is listed only without a filter.
       include: filterActive(classFilter)
         ? (item) =>
             isCountedFile(item) &&
@@ -1095,13 +986,10 @@ export default function App() {
   const extension = node?.name.includes('.')
     ? node.name.slice(node.name.lastIndexOf('.')).toLowerCase()
     : '';
-  // Inventoried, but its text is never read for references (a script, an image, a file without extension).
   const unanalyzed = !!node && isFile(node) && node.kind !== 'symlink' && !node.analysis;
   const activeEdge = useMemo(() => model?.edges.find((e) => e.id === edgeId), [model, edgeId]);
   const evidence = activeEdge ? [activeEdge] : relevantEdges.filter((e) => e.kind !== 'scope');
   const highlightedLine = activeEdge?.line || sourceLine;
-  // The destination marked on the highlighted line: the one the evidence wrote, or the one of the
-  // observation opened at that line when no relation holds it.
   const lineTarget = activeEdge
     ? { text: activeEdge.raw, syntax: activeEdge.kind }
     : observation &&
@@ -1111,7 +999,6 @@ export default function App() {
       ? { text: observation.target ?? '', syntax: observation.syntax }
       : undefined;
   const sourcePath = activeEdge ? activeEdge.origin : isDirectory ? '' : selected;
-  // While the Context view is on the screen, the lines its harness leaves out of the file shown.
   const sessionShown = useSyncExternalStore(shownContext.subscribe, shownContext.get);
   const cutEntry = sessionShown?.start.find((entry) => entry.node === sourcePath && entry.cut);
   const sourceCut = useMemo(
@@ -1119,7 +1006,6 @@ export default function App() {
     [cutEntry, content, sourcePath],
   );
   const editingFile = !!node && !isDirectory && editing.isOpen(sourcePath);
-  // The buttons that appeared under the pointer do not look hovered until the pointer moves.
   const [freshRow, setFreshRow] = useState(false);
   const rowSwitched = useRef(false);
   useLayoutEffect(() => {
@@ -1136,12 +1022,6 @@ export default function App() {
     observation && observation.node === sourcePath && observation.line === highlightedLine
       ? observations.get(sourcePath)?.find((item) => item.id === observation.id)
       : undefined;
-  /*
-   * While a file is edited, and after, until another file is selected, its list of observations keeps its
-   * lines: the list taken when the editor opened, each one with what the reading says of it now; one a
-   * save resolved stays, marked "resolved", and new ones wait for "refresh list". Only a gesture in it
-   * ("refresh list", a mark) or another file takes it again.
-   */
   const [frozen, setFrozen] = useState<{ id: string; items: Issue[]; marked: Issue[] }>();
   useLayoutEffect(() => {
     if (frozen && frozen.id !== selected) setFrozen(undefined);
@@ -1156,17 +1036,9 @@ export default function App() {
     line > 0
       ? t('Evidence of {source} → {target} · line {line}', { source, target, line: String(line) })
       : t('Evidence of {source} → {target}', { source, target });
-  // The list of the selected file's observations, open over its text (by the count on the name line, or a
-  // marker): Esc, a click outside it, the count again or a line chosen in it closes it.
   const listOpen = !!selected && observationsFor === selected;
   const countRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  /*
-   * The count says its words ("2 problems · 1 info") only when the name and what the file is fit whole
-   * beside them; otherwise only the numbers, each in its tone, with the words in its name. The two forms
-   * are measured in a hidden copy; the room they share with the name is the same in both, since the name
-   * takes what the count leaves.
-   */
   const [countShort, setCountShort] = useState(false);
   const [head, setHead] = useState<HTMLDivElement | null>(null);
   const fitCount = useCallback(() => {
@@ -1182,7 +1054,6 @@ export default function App() {
     const facts = meta && !meta.hidden && meta.scrollWidth > 0 ? meta.scrollWidth + 8 : 0;
     setCountShort(name.scrollWidth + facts + full.offsetWidth > room + 0.5);
   }, [head]);
-  // Again when the file, its observations, what the line says of it or the width change.
   useLayoutEffect(fitCount, [fitCount, selected, observations, inspectorWidth, content, copied]);
   useEffect(() => {
     if (!head) return;
@@ -1194,8 +1065,6 @@ export default function App() {
   const closeObservations = (focus: 'now' | 'kept' | false = false) => {
     setObservationsFor('');
     if (focus === 'now') countRef.current?.focus();
-    // A line chosen in it: the focus that left with the list comes back to the count, unless the editor
-    // took it.
     else if (focus === 'kept')
       requestAnimationFrame(() => {
         if (document.activeElement === document.body)
@@ -1217,7 +1086,6 @@ export default function App() {
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [listOpen]);
-  // The observation named in the foot line: the list opens with its facts.
   const openListAt = useCallback(
     (key: string) => {
       const item = observations.get(sourcePath)?.find((each) => observationKey(each) === key);
@@ -1226,8 +1094,6 @@ export default function App() {
     },
     [observations, sourcePath, selected],
   );
-  // What the foot line says of the highlighted line: the observation opened at it, else the evidence it
-  // shows, else only its way out (a line whose observation a save or a later reading took away).
   const band =
     inspectorTab === 'source' && sourcePath && (openedIssue || activeEdge || sourceLine > 0)
       ? {
@@ -1254,22 +1120,15 @@ export default function App() {
     () => band && { what: band.evidence, out: band.out, onOut: clearHighlight },
     [!!band, band?.evidence, band?.out, clearHighlight],
   );
-  // The numbers of the lines with a problem or a warning, in its tone.
   const sourceTones = useMemo(
     () => lineTones(observations.get(sourcePath) ?? NO_ISSUES),
     [observations, sourcePath],
   );
-  /**
-   * What the name line says of a file after its name (the class, the lines, a state other than found,
-   * how it was read), and the facts of its "…": what a narrow line leaves out, how it was read, the tabs
-   * whose table names it and the name it declares.
-   */
   function fileFacts(file: FileNode) {
     const kind = file.kind !== 'file' ? kinds[file.kind] : '';
     const lines = file.lines ? i18nPlural(file.lines, '{count} line', '{count} lines') : '';
     const status =
       file.status !== 'resolved' && file.kind !== 'symlink' ? statuses[file.status] : '';
-    // A file kept out by its size or a read failure: its observation says so.
     const read =
       file.analysis === 'partial'
         ? t('partly read: JSON depth limit')
@@ -1280,7 +1139,6 @@ export default function App() {
           : '';
     const preview =
       content?.path === file.path && content.truncated ? t('preview limited to 1 MiB') : '';
-    // A narrow line leaves out the lines first (below 520 px), then the class (below 430 px).
     const withClass = inspectorWidth >= 430;
     const withLines = inspectorWidth >= 520;
     const parts = [
@@ -1290,8 +1148,6 @@ export default function App() {
       read && <span className="inspector-read tone-warning">{read}</span>,
       preview && <span className="inspector-read">{preview}</span>,
     ].filter(Boolean);
-    // Outside the Context view, the tabs whose table names the file, without how: that takes the folder,
-    // the masks and the settings, which only the view answers. In the view, its row already says it.
     const conventions = sessionShown === undefined ? conventionsText(model, file.id) : '';
     const declared =
       file.declaredName &&
@@ -1342,8 +1198,6 @@ export default function App() {
     setContentLoading(false);
     if (!sourcePath || !model) return;
     const file = model.nodes.find((item) => item.id === sourcePath);
-    // Only what the scan read of it: the text is not asked for. A symbolic link is not followed, so it
-    // has no text; its type and its observation say so.
     if (withheldText(file) || file?.kind === 'symlink') return;
     let cancelled = false;
     setContentLoading(true);
@@ -1363,8 +1217,6 @@ export default function App() {
       cancelled = true;
     };
   }, [sourcePath, model, contentVersion]);
-  // Another file or tab starts at the top; with the editor open, a reading (the one after a save) and a
-  // highlight cleared never scroll the inspector.
   const scrolledFor = useRef('');
   useEffect(() => {
     const shown = `${sourcePath}\n${inspectorTab}`;
@@ -1373,8 +1225,6 @@ export default function App() {
     if (!highlightedLine && contentRef.current && (switched || !editingFile))
       contentRef.current.scrollTop = 0;
   }, [sourcePath, inspectorTab, highlightedLine]);
-  // A highlighted line comes to the middle once: when it is chosen (also again) or its text arrives,
-  // not when a reading loads the same text again, and not when the editor opens or closes over it.
   const lineShown = useRef('');
   useEffect(() => {
     if (!highlightedLine || inspectorTab !== 'source') {
@@ -1392,8 +1242,6 @@ export default function App() {
     lineShown.current = shown;
     row.scrollIntoView({ block: 'center' });
   }, [highlightedLine, content, inspectorTab, isOpen('inspector'), lineJump, editingFile]);
-  // Without a highlighted line, where the harness of the Context view cuts the file comes to the middle
-  // once, when the file or its cut is shown.
   const cutShown = useRef('');
   useEffect(() => {
     if (!sourceCut || highlightedLine || inspectorTab !== 'source' || editingFile) {
@@ -1406,8 +1254,7 @@ export default function App() {
     const mark = box?.querySelector('.source-cut');
     if (!box || !mark) return;
     cutShown.current = shown;
-    // Only the text scrolls: the inspector may still be sliding in, and scrollIntoView would move the
-    // window sideways to reach it.
+    // scrollIntoView can move the whole window while the inspector slides in.
     const at = mark.getBoundingClientRect().top - box.getBoundingClientRect().top;
     box.scrollTop += at - box.clientHeight / 2;
   }, [sourceCut, highlightedLine, content, inspectorTab, isOpen('inspector'), editingFile]);
@@ -1416,16 +1263,13 @@ export default function App() {
       if (dialog) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
         e.preventDefault();
-        // The one shortcut the tour lets through: its dialog opens over the card (SPECS).
         setDialog('open');
       }
-      // The tour's card has the keys; the other shortcuts would act on the window behind it.
       const held = !!tour.step;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (held) return;
         show('explorer', true);
-        // On Home, asking for the search brings the explorer in there too.
         showPanel('explorer', true);
         requestAnimationFrame(() => document.getElementById('workspace-search')?.focus());
       }
@@ -1450,11 +1294,6 @@ export default function App() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
-  /**
-   * `quiet`: the caller shows the error next to its own control, never in the global banner. `keepView`: the
-   * reading after a save (or the snapshot after the session was renewed): the traced path is traced again
-   * instead of cleared.
-   */
   async function updateModel(
     operation: string,
     body: unknown,
@@ -1471,13 +1310,11 @@ export default function App() {
     try {
       const next = await loadModel(operation, body);
       if (reading) readingOf.current.set(next, reading);
-      // A reading of the disk is measured until the screen is drawn (two frames after the state).
       if (['open', 'close', 'refresh', 'reorder'].includes(operation))
         requestAnimationFrame(() =>
           requestAnimationFrame(() => (lastReading.current = performance.now() - started)),
         );
-      // A delayed workspace snapshot must not erase a save acknowledged since
-      // this request began. Later refreshes still accept the backend's notes.
+      // A late workspace snapshot must never erase a save acknowledged after the request began.
       for (const [id, saved] of confirmedNotes.current)
         if (saved.version > noteVersionAtRequest) next.notes[id] = saved.value;
       setModel(next);
@@ -1497,8 +1334,6 @@ export default function App() {
       else setTrace(null);
       setEdgeId('');
       setSourceLine(0);
-      // A chosen file is written again from its id (relative only while that names it alone) and leaves
-      // the field when it left the reading; typed text stays while it still designates something.
       const rewritten = (which: 'start' | 'end') => {
         const choice = chosen.current[which];
         if (!choice) return undefined;
@@ -1519,8 +1354,6 @@ export default function App() {
       setStartProblem(undefined);
       setEndProblem(undefined);
       if (!traced) setTraceError('');
-      // A project that left the screen takes its views and its places in the history along, also when
-      // its folder is still read as part of another open project (a project inside another one).
       const before = shownRoots.current;
       const left = new Set(before.filter((path) => !next.roots.some((root) => root.path === path)));
       const ownerLeft = (path: string) => {
@@ -1540,9 +1373,6 @@ export default function App() {
               next.roots.some((root) => within(view.path, root.path)) && !ownerLeft(view.path),
           ),
         });
-        // A current selection that left the reading gives way to its nearest folder still in an opened
-        // project (the file was deleted) or, when its project was removed from the screen, to what the
-        // first remaining view shows. Either way the views of the other projects stay as they were.
         const current = previous.entries[previous.index];
         const opened = (path: string) => next.roots.some((root) => within(path, root.path));
         let replacement = '';
@@ -1568,8 +1398,6 @@ export default function App() {
         const index = valid(source[previous.index])
           ? source.slice(0, previous.index).filter(valid).length
           : 0;
-        // Without the entries that left (or the replaced one), an entry may repeat the one before it:
-        // it goes, so that every "Back" and "Forward" changes what is shown.
         const distinct: Visit[] = [];
         let at = 0;
         entries.forEach((entry, position) => {
@@ -1602,10 +1430,6 @@ export default function App() {
       })
       .catch(() => {});
   }
-  /**
-   * The unsaved note drafts of project `path` alone: on its files, but not on a file that also lies inside
-   * another saved project (the same rule as the notes the server counts and erases).
-   */
   function ownDrafts(path: string) {
     if (!model) return [];
     return Object.entries(drafts)
@@ -1617,11 +1441,6 @@ export default function App() {
       )
       .map(([id]) => id);
   }
-  /**
-   * Forget: the project leaves the app, closed first when it is open (one request), with its notes when
-   * the user chose so; its unsaved note drafts are discarded and its unsaved documents stay in their list,
-   * only to copy. A failure stays in the dialog, which stays open.
-   */
   async function forgetProject(path: string, notes: boolean) {
     const discarded = ownDrafts(path);
     await updateModel('forget', { path, close: true, notes }, { quiet: true });
@@ -1655,11 +1474,9 @@ export default function App() {
       setBottomOpen(false);
     }
     setDialog(null);
-    // The project opens on its root, unless the user went elsewhere while it was being read.
     const root = next.roots.find((item) => item.path === path) || next.roots.at(-1);
     if (root && (replace || onScreen.current.selected === from.selected)) select(root.path, next);
   }
-  // The app never watches the disk: the top button reads it again.
   function reread() {
     void updateModel('refresh', {}).catch(() => {});
   }
@@ -1691,7 +1508,6 @@ export default function App() {
       setBusy(false);
     }
   }
-  // The × of the bottom panel sits at the right of the first line of the panel's own content.
   const hideBottom = (
     <button
       className="icon-button tool-panel-close"
@@ -1699,7 +1515,6 @@ export default function App() {
       title={t('Hide bottom panel')}
       onClick={() => {
         setBottomOpen(false);
-        // The × leaves with the panel: the focus goes back to the tool that opened it.
         document
           .querySelector<HTMLButtonElement>(
             `.dock-tools button[aria-label="${toolName(bottom, t)}"]`,
@@ -1817,11 +1632,9 @@ export default function App() {
     if (!limit) return t('({cause}: see the observation below).', { cause: unreadableWords });
     return t('({cause} and item limit; see the observation below).', { cause: unreadableWords });
   }
-  /** The observations of an item as its list shows them: frozen while the file is edited. */
   function observationView(id: string) {
     const live = observations.get(id) ?? NO_ISSUES;
     const liveMarked = settledObservations.get(id) ?? NO_ISSUES;
-    // Frozen while the file is edited (see `frozen`): each one as the reading says it now, in its place.
     const view =
       frozen?.id === id
         ? (() => {
@@ -1849,11 +1662,9 @@ export default function App() {
       fresh: view?.fresh ?? 0,
     };
   }
-  /** The list of an item's observations: in a folder's overview, or over the text of a file. */
   function observationBlock(id: string, over = false) {
     const { items, marked, resolved, fresh } = observationView(id);
     if (!model || (!items.length && !marked.length)) return null;
-    // Same wording as the audit ("… in folder/file.md:7"), so names never collide with "line N".
     const subject = (item: Issue) => {
       const what = `${issueInfo(item).title}${item.target ? ` (${item.target})` : ''}`;
       return item.node
@@ -1866,7 +1677,6 @@ export default function App() {
     const rootOf = (item: Issue) => projectOf(model.roots, item.node);
     return (
       <FileObservations
-        // Not the bare path: the text preview next to it is keyed by the path of the file.
         key={`observations\n${id}`}
         items={items}
         marked={marked}
@@ -1879,7 +1689,6 @@ export default function App() {
         withheld={withheldText(nodeMap.get(id))}
         onSelect={selectAny}
         onLine={(item) => {
-          // The line is what was asked for: the list over the text closes.
           if (over) closeObservations('kept');
           openObservation(item);
         }}
@@ -1890,7 +1699,6 @@ export default function App() {
           can: (item) => !!item.key && !!rootOf(item),
           subject,
           initial: (item) => rememberedReason(rootOf(item)!.path, item.key!),
-          // A mark is a gesture in the list: a frozen list is taken again with it.
           mark: (item, reason) =>
             markExpected(rootOf(item)!.path, item.key!, true, reason).then(() =>
               setFrozen(undefined),
@@ -1951,14 +1759,12 @@ export default function App() {
     setAuditProject(project);
     openTool('audit');
   }
-  /** The Summary on a tab, following the project of the active view until one is chosen in its selector. */
   function openSummary(tab: SummaryTab = summaryTab) {
     setSummaryTab(tab);
     setSummaryChoice(null);
     setSummaryFocus(true);
     setSummaryBox(true);
   }
-  /** "Partial scan": the Summary's Scan on the project where the scan was cut, or on every project when it was cut in several. */
   function openPartial() {
     const projects = model ? partialProjects(model) : [];
     openSummary('scan');
@@ -1968,9 +1774,7 @@ export default function App() {
     auditViewModel.current = model;
     setAuditView(value);
   }
-  /** The Audit on the warnings of a cause of a partial scan; without one, of the main cause. */
   function openLimits(cause: PartialCause | undefined = partialReading(model).causes[0]) {
-    // Unreadable files are listed apart from the limits.
     chooseAuditView({
       level: 'warning',
       type: cause === 'unreadable' ? 'unreadable' : 'limit',
@@ -1982,7 +1786,6 @@ export default function App() {
     setBottom(value);
     setBottomOpen(true);
   }
-  // Adopting the current reading changes only the delta: selection, trace and views stay as they are.
   async function adoptReference() {
     setBusy(true);
     setError('');
@@ -2001,7 +1804,6 @@ export default function App() {
     if (!model?.nodes.some((item) => item.id === path)) return;
     select(path);
     setSourceLine(line);
-    // The syntax of the reference, from the observation of the current reading at that line.
     const syntax = target
       ? model.issues.find(
           (item) => item.node === path && item.line === line && item.target === target,
@@ -2065,8 +1867,6 @@ export default function App() {
     );
   }
   function relationList(items: Relation[], isOutgoing: boolean) {
-    // Citations of the same file are one line, in the order of their first citation; each line number opens
-    // its own evidence. The page counts lines (files), so every line shown has all of its citations.
     const byEnd = new Map<string, Relation[]>();
     for (const e of items) {
       const end = isOutgoing ? e.target : e.source;
@@ -2195,7 +1995,6 @@ export default function App() {
             onClick={(event) => {
               const list = event.currentTarget.parentElement;
               setRelationLimit(relationLimit + 100);
-              // The last page removes the button: the focus goes to the first new line.
               if (rest <= 100)
                 requestAnimationFrame(() =>
                   list
@@ -2233,8 +2032,7 @@ export default function App() {
   async function saveNote() {
     const id = selected,
       value = note;
-    // Serialize saves of a single file, including when the user navigates away.
-    // Editing remains available; a newer draft must be saved after this request.
+    // Serialize saves per file even after navigation so an older draft cannot win.
     if (savingNotes.current.has(id)) return;
     savingNotes.current.add(id);
     setNoteSaves((previous) => ({ ...previous, [id]: { pending: true } }));
@@ -2258,12 +2056,6 @@ export default function App() {
       savingNotes.current.delete(id);
     }
   }
-  /**
-   * Before the state of the scan, what writes (RF-28): the editor's line and column, then "Editing on: project ·
-   * N unsaved", or only "N unsaved" while no open project has editing on. A narrow window has the short
-   * forms ("12:5", "Editing on · 1 unsaved"), whole in the tooltip and in the menu. What does not fit in
-   * the room the tools leave gives way as `fitStatus` decides.
-   */
   function footerEditing(): ReactNode[] {
     const { on, pending } = editingStatus(editing, model);
     const at = editing.cursor ? cursorText(editing.cursor, t) : '';
@@ -2298,14 +2090,13 @@ export default function App() {
         ) : null,
       ];
     const named = !compact && on.length === 1;
-    // A base outside the projects (a memory, a user folder) is not a project: the count is of folders.
     const bases = on.some((item) => !model?.roots.some((root) => root.path === item.path));
     const label = [
       compact
         ? t('Editing on')
         : named
           ? t('Editing on: {project}', { project: on[0].name })
-          : // Several: the count, so the bar never grows with the names (each one is in the menu).
+          : // A mixed count includes external folders that are not projects.
             bases
             ? i18nPlural(on.length, 'Editing on: {count} folder', 'Editing on: {count} folders')
             : i18nPlural(on.length, 'Editing on: {count} project', 'Editing on: {count} projects'),
@@ -2313,7 +2104,6 @@ export default function App() {
     ]
       .filter(Boolean)
       .join(' · ');
-    // The same words, with the project's name apart: it is what shrinks, with an ellipsis.
     const shown = named ? (
       <>
         {rich('Editing on: {project}', {
@@ -2364,12 +2154,6 @@ export default function App() {
     statusOut.includes(key)
       ? { 'data-key': key, 'data-hidden': '', 'aria-hidden': true }
       : { 'data-key': key };
-  /**
-   * The right side of the bottom bar never reaches the tools: it has only the room they leave. The project's
-   * name in "Editing on" shrinks first, down to STATUS_NAME_EM; then the line and column leave, then
-   * "Editing on" (or "N unsaved"), whole; "Partial scan" stays. Measured from the widths as if all
-   * were on the line, so it does not flicker.
-   */
   const fitStatus = useCallback(() => {
     const bar = statusRef.current;
     if (!bar) return;
@@ -2377,7 +2161,6 @@ export default function App() {
     const name = bar.querySelector<HTMLElement>('.status-editing-name');
     const em = name ? parseFloat(getComputedStyle(name).fontSize) || 12 : 12;
     const parts = [...bar.children]
-      // The summary's popover is fixed to the window, outside the line.
       .filter((child) => getComputedStyle(child).position !== 'fixed')
       .map((child) => {
         const width = child.getBoundingClientRect().width;
@@ -2406,7 +2189,6 @@ export default function App() {
   useEffect(() => {
     const bar = statusRef.current;
     if (!bar) return;
-    // The bar's width follows the window and the tools; its parts change width with fonts and language.
     const sized = new ResizeObserver(() => flushSync(fitStatus));
     sized.observe(bar);
     let live = true;
@@ -2419,8 +2201,6 @@ export default function App() {
       document.fonts?.removeEventListener('loadingdone', fonts);
     };
   }, [fitStatus]);
-  // With the Context view on the screen, the path stays on the folder the session starts at, whatever file
-  // is open in the inspector, also after Back and Forward.
   const overlaid = !!((bottomOpen && bottom === 'trace' && trace) || activeFilter || openFilter);
   const crumbNode = useMemo(() => {
     const view = shownView({ selected, views, held });
@@ -2444,14 +2224,7 @@ export default function App() {
   const headerRef = useRef<HTMLElement>(null);
   const crumbsRef = useRef<HTMLElement>(null);
   const [crumbLevel, setCrumbLevel] = useState<0 | 1 | 2>(0);
-  // The width the current item keeps while the project still has room to give (CSS variable).
   const [crumbCurrent, setCrumbCurrent] = useState(0);
-  /**
-   * Decides from the natural width of each name (measured on a canvas, with the font of the bar) and the
-   * room the other controls leave: 0 shows every part; 1 puts the folders between the project and the
-   * parent into "…" (the project may still shrink to 5em); 2 puts the parent there too. Never by trial
-   * on the screen, so it does not flicker.
-   */
   const fitCrumbs = useCallback(() => {
     const header = headerRef.current,
       nav = crumbsRef.current;
@@ -2481,7 +2254,6 @@ export default function App() {
       context.font = `${bold ? 600 : 400} ${getComputedStyle(nav.querySelector('button.breadcrumb-root') ?? nav).fontSize} ${font.fontFamily}`;
       return context.measureText(name).width;
     };
-    // Chevron 13, gap 2, button padding 12, then the name.
     const segment = (part: FileNode, bold = false) => 13 + 2 + 12 + text(part.name, bold);
     const project = segment(crumbParts[0]);
     const current = segment(crumbParts.at(-1)!, true);
@@ -2510,11 +2282,6 @@ export default function App() {
     const keep = Math.max(0, Math.floor(Math.min(current, room - before)));
     setCrumbCurrent((previous) => (previous === keep ? previous : keep));
   }, [crumbParts]);
-  // Measured again after each render of App (the path), when the bar or a control beside the location changes
-  // size (also the Structure | Map that MapWorkspace puts in the bar by a portal, without rendering App),
-  // and when the fonts load. A size change commits before the next paint (flushSync), so no frame shows
-  // the location at the previous width. The count does not depend on the location's own width, so one pass
-  // settles it.
   useLayoutEffect(fitCrumbs);
   useEffect(() => {
     const header = headerRef.current;
@@ -2632,8 +2399,6 @@ export default function App() {
                       </button>
                     </span>
                   );
-                  // What has no room goes into one "…" (with a menu), never a segment of zero width: first the folders
-                  // between the project and the parent, then the parent. The project and the current item stay.
                   const hidden = crumbLevel === 0 ? [] : parts.slice(1, crumbLevel === 1 ? -2 : -1);
                   if (!hidden.length) return parts.map(segment);
                   return [
@@ -2685,7 +2450,6 @@ export default function App() {
               <span>{t('Summary')}</span>
             </button>
           )}
-          {/* Right after its button: the keyboard goes from one to the other. */}
           {summaryBox && model && model.roots.length > 0 && (
             <SummaryPopover
               anchor={summaryButton}
@@ -2742,7 +2506,6 @@ export default function App() {
                 label: t('Open project'),
                 icon: FolderOpen,
                 shortcut: 'Ctrl+O',
-                // Without saved projects the list would be empty: the first step is "Add folder".
                 disabled: !home || busy || !model?.savedCases.length,
                 onSelect: () => setDialog('open'),
               },
@@ -2846,7 +2609,6 @@ export default function App() {
             })),
           ]}
         />
-        {/* A line of their own under the bar and the strip, so they never cover a control. */}
         {(removedNotice || editing.stale.length > 0) && (
           <div className="bar-notices">
             <StaleNotice editing={editing} onRescan={reread} />
@@ -3105,7 +2867,6 @@ export default function App() {
             </main>
             {inspectorPanel.mounted && (
               <>
-                {/* The editor has the width of the read-only text it replaces: this divider sets both. */}
                 {!inspectorPanel.leaving && (
                   <ResizeHandle
                     label={t('Inspector width')}
@@ -3128,7 +2889,6 @@ export default function App() {
                       inspectorPanel.done();
                   }}
                 >
-                  {/* A file has its × on its name line. */}
                   {(isDirectory || !node) && (
                     <button
                       className="icon-button inspector-close"
@@ -3182,9 +2942,6 @@ export default function App() {
                     </div>
                   ) : node ? (
                     <>
-                      {/* One line above the text: the name and what the file is, then what is done with it
-                          (its observations, Edit or Save, the "…" and ×). The path and the facts that do not
-                          change are in the "…". */}
                       <div
                         className="inspector-head"
                         data-fresh={freshRow || undefined}
@@ -3204,8 +2961,6 @@ export default function App() {
                         {(() => {
                           const { items, marked, resolved } = observationView(node.id);
                           if (!items.length && !marked.length) return null;
-                          // Each tone in the list, counted without what a save resolved: the count stays in
-                          // place while the list is kept.
                           const left = items.filter((item) => !resolved?.has(item.id));
                           const tones = (['problem', 'warning', 'info'] as Tone[]).filter((tone) =>
                             items.some((item) => issueInfo(item).tone === tone),
@@ -3253,7 +3008,6 @@ export default function App() {
                               >
                                 {form(short)}
                               </button>
-                              {/* The form with the words, measured out of the line. */}
                               <span className="observations-open-measure" aria-hidden="true">
                                 <span data-form="full">{form(false)}</span>
                               </span>
@@ -3276,8 +3030,6 @@ export default function App() {
                             </>
                           );
                         })()}
-                        {/* Edit and Save in one box as wide as the wider word, so that nothing on the line
-                            moves when one takes the other's place. */}
                         <span className="inspector-edit">
                           <EditButton
                             editing={editing}
@@ -3356,7 +3108,6 @@ export default function App() {
                       <div className="inspector-scroll" ref={contentRef}>
                         {inspectorTab === 'source' ? (
                           <>
-                            {/* The text of another file (the origin of an evidence): say which. */}
                             {sourcePath !== node.path && (
                               <div className="source-path">{sourcePath}</div>
                             )}
@@ -3454,7 +3205,6 @@ export default function App() {
                                       onClick={() => readEvidence(edge)}
                                     >
                                       <FileText size={13} />
-                                      {/* The selected file is in the header: its own evidence says only the line. */}
                                       <span>
                                         {edge.origin === selected
                                           ? edge.line > 0 && `:${edge.line}`
@@ -3579,12 +3329,6 @@ export default function App() {
                           </div>
                         )}
                       </div>
-                      {/* The foot line, out of the area that scrolls: the editor's state line while the file is
-                          edited (FileEditor.tsx draws into it), which then also says the highlighted line;
-                          else the highlighted line alone, with its way out. One element for both, so that
-                          its room never leaves while one takes the other's place: the text measures where
-                          its line is before the band goes, and at the end of a file a taller area would
-                          have pulled the text down. */}
                       {inspectorTab === 'source' && (
                         <div className="editor-foot" ref={setEditorFoot}>
                           {!editingFile && band && (
@@ -3678,7 +3422,6 @@ export default function App() {
                   <Icon size={15} />
                   <span>
                     {toolName(key, t)}
-                    {/* A number only for a change; what was not compared is in the tooltip and the panel. */}
                     {key === 'changes' && changes > 0 && (
                       <ToolCount>
                         {skipped ? `${formatNumber(changes)}+` : formatNumber(changes)}
@@ -3692,7 +3435,6 @@ export default function App() {
               ))}
               <button
                 className="map-filter-button"
-                // ToolCount hides the number from screen readers, and the tooltip does not say it.
                 aria-label={
                   filters.length
                     ? t('Map filters · {count}', { count: filters.length })

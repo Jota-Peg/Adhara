@@ -1,12 +1,3 @@
-"""Changes compares relations and findings only in the conditions of the reference.
-
-The reading is joint: limits are shared among the opened roots, names resolve across them, and a nested root owns
-its files. So the reference of each root keeps its context (the opened roots, in order), and relations and findings
-of a root are compared only when the current reading has the same context; otherwise the root says they were not
-compared, and why. Files are always compared. In the same context the comparison is the one of a joint reading,
-including effects across opened roots. A file analysed in one reading only (text budget, size limit) has its
-relations and findings not compared either. Disposable trees only; low limits by monkeypatch.
-"""
 from contextlib import nullcontext
 import gzip
 import itertools
@@ -44,7 +35,6 @@ def write(base, files):
 
 
 def affirmed(delta):
-    """What a comparison affirms about relations and findings."""
     relations, findings = delta['relations'], delta['findings']
     return {'relations': {key: sorted((item['origin'], item['line'], item['raw']) for item in relations[key]) for key in ('added', 'removed')},
             'findings': {key: sorted((item['code'], item['node'] or '', str(item.get('target'))) for item in findings[key]) for key in ('new', 'resolved')}}
@@ -90,8 +80,6 @@ class Case(unittest.TestCase):
 
 
 class AnotherRootOpened(Case):
-    """Nothing changes on disk; the opened roots change. Nothing is affirmed about relations and findings."""
-
     NESTED = {
         'broken target in a nested root': {'a/AGENTS.md': '# A\n[P](node_modules/p/ausente.md)\n', 'a/node_modules/p/AGENTS.md': '# P\n'},
         'nested root reaches a document of the outer one': {
@@ -105,7 +93,6 @@ class AnotherRootOpened(Case):
     }
 
     def steps(self, files, inner):
-        """Open a, open `inner`, adopt, close `inner`, open it again: each step affirms nothing."""
         folder, ws = self.tree(files)
         a, nested = str(folder / 'a'), str(folder / inner)
         self.assertEqual(affirmed(ws.open(a)['delta']), NOTHING)
@@ -118,7 +105,6 @@ class AnotherRootOpened(Case):
         delta = ws.close(nested)['delta']
         self.assertEqual(affirmed(delta), NOTHING)
         self.assertNotCompared(delta, a)
-        # Back in the context of the reference: compared again, and empty.
         delta = ws.open(nested)['delta']
         self.assertEqual(affirmed(delta), NOTHING)
         self.assertEqual(set(contexts(delta).values()), {'same'})
@@ -174,21 +160,17 @@ class AnotherRootOpened(Case):
         ws.open(a)
         (folder / 'a' / 'AGENTS.md').write_text('# A\n', encoding='utf-8')
         delta = ws.open(b)['delta']
-        # The file change shows; the relation it removed is not affirmed, and the delta says it was not compared.
         self.assertEqual([item['path'] for item in delta['files']['changed']], [str(folder / 'a' / 'AGENTS.md')])
         self.assertEqual(delta['relations']['totals'], NO_RELATIONS)
         self.assertEqual(delta['relations']['uncompared'], 0)
         self.assertEqual(delta['findings']['status'], 'inconclusive')
         self.assertNotCompared(delta, a)
-        # Updating the baseline compares again, in the new context.
         delta = ws.adopt_reference()['delta']
         self.assertEqual(set(contexts(delta).values()), {'same'})
         self.assertEqual(delta['warnings'], [])
 
 
 class SameContext(Case):
-    """With the opened roots of the reference, in its order, the comparison is the one of the joint reading."""
-
     def test_a_real_change_shows_in_every_section(self):
         folder, ws = self.tree({'a/AGENTS.md': '# A\n[X](x.md)\n', 'a/x.md': '# X\n', 'b/AGENTS.md': '# B\n'})
         a, b = str(folder / 'a'), str(folder / 'b')
@@ -203,7 +185,6 @@ class SameContext(Case):
         self.assertEqual(delta['warnings'], [])
 
     def test_an_effect_across_opened_roots_shows(self):
-        # Deleting b/guia.md breaks the link of a/AGENTS.md, as the Audit of the same reading says.
         folder, ws = self.tree({'a/AGENTS.md': '# A\n[G](../b/guia.md)\n', 'b/AGENTS.md': '# B\n[G](guia.md)\n', 'b/guia.md': '# G\n'})
         a, b = str(folder / 'a'), str(folder / 'b')
         ws.open(a)
@@ -216,7 +197,6 @@ class SameContext(Case):
         self.assertEqual([item['path'] for item in delta['files']['removed']], [str(folder / 'b' / 'guia.md')])
 
     def test_a_nested_root_reached_by_the_outer_one_lists_a_line_once(self):
-        # One written line in the nested root is one relation and one finding, as in the map and the Audit.
         files = {'a/AGENTS.md': '# A\n[S](sub/AGENTS.md)\n', 'a/docs/guia.md': '# G\n', 'a/sub/AGENTS.md': '# S\n'}
         folder, ws = self.tree(files)
         a, sub = str(folder / 'a'), str(folder / 'a' / 'sub')
@@ -244,8 +224,6 @@ class SameContext(Case):
 
 
 class SavedContext(Case):
-    """The context is saved with the reference; a missing or malformed one is unknown and never drops the reference."""
-
     def saved(self, root):
         path = self.state / readings.STORE / readings.ReferenceStore.name(root)
         return path, json.loads(gzip.decompress(path.read_bytes()))
@@ -276,7 +254,6 @@ class SavedContext(Case):
         self.assertEqual(delta['roots'][0]['referenceOrigin'], 'persisted')
         self.assertEqual([item['path'] for item in delta['files']['changed']], [str(folder / 'a' / 'AGENTS.md')])
         self.assertEqual(affirmed(delta), NOTHING)
-        # One warning, not two: the one about the rules of reading speaks only of what was not compared.
         self.assertNotCompared(delta, a, 'reference-context-unknown')
 
     def test_a_malformed_context_is_unknown_and_keeps_the_reference(self):
@@ -308,8 +285,6 @@ class SavedContext(Case):
 
 
 class AnalysedOnOneSide(Case):
-    """A file analysed in one reading only: what it writes is missing from the other one, not from the disk."""
-
     FILES = {'a/AGENTS.md': '# A\n[D](docs/d.md)\n', 'a/docs/d.md': '# D\n[E](e.md)\n[X](ausente.md)\n', 'a/docs/e.md': '# E\n',
              'b/AGENTS.md': '# B\n', 'b/z.md': '# Z\n'}
 
@@ -328,7 +303,6 @@ class AnalysedOnOneSide(Case):
         self.assertEqual(delta['relations']['unanalysed'], 2)
         self.assertNotIn('broken', [item['code'] for item in delta['findings']['resolved']])
         self.assertEqual(delta['findings']['unanalysed'], 1)
-        # The finding about the budget itself is a fact of the reading, and is new.
         self.assertIn('limit', [item['code'] for item in delta['findings']['new']])
 
     def test_one_root_whose_own_file_grows(self):
@@ -341,7 +315,6 @@ class AnalysedOnOneSide(Case):
         self.assertIsNone(ws.current[a]['files']['docs/d.md']['sha256'])
         self.assertEqual(delta['relations']['totals'], NO_RELATIONS)
         self.assertEqual(delta['relations']['unanalysed'], 2)
-        # Back under the budget: analysed on both sides again, nothing to say.
         (folder / 'a' / 'AGENTS.md').write_text('# A\n[D](docs/d.md)\n', encoding='utf-8')
         delta = ws.refresh()['delta']
         self.assertEqual(affirmed(delta), NOTHING)
@@ -360,7 +333,6 @@ class AnalysedOnOneSide(Case):
         self.assertIn(('limit', str(folder / 'a' / 'docs' / 'd.md')), [(item['code'], item['node']) for item in delta['findings']['new']])
 
     def test_a_symbolic_link_that_becomes_a_file_is_a_real_change(self):
-        # A link has neither hash nor size: it was never left out of the analysis, so its relations are compared.
         folder, ws = self.tree({'a/AGENTS.md': '# A\n[D](doc.md)\n', 'a/doc.md': '# Doc\n'})
         a = str(folder / 'a')
         os.symlink('AGENTS.md', folder / 'a' / 'CLAUDE.md')
@@ -399,8 +371,6 @@ class AnalysedOnOneSide(Case):
 
 
 class Property(Case):
-    """Random sequences of opening, closing, reordering, rereading, adopting and restarting, under low limits."""
-
     FILES = {'a/AGENTS.md': '# A\n[D](docs/d.md)\n[S](sub/AGENTS.md)\nLeia `guia.md`.\n[B](../b/AGENTS.md)\n',
              'a/docs/d.md': '# D\n[E](e.md)\n[X](ausente.md)\n', 'a/docs/e.md': '# E\n', 'a/docs/guia.md': '# G\n',
              'a/sub/AGENTS.md': '# S\n[G](guia.md)\n', 'a/sub/deep/AGENTS.md': '# Deep\n',
@@ -413,14 +383,11 @@ class Property(Case):
 
     @staticmethod
     def joint(references, current, model):
-        """The joint comparison without the context rule and the analysis mark."""
         with patch.object(readings, '_context', lambda reference, compact: 'same'), \
                 patch.object(readings, '_half_analysed', lambda reference, compact: lambda path: False):
             return readings.compare(references, current, model)
 
     def assertJoint(self, delta, ws, roots, note):
-        """`delta` affirms what the joint comparison of `roots` affirms, less what comes from a file analysed in
-        one reading only (the mark), and nothing else."""
         if not roots:
             self.assertEqual(affirmed(delta), NOTHING, note)
             return
@@ -473,11 +440,9 @@ class Property(Case):
                 self.assertEqual(state[root], expected)
                 self.assertEqual(compact['context'], [item['path'] for item in ws.model['roots']])
             if not mutate:
-                # The disk never changed since the first reading: anything affirmed would be false.
                 self.assertEqual(affirmed(delta), NOTHING, (action, state))
                 self.assertEqual(delta['files']['totals'], NO_FILES)
             else:
-                # Only roots in the context of their reference speak, and they say what the joint comparison says.
                 self.assertJoint(delta, ws, [root for root, value in state.items() if value == 'same'], (action, state))
 
     def test_nothing_is_affirmed_when_the_disk_does_not_change(self):

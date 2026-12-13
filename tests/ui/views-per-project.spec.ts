@@ -6,11 +6,6 @@ import { join } from 'node:path';
 import { enterProject, openOnly, scanDone, sessionHeaders, writeTree } from './helpers';
 import { runProjectsAction } from './more-menu';
 
-// Every open project is reachable, by its row on Home and by the tree, and the centre shows the view of one
-// of them, the one of the selection; a project goes only when the user closes or forgets it, and removing a
-// project never brings it back. Choosing another project in the tree switches the view.
-
-// A control that never becomes usable fails the step instead of waiting for the test timeout.
 test.use({ actionTimeout: 10000 });
 
 test.beforeEach(async ({ page }) => {
@@ -20,11 +15,6 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-/**
- * alfa holds beta (its own CLAUDE.md, so it is also a scope of alfa) and delta-pkg below node_modules,
- * a folder the reader leaves out; gama stands apart. No other folder has an entry of its own, so the
- * only directory views are the views of the opened projects.
- */
 function fixture() {
   const base = mkdtempSync(join(tmpdir(), 'aae-views-'));
   const alfa = join(base, 'alfa');
@@ -47,15 +37,12 @@ async function openedRoots(page: Page) {
   const model = await (await page.request.get('/api/workspace', { headers })).json();
   return (model.roots as { path: string }[]).map((root) => root.path).sort();
 }
-/** The project whose view the centre shows, or '' without one (Home). */
+
 async function shown(page: Page) {
   const view = page.locator('.map-workspace > .scope-pane');
   return (await view.count()) ? ((await view.getAttribute('data-scope')) ?? '') : '';
 }
-/**
- * The projects the screen offers: the row of each one on Home, else the projects of the tree, with the view
- * in the centre, which must be of one of them.
- */
+
 async function views(page: Page) {
   const home = !!(await page.locator('.home-list').count());
   const offered = (
@@ -96,20 +83,15 @@ async function addDirectory(page: Page, path: string) {
   ).toBeVisible();
 }
 async function removeFromTree(page: Page, path: string) {
-  // Home has no tree: the tree is in a project.
   await expect(page.locator('.home-list, .map-workspace').first()).toBeVisible();
   if (await page.locator('.home-list').count()) await enterProject(page);
   await page.getByRole('button', { name: `Fechar ${nameOf(path)}`, exact: true }).click();
   await expect(page.getByText(`${nameOf(path)} fechado`)).toBeVisible();
 }
-/**
- * The × of a project in Abrir projeto forgets it, after the dialog, with the views on the screen behind
- * (the view of a project has no ×).
- */
+
 async function forgetFromOpenProject(page: Page, path: string) {
   await runProjectsAction(page, 'Abrir projeto');
   const cases = page.getByRole('dialog', { name: 'Abrir projeto' });
-  // Earlier tests leave projects of the same name saved: the row of this folder.
   await cases
     .locator('.saved-case', { hasText: path })
     .getByRole('button', { name: `Excluir o projeto ${nameOf(path)} do aplicativo…`, exact: true })
@@ -126,22 +108,18 @@ async function forgetFromOpenProject(page: Page, path: string) {
 
 test('opening a project after Home keeps a view for the project already open', async ({ page }) => {
   const { alfa, gama } = fixture();
-  // Restored at start: the app opens on Home, the list of the open projects.
   const close = await openOnly(page, [alfa]);
   await page.goto('/');
   await expect(page.locator('.breadcrumbs')).toHaveText('Início');
   expect(await expectOneViewPerProject(page, 'restored')).toEqual([alfa]);
   await addDirectory(page, gama);
   expect(await expectOneViewPerProject(page, 'gama after a restore')).toEqual([alfa, gama]);
-  // The same from the home button: the overview, then another project.
   await removeFromTree(page, gama);
   await expectOneViewPerProject(page, 'gama removed');
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await expect(page.locator('.breadcrumbs')).toHaveText('Início');
   await addDirectory(page, gama);
   expect(await expectOneViewPerProject(page, 'gama after Home')).toEqual([alfa, gama]);
-  // The centre shows gama, the project just opened; the tree switches to alfa, and back. No view forgets
-  // its project.
   expect(await shown(page)).toBe(gama);
   await page
     .getByRole('button', { name: `Voltar ao projeto ${nameOf(alfa)}`, exact: true })
@@ -167,14 +145,11 @@ test('removing a project that is a folder of another open project does not bring
   await addDirectory(page, beta);
   expect(await expectOneViewPerProject(page, 'alfa and beta')).toEqual([alfa, beta]);
   const betaPane = page.getByRole('region', { name: `Painel da pasta ${beta}`, exact: true });
-  // A file of beta is selected when beta leaves the screen.
   await betaPane.locator('.structure-open', { hasText: 'notas.md' }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('notas.md');
-  // Forgotten from Abrir projeto, its view still on the screen (the tree keeps "Fechar").
   await forgetFromOpenProject(page, beta);
   expect(await expectOneViewPerProject(page, 'beta removed')).toEqual([alfa]);
   await expect(betaPane).toHaveCount(0);
-  // Neither a new reading, nor going back, nor a reload brings it back.
   await page.getByRole('button', { name: 'Reler projetos' }).click();
   expect(await expectOneViewPerProject(page, 'reread')).toEqual([alfa]);
   for (let step = 0; step < 4; step++) {
@@ -185,12 +160,10 @@ test('removing a project that is a folder of another open project does not bring
   }
   await page.reload();
   await expectOneViewPerProject(page, 'reload');
-  // Reopened, it has its view again; removed from the tree with the root selected, it goes again.
   await addDirectory(page, beta);
   expect(await expectOneViewPerProject(page, 'beta reopened')).toEqual([alfa, beta]);
   await removeFromTree(page, beta);
   expect(await expectOneViewPerProject(page, 'beta removed from the tree')).toEqual([alfa]);
-  // The outer project leaves and the nested one stays with its view.
   await addDirectory(page, beta);
   await removeFromTree(page, alfa);
   expect(await expectOneViewPerProject(page, 'alfa removed')).toEqual([beta]);
@@ -205,7 +178,6 @@ test('random sequences of open, remove, switch, reread and reload keep every pro
   const all = [alfa, beta, delta, gama];
   let seed = 20261114;
   const random = () => {
-    // mulberry32: the same sequences on every run.
     seed = (seed + 0x6d2b79f5) | 0;
     let value = Math.imul(seed ^ (seed >>> 15), 1 | seed);
     value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
@@ -225,7 +197,6 @@ test('random sequences of open, remove, switch, reread and reload keep every pro
         ...(closed.length ? ['open', 'open'] : []),
         ...(open.length ? ['remove', 'remove'] : []),
         ...(open.length > 1 ? ['switch'] : []),
-        // "Reler" is disabled with no project open.
         ...(open.length ? ['reread'] : []),
         'reload',
       ];
@@ -237,8 +208,6 @@ test('random sequences of open, remove, switch, reread and reload keep every pro
         await addDirectory(page, path);
       } else if (action === 'remove') {
         const path = pick(open);
-        // Abrir projeto forgets the project, with the views behind; the tree removes it from the screen.
-        // (The same draws as when the view of a project had its own ×, visible only outside Home.)
         const usePane = random() < 0.5 && (await shown(page)) === path;
         log.push(`remove ${nameOf(path)}${usePane ? ' (Abrir projeto)' : ''}`);
         if (usePane) await forgetFromOpenProject(page, path);
@@ -247,7 +216,6 @@ test('random sequences of open, remove, switch, reread and reload keep every pro
         const path = pick(open);
         log.push(`switch to ${nameOf(path)}`);
         await settled(page);
-        // From Home, by its row; else by the tree.
         if (await page.locator('.home-list').count())
           await page.locator(`.home-row[data-project="${path}"] .structure-open`).click();
         else
@@ -275,7 +243,6 @@ test('an arrangement of views saved by an earlier version loads without an error
   page,
 }) => {
   const { alfa, gama } = fixture();
-  // Window preferences with keys that are no longer read (order of views, minimized views, grid orientation) must be ignored.
   await page.addInitScript(
     ([alfa, gama]) => {
       if (sessionStorage.getItem('arrangement-seeded')) return;
@@ -297,7 +264,6 @@ test('an arrangement of views saved by an earlier version loads without an error
   const close = await openOnly(page, [alfa, gama]);
   await page.goto('/');
   await enterProject(page, 'alfa');
-  // One view, of the project chosen, with nothing minimized or arranged.
   await expect(page.locator('.map-workspace > .scope-pane')).toHaveAttribute('data-scope', alfa);
   await expect(page.locator('.map-workspace > *')).toHaveCount(1);
   await expect(page.locator('.workspace-view-strip')).toHaveCount(0);
@@ -305,7 +271,6 @@ test('an arrangement of views saved by an earlier version loads without an error
     .getByRole('button', { name: `Voltar ao projeto ${nameOf(gama)}`, exact: true })
     .click();
   await expect(page.locator('.map-workspace > .scope-pane')).toHaveAttribute('data-scope', gama);
-  // The next change of the layout writes only the current keys.
   await page.getByRole('button', { name: 'Explorador', exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('aae-layout')!))))

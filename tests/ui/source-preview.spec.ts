@@ -5,8 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { closeAllProjects, sessionHeaders } from './helpers';
 
-// The file preview in the inspector mounts the first 400 lines of a long text, with "Mostrar mais 400", instead
-// of every line of up to 1 MiB; an evidence line beyond them is still shown and highlighted.
 const LINES = 22000;
 const EVIDENCE = 21500;
 
@@ -36,9 +34,7 @@ test('source preview: a long file mounts its first lines, shows more on request 
     200,
   );
   await page.goto('/');
-  // The app opens on Home, where the explorer comes in when asked for.
   await page.getByRole('button', { name: 'Explorador', exact: true }).click();
-  // The first click on the file shows its map; a second one on it opens the inspector.
   const item = page.locator('.explorer').getByTitle(join(root, 'historico.md'), { exact: true });
   await item.click();
   await expect(item).toHaveAttribute('aria-current', 'true');
@@ -46,13 +42,11 @@ test('source preview: a long file mounts its first lines, shows more on request 
   const inspector = page.locator('.inspector');
   const lines = inspector.locator('.source-code [data-line]');
   await expect(lines.first()).toContainText('Linha 00001 do histórico');
-  // Only the first 400 lines are mounted; the rest comes 400 at a time.
   await expect(lines).toHaveCount(400);
   const more = inspector.getByRole('button', { name: /^Mostrar mais/ });
   await expect(more).toHaveText(
     `Mostrar mais 400 · faltam ${(LINES - 400 + 1).toLocaleString('pt-BR')}`,
   );
-  // Only the mounted lines are on the page: the button says the browser search and copy reach no further.
   await expect
     .soft(more)
     .toHaveAttribute('title', /busca do navegador \(Ctrl\+F\) e o copiar não alcançam/);
@@ -60,7 +54,6 @@ test('source preview: a long file mounts its first lines, shows more on request 
   await expect(lines).toHaveCount(800);
   await expect(lines.last()).toHaveAttribute('data-line', '800');
 
-  // The evidence of the reference at line 21,500 shows that line, highlighted and in view.
   await inspector.getByRole('button', { name: 'Evidências', exact: true }).click();
   await inspector
     .getByRole('button', { name: 'Ler evidência em historico.md', exact: true })
@@ -69,10 +62,8 @@ test('source preview: a long file mounts its first lines, shows more on request 
   await expect(highlight).toHaveAttribute('data-line', String(EVIDENCE));
   await expect(highlight).toContainText('[o fim](fim.md)');
   await expect(highlight).toBeInViewport();
-  // Only the lines around it are mounted: 200 before and 200 after.
   await expect(lines).toHaveCount(401);
   await expect(lines.first()).toHaveAttribute('data-line', String(EVIDENCE - 200));
-  // The lines before the window come back on request, 400 at a time; the highlight stays.
   const before = inspector.getByRole('button', { name: /^Mostrar 400 anteriores/ });
   await expect(before).toHaveText(
     `Mostrar 400 anteriores · faltam ${(EVIDENCE - 201).toLocaleString('pt-BR')}`,
@@ -81,8 +72,6 @@ test('source preview: a long file mounts its first lines, shows more on request 
   await expect(lines).toHaveCount(801);
   await expect(highlight).toHaveAttribute('data-line', String(EVIDENCE));
 
-  // Shortened on disk after the reading: the evidence line no longer exists. The text that exists is shown,
-  // with a notice, never an empty preview.
   writeFileSync(
     join(root, 'historico.md'),
     Array.from({ length: 100 }, (_, index) => `Linha ${index + 1}`).join('\n') + '\n',
@@ -127,7 +116,6 @@ test('source preview: an observation beyond the first 400 lines opens the file o
   const highlight = inspector.locator('.highlight-line');
   await expect(highlight).toHaveAttribute('data-line', '650');
   await expect(highlight).toBeInViewport();
-  // The window around the line, 200 above and 200 below, never the 1,000 lines.
   const lines = inspector.locator('.source-code [data-line]');
   await expect(lines).toHaveCount(401);
   await expect(lines.first()).toHaveAttribute('data-line', '450');

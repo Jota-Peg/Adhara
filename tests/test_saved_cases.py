@@ -1,4 +1,3 @@
-"""Saved cases remain app-owned metadata when their roots are closed."""
 import json
 import io
 import os

@@ -7,11 +7,6 @@ import { runProjectsAction } from './more-menu';
 import { openOnly, scanDone, selectFile, sessionHeaders, summaryTool, writeTree } from './helpers';
 import { editorText, enableEditing, outcome, startEditing } from './edit-helpers';
 
-// Drafts belong to the window, not to the model: they survive choosing another file, a reading and a
-// file renamed by another program; the bar counts them and lists them with Copiar, Gravar and Descartar;
-// leaving with them (closing the window, removing the project, switching projects, turning editing off)
-// asks first, with Cancelar focused; forgetting the project (Excluir) says so in its own dialog; and
-// editing turned off in another window offers to allow it again.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('aae-layout'))
@@ -54,18 +49,15 @@ test('edit drafts: a draft survives another file, a reading and a rename; the ba
       'Edição ligada: loja · 1 não gravado',
     );
 
-    // Another file: the editor leaves the front, the draft stays.
     await selectFile(page, join(a, 'b.md'));
     await expect(page.locator('.file-editor')).toHaveCount(0);
     await expect(page.locator('.inspector .source-code')).toContainText('Texto de b.');
     await selectFile(page, join(a, 'a.md'));
     await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nTexto de a, editado.\n');
-    // A reading of the projects keeps the editor and its text.
     await page.getByRole('button', { name: 'Reler projetos' }).click();
     await scanDone(page);
     await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nTexto de a, editado.\n');
 
-    // A draft of b.md, then another program renames b.md and the projects are read again.
     await selectFile(page, join(a, 'b.md'));
     await startEditing(page, 'b.md');
     await editorText(page, 'b.md').fill('# B\n\nTexto de b, editado.\n');
@@ -75,7 +67,6 @@ test('edit drafts: a draft survives another file, a reading and a rename; the ba
       'Edição ligada: loja · 2 não gravados',
     );
 
-    // The list: both, each with its state and actions; the renamed one only to copy.
     await bar.getByRole('button', { name: 'Edição ligada: loja · 2 não gravados' }).click();
     await page.getByRole('menuitem', { name: '2 documentos não gravados' }).click();
     const list = page.getByRole('dialog', { name: 'Documentos não gravados' });
@@ -93,23 +84,19 @@ test('edit drafts: a draft survives another file, a reading and a rename; the ba
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       '# B\n\nTexto de b, editado.\n',
     );
-    // Descartar asks first, with Cancelar focused.
     await itemB.getByRole('button', { name: 'Descartar' }).click();
     const question = page.getByRole('dialog', { name: 'Descartar o texto não gravado de b.md?' });
     await expect(question).toContainText(
       'O arquivo no disco não muda; o texto digitado aqui se perde.',
     );
     await expect(question.getByRole('button', { name: 'Cancelar' })).toBeFocused();
-    // Esc closes only the question; the list stays.
     await page.keyboard.press('Escape');
     await expect(question).toHaveCount(0);
     await expect(list.locator('.pending-item')).toHaveCount(2);
     await itemB.getByRole('button', { name: 'Descartar' }).click();
     await question.getByRole('button', { name: 'Descartar' }).click();
     await expect(list.locator('.pending-item')).toHaveCount(1);
-    // The renamed file was never created again.
     expect(() => readFileSync(join(a, 'b.md'))).toThrow();
-    // Gravar from the list saves the other one.
     await itemA.getByRole('button', { name: 'Gravar' }).click();
     await expect(list.locator('.pending-item')).toHaveCount(0);
     await expect(list).toContainText('Nenhum documento não gravado.');
@@ -140,7 +127,6 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await startEditing(page, 'a.md');
     await editorText(page, 'a.md').fill('# A\n\nNão gravado.\n');
 
-    // Closing the window: the browser's question (dismissed, the page stays).
     const asked: string[] = [];
     page.once('dialog', (dialog) => {
       asked.push(dialog.type());
@@ -150,7 +136,6 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await expect.poll(() => asked).toEqual(['beforeunload']);
     expect(page.isClosed()).toBe(false);
 
-    // Removing the project from the screen.
     await page.getByRole('button', { name: 'Fechar loja', exact: true }).click();
     const remove = page.getByRole('dialog', { name: 'Fechar o projeto?' });
     await expect(remove).toContainText(
@@ -162,8 +147,6 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await expect(page.getByRole('button', { name: 'Fechar loja', exact: true })).toBeVisible();
     await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nNão gravado.\n');
 
-    // Switching to another saved project from the projects dialog: the question comes over it, and
-    // Cancelar keeps that dialog open, with its buttons usable.
     await runProjectsAction(page, 'Abrir projeto');
     const cases = page.getByRole('dialog', { name: 'Abrir projeto' });
     await cases.locator('.case-choice').filter({ hasText: b }).click();
@@ -178,7 +161,6 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await expect(cases).toHaveCount(0);
     await expect(page.locator('.root-section')).toHaveCount(2);
 
-    // Turning editing off asks too; Cancelar keeps it on.
     const bar = page.locator('.status-bar');
     await bar.getByRole('button', { name: 'Edição ligada: loja · 1 não gravado' }).click();
     await page.getByRole('menuitem', { name: 'Desligar edição em loja' }).click();
@@ -190,7 +172,6 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await off.getByRole('button', { name: 'Cancelar' }).click();
     await expect(bar.locator('[data-key="editing"]')).toBeVisible();
 
-    // Confirmed, removing the project keeps the draft in the list, only to copy.
     await page.getByRole('button', { name: 'Fechar loja', exact: true }).click();
     await remove.getByRole('button', { name: 'Fechar', exact: true }).click();
     await expect(page.locator('.root-section')).toHaveCount(1);
@@ -216,7 +197,6 @@ test('edit drafts: closing the window, removing the project, switching projects 
   }
 });
 
-/** The × that forgets project `name` inside `scope`, and the dialog it opens. */
 const forgetButton = (scope: Locator, name: string) =>
   scope.getByRole('button', { name: `Excluir o projeto ${name} do aplicativo…`, exact: true });
 const forgetDialog = (page: Page, name: string) =>
@@ -224,8 +204,6 @@ const forgetDialog = (page: Page, name: string) =>
 const UNSAVED_STAYS =
   '1 documento deste projeto tem edição não gravada. Ele continua na lista de documentos não gravados, só para copiar: com o projeto fora do aplicativo, não pode ser gravado no arquivo.';
 
-// The view of a project has no ×: forgetting is on a row of Home and in Abrir projeto, which keeps the
-// project's view (and its editor) on the screen behind it.
 for (const where of ['Home', 'Abrir projeto'] as const)
   test(`edit drafts: Excluir from the × of ${where === 'Home' ? 'a row of Home' : 'a project in Abrir projeto'} says, in the same dialog, that an unsaved document stays only to copy; Cancelar keeps everything; confirmed, the draft stays in the list and Copiar works`, async ({
     page,
@@ -244,7 +222,6 @@ for (const where of ['Home', 'Abrir projeto'] as const)
         editing: Object.keys(model.editing),
       };
     };
-    /** Opens the dialog of forgetting the project at `path`, from the × of this test. */
     const ask = async (path: string) => {
       const name = path.split('/').at(-1)!;
       if (where === 'Home') {
@@ -252,18 +229,14 @@ for (const where of ['Home', 'Abrir projeto'] as const)
         await forgetButton(page.locator(`.home-row[data-project="${path}"]`), name).click();
       } else {
         await runProjectsAction(page, 'Abrir projeto');
-        // Earlier tests leave projects of the same name saved: the row of this folder.
         await forgetButton(cases.locator('.saved-case', { hasText: path }), name).click();
       }
       const dialog = forgetDialog(page, name);
       await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
-      // One dialog: the sentence is in the dialog of forgetting, never in a second question (over
-      // Abrir projeto, the list stays below it).
       await expect(page.getByRole('dialog')).toHaveCount(where === 'Home' ? 1 : 2);
       return dialog;
     };
     const cases = page.getByRole('dialog', { name: 'Abrir projeto' });
-    /** Back to the view of loja: from Home by its row; from Abrir projeto, closing the list. */
     const views = async () => {
       if (where === 'Abrir projeto') {
         await page.keyboard.press('Escape');
@@ -278,13 +251,11 @@ for (const where of ['Home', 'Abrir projeto'] as const)
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
       await page.locator(`.home-row[data-project="${a}"]`).click();
       await expect(page.locator(`.scope-pane[data-scope="${a}"]`)).toBeVisible();
-      // Chosen on Home, loja is the view; outro stays open, in the tree.
       await expect(page.locator('.map-workspace > *')).toHaveCount(1);
       await expect(page.locator(`[data-root-header="${b}"]`)).toHaveCount(1);
       await selectFile(page, join(a, 'a.md'));
       await startEditing(page, 'a.md');
 
-      // Without an unsaved document, the dialog has no sentence about them.
       let dialog = await ask(a);
       await expect(dialog.locator('.confirm-body > p')).toHaveCount(1);
       await expect(dialog).not.toContainText('edição não gravada');
@@ -301,7 +272,6 @@ for (const where of ['Home', 'Abrir projeto'] as const)
       );
       const before = await workspace();
 
-      // The draft of loja is not outro's: forgetting outro says nothing about it.
       dialog = await ask(b);
       await expect(dialog.locator('.confirm-body > p')).toHaveCount(1);
       await expect(dialog).not.toContainText('edição não gravada');
@@ -309,10 +279,8 @@ for (const where of ['Home', 'Abrir projeto'] as const)
       await expect(dialog).toHaveCount(0);
       await views();
 
-      // loja: the sentence, as the dialog writes its other consequences (a paragraph, no box).
       dialog = await ask(a);
       await expect(dialog.locator('.confirm-body > p').last()).toHaveText(UNSAVED_STAYS);
-      // Cancelar keeps everything: the project, its editing, the draft, the file.
       await dialog.getByRole('button', { name: 'Cancelar' }).click();
       await expect(dialog).toHaveCount(0);
       expect(await workspace()).toEqual(before);
@@ -324,7 +292,6 @@ for (const where of ['Home', 'Abrir projeto'] as const)
       await selectFile(page, join(a, 'a.md'));
       await expect(editorText(page, 'a.md')).toHaveValue(text);
 
-      // Confirmed: the project leaves, with no other question, and the draft stays, only to copy.
       dialog = await ask(a);
       await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
       await expect(dialog).toHaveCount(0);
@@ -371,11 +338,9 @@ test('edit drafts: editing turned off in another window; the save offers to allo
     await selectFile(page, join(a, 'a.md'));
     await startEditing(page, 'a.md');
     await editorText(page, 'a.md').fill('# A\n\nDepois de desligar.\n');
-    // The other window turns it off (nothing unsaved there: no question).
     await other.locator('.status-bar').getByRole('button', { name: 'Edição ligada: loja' }).click();
     await other.getByRole('menuitem', { name: 'Desligar edição em loja' }).click();
     await expect(other.locator('.status-bar [data-key="editing"]')).toHaveCount(0);
-    // This window still shows it on; the save is refused with the server's message and the bar corrects.
     await page.getByRole('button', { name: 'Gravar', exact: true }).click();
     await expect(outcome(page)).toContainText('Edição desligada neste projeto');
     expect(await outcome(page).locator('.editor-status-text').getAttribute('title')).toContain(
@@ -384,7 +349,6 @@ test('edit drafts: editing turned off in another window; the save offers to allo
     await expect(page.locator('.status-bar [data-key="editing"]')).toHaveCount(0);
     expect(readFileSync(join(a, 'a.md'), 'utf8')).toBe('# A\n\nTexto de a.\n');
     await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nDepois de desligar.\n');
-    // Allowing again is giving the permission: the same dialog, Cancelar focused, then the save.
     await outcome(page).getByRole('button', { name: 'Permitir e gravar' }).click();
     const dialog = page.getByRole('dialog', {
       name: 'Permitir que o app grave nos documentos de loja?',
@@ -397,7 +361,6 @@ test('edit drafts: editing turned off in another window; the save offers to allo
     await expect(page.locator('.status-bar [data-key="editing"]')).toHaveText(
       'Edição ligada: loja',
     );
-    // The other window learns it at its next snapshot (a reload here).
     await other.reload();
     await expect(other.locator('.status-bar [data-key="editing"]')).toHaveText(
       'Edição ligada: loja',

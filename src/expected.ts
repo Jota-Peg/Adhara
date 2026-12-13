@@ -10,40 +10,27 @@ import type {
 import { nodeIndex, projectOf } from './observations';
 import { formatDate } from './i18n';
 
-/**
- * Observations marked as expected (a false positive or something intentional). A mark of the app lives in its
- * state, per project, under the stable `key` the API gives each observation; the reading, the audit and the CLI
- * keep reporting everything. A mark of the project comes from the reader, as the `expected` of the observation
- * (the `expected` list of the project's agent-architecture.json, which `aae audit` applies too). Here a marked
- * item only leaves what the interface counts as active.
- */
 export type Orphan = { root: Root; key: string; mark: ExpectedMark };
 export type ExpectedSplit = {
-  /** What the interface counts and marks: observations and signals not marked as expected. */
   issues: Issue[];
   signals: Signal[];
   expectedIssues: Issue[];
   expectedSignals: Signal[];
-  /** Marks whose observation is not in this reading: kept until removed. */
   orphans: Orphan[];
-  /** Number of marks of the opened projects, orphans included. */
   total: number;
 };
-/** Codes of structural signals: their orphan marks are listed with the signals. */
+
 export const signalCodes = new Set(['cycle', 'repeated-reference', 'high-fanout']);
 
-/** The mark of an observation or signal, if its project keeps one under its key. */
 export function markOf(model: Model, item: Issue | Signal): ExpectedMark | undefined {
   if (!item.key) return undefined;
   const root = projectOf(model.roots, item.node);
   return root ? model.expected[root.path]?.[item.key] : undefined;
 }
 
-/** The project mark that takes an observation, if one does (a signal never has one). */
 export const projectMarkOf = (item: Issue | Signal): ProjectMarkOf | undefined =>
   'expected' in item ? item.expected : undefined;
 
-// One split per reading and set of marks: many components ask for it on every render.
 const splits = new WeakMap<
   Model['expected'],
   { issues: Issue[]; signals: Signal[]; split: ExpectedSplit }
@@ -86,10 +73,6 @@ export function splitExpected(model: Model): ExpectedSplit {
   return split;
 }
 
-/**
- * Missing destinations whose every reference observation is marked as expected: the footer keeps them out
- * of the unresolved destinations it counts (a destination cited by one active reference stays counted).
- */
 export function settledDestinations(model: Model) {
   const nodes = nodeIndex(model);
   const references = new Map<string, Issue>();
@@ -109,7 +92,6 @@ export function settledDestinations(model: Model) {
   return new Set([...settled].filter(([, all]) => all).map(([id]) => id));
 }
 
-// Current observations by code, file, line and destination: the fields a finding of "Changes" keeps.
 const findingIndexes = new WeakMap<Issue[], Map<string, Issue>>();
 const findingKey = (
   code: string,
@@ -117,7 +99,7 @@ const findingKey = (
   line?: number | null,
   target?: string | null,
 ) => `${code}\n${node}\n${line ?? ''}\n${target ?? ''}`;
-/** The mark of a new observation of "Changes": the current observation with the same code, file, line and destination. */
+
 export function findingMark(model: Model, finding: DeltaFinding) {
   if (!finding.node) return undefined;
   let index = findingIndexes.get(model.issues);
@@ -133,11 +115,9 @@ export function findingMark(model: Model, finding: DeltaFinding) {
   return issue ? markOf(model, issue) : undefined;
 }
 
-// Reasons of the marks undone in this session, to fill the form if the person marks again.
 const undone = new Map<string, string>();
 export const rememberReason = (root: string, key: string, reason: string) =>
   undone.set(`${root}\n${key}`, reason);
 export const rememberedReason = (root: string, key: string) => undone.get(`${root}\n${key}`) ?? '';
 
-/** The day of a mark in the local time of this computer, in the interface language ("07/11/2026"). */
 export const markedAt = (at: string) => formatDate(at, 'date');

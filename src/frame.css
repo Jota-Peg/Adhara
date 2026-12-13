@@ -1,6 +1,3 @@
-/* The frame of the window: one bar on top, one at the bottom, nothing else around the content.
-   Loaded last, so these rules settle what the older per-component rules said about the same bars. */
-
 html .app-shell .app-header {
   height: 44px;
   min-height: 44px;
@@ -27,7 +24,7 @@ html .app-header .history-controls {
   flex: none;
   margin: 0;
 }
-/* The location shrinks before anything else, the middle folders first, each with an ellipsis. */
+
 html .app-header .breadcrumbs {
   flex: 0 1 auto;
   min-width: 28px;
@@ -47,7 +44,7 @@ html .app-header .breadcrumbs .breadcrumb-segments > .breadcrumb-segments {
   overflow: hidden;
   gap: 1px;
 }
-/* Who gives way first: the project name, then the parent folder; the current item last. */
+
 html .app-header .breadcrumbs .breadcrumb-segments > .breadcrumb-segments:first-child {
   flex-shrink: 20;
   min-width: 5em;
@@ -56,8 +53,7 @@ html .app-header .breadcrumbs .breadcrumb-segments > .breadcrumb-segments:last-c
   flex-shrink: 1;
   min-width: var(--crumb-current-min, 0);
 }
-/* The current item takes the room there is: no cap; without room, it ends in an ellipsis (whole in the
-   tooltip). The parts that would have no room at all go into the "…" (App.tsx, fitCrumbs). */
+
 html .app-header .breadcrumbs .breadcrumb-segments > .breadcrumb-segments:last-child > button {
   max-width: none;
 }
@@ -69,7 +65,7 @@ html[data-theme] .app-header .breadcrumb-more {
   padding: 2px 4px;
   color: var(--muted);
 }
-/* The focus outline is drawn inside, so the clipping of the location never cuts it. */
+
 html .app-header .breadcrumbs button:focus-visible {
   outline-offset: -2px;
 }
@@ -87,7 +83,7 @@ html .app-header .breadcrumbs .breadcrumb-root {
   max-width: 220px;
   min-width: 2.2em;
 }
-/* The location is text that navigates, not a row of raised buttons. */
+
 html[data-theme] .app-header .breadcrumb-segments button {
   border-color: transparent;
   background: transparent;
@@ -110,8 +106,7 @@ html .app-header .bar-space {
   flex: 1 1 0;
   min-width: 4px;
 }
-/* Notices after a reading or a removal: their own line under the bar (and under the strip), at the right;
-   in the flow, so they never cover a control. */
+
 html .app-shell > .bar-notices {
   flex: none;
   display: flex;
@@ -132,7 +127,7 @@ html .app-header .summary-button {
   padding: 5px 8px;
   font-size: var(--fs-ui);
 }
-/* Projetos ▾ and Mais: a name next to the icon, quiet like the other bar buttons. */
+
 html[data-theme] .app-header .bar-menu {
   flex: none;
   display: inline-flex;
@@ -145,8 +140,7 @@ html[data-theme] .app-header .bar-menu {
   color: var(--text);
   font-size: var(--fs-ui);
 }
-/* One family with the inspector's frameless buttons (editor.css): on hover, a 1 px frame on a border that is
-   already there, so nothing moves. The icon buttons and Rescan have no border, so theirs is drawn inside. */
+
 html[data-theme] .app-header .bar-menu:not(:disabled, .active, .breadcrumb-more):hover {
   border-color: var(--line);
   background: transparent;
@@ -182,7 +176,6 @@ html[data-theme] .dock-menu button[aria-disabled='true']:hover {
   background: none;
 }
 
-/* Bottom bar: the tools on the left, the state of the reading on the right, in one line. */
 html .app-shell .app-footer {
   flex: none;
   display: flex;
@@ -219,8 +212,7 @@ html[data-theme] .dock-menu button.menu-info:hover {
 html[data-theme] .dock-menu button.menu-info:focus-visible {
   background: var(--scope-soft);
 }
-/* The facts after the actions of a menu, under a rule; an item with a second line (a path, cut at its
-   start so that its end stays). The "…" of a file in the inspector is wider, for its path and facts. */
+
 html .dock-menu .menu-rule {
   flex: none;
   margin: 4px 0;
@@ -259,7 +251,7 @@ html .dock-menu#inspector-file-menu .menu-info {
   line-height: 1.45;
   text-align: left;
 }
-/* A menu fact in a tone: no icon, the label in its colour. */
+
 html .dock-menu .menu-icon-slot {
   flex: none;
   width: 14px;
@@ -277,10 +269,7 @@ html .app-shell .explorer {
 html .app-shell .explorer > .search-box {
   margin-top: 10px;
 }
-/* Spaced so the selector and the button share one line at the explorer's default width with the usual
-   numbers (a four-digit total, a two-digit count), also in Portuguese and in the compact window; longer ones
-   move the button, whole, to a second line. The button's own padding is the rest of the space between them
-   and of the margin on the right. */
+
 html .explorer .class-filter {
   display: flex;
   flex-wrap: wrap;
@@ -343,7 +332,6 @@ html .inspector .inspector-empty {
   html .app-header .summary-button {
     padding: 4px 6px;
   }
-  /* Rescan keeps only its icon, as the Summary beside it: the bar keeps room for the current item. */
   html .app-header .reread-button > span {
     display: none;
   }
@@ -351,7 +339,6 @@ html .inspector .inspector-empty {
     gap: 8px;
     padding: 0 4px;
   }
-  /* Narrow window: the tools keep their names and drop the icons. */
   html .app-footer .dock-tools > button > svg {
     display: none;
   }
@@ -369,7 +356,7 @@ html .inspector .inspector-empty {
     min-height: 32px;
   }
 }
-/* A disabled control of the bars stays visible in the light theme (at least about 2.5:1). */
+
 html[data-theme='light'] .app-header button:disabled {
   opacity: 0.6;
 }

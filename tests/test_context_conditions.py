@@ -1,12 +1,3 @@
-"""The unknown conditions of a session (server/context.py): each with its sentence, worded by the Portuguese pack.
-
-A line whose condition is unknown depends on something the app does not see, in this project and for this file; the
-interface shows the condition's sentence. Its sources: the conditions of the tables, those `resolve` adds (an import
-outside the folder, the memory of another session, a topic past a cut), a notice of `unknown` that names the file, and
-a note of the table that leaves a kind of file unknown (harness.NOTE_RULES). Each code has one sentence
-(`context.UNSURE`), and the server block of the pack has its Portuguese. Also here: where a file whose load no source
-gives stands, and what it does to the documented files of its name.
-"""
 import json
 
 from tests import server_pack
@@ -16,9 +7,7 @@ from texts import spelled
 import harness
 
 FRONTMATTER = '---\nname: s\ndescription: Does s\n---\nbody\n'
-# The codes a condition of a table has, whose state the scan alone decides: never unknown.
 DECIDED = {'no-claude-memory-here', 'one-per-folder', 'not-system', 'above-repository', 'no-repository'}
-# The codes of `unknown` whose paths can be a file with a line (the others name a folder, or nothing).
 ON_A_FILE = {'hook-output', 'above-unread', 'codex-config-unparsed', 'external-refused'}
 
 
@@ -84,7 +73,6 @@ class Sentences(Tree):
                         self.assertEqual(item['message'], context.UNSURE[item['code']], where)
                         self.assertIn(item['message'].phrase, block, where)
                         self.assertEqual(server_pack.portuguese(item['message']), block[item['message'].phrase], where)
-        # The tree reaches the conditions of every source: of a table, added by `resolve`, of a notice, of a note.
         self.assertLessEqual({'not-excluded', 'not-untrusted', 'workspace-trusted', 'third-party-configs', 'app-only', 'cli-only',
                               'folder-scope', 'import-approval', 'above-undocumented', 'below-undocumented', 'cursor-rule-type',
                               'hook-output', 'above-unread', 'codex-config-unparsed', 'antigravity-ide'}, seen)
@@ -101,14 +89,12 @@ class Sentences(Tree):
         unread = self.by_path(result, self.home / 'AGENTS.md')['start']
         self.assertEqual(unread['bytes'], None)
         self.assertIn('above-unread', [item['code'] for item in unread['conditions']])
-        # Every file a notice names is a line; the notices stay in `unknown`.
         lines = {entry['path'] for section in context.SECTIONS for entry in result[section]}
         for notice in result['unknown']:
             self.assertLessEqual(set(notice.get('paths') or ()), lines, notice['code'])
         self.assertEqual({notice['code'] for notice in result['unknown']}, {'hook-output', 'above-unread'})
 
     def test_a_note_about_a_kind_of_file_is_a_condition_of_its_lines_only_when_they_come_in(self):
-        # An option of the session that is on by default holds alike for any project: a note only.
         claude = self.resolve(self.top, name='claude-code', model=self.model_)
         agents = self.by_path(claude, self.top / 'AGENTS.md')['start']
         self.assertEqual([item['code'] for item in agents['conditions']], ['claude-fallback', 'not-excluded'])
@@ -118,11 +104,9 @@ class Sentences(Tree):
         cursor = self.resolve(self.top / 'web', self.top, name='cursor', model=self.model_)
         self.assertNotIn('conditions', self.by_path(cursor, self.top / 'web/CLAUDE.md')['start'])
         self.assertIn('cursor-third-party', {note['code'] for note in cursor['notes']})
-        # The hooks of Claude Code keep the setting as a condition of their rule.
         cursor = self.resolve(self.top, name='cursor', model=self.model_)
         hooks = self.by_path(cursor, self.top / '.claude/settings.json')['config']
         self.assertEqual([item['code'] for item in hooks['conditions']], ['third-party-configs'])
-        # Antigravity's IDE names fewer global rules than the App and the CLI.
         antigravity = self.resolve(self.top, name='antigravity', model=self.model_)
         self.assertEqual([item['code'] for item in self.by_path(antigravity, self.home / '.gemini/config/AGENTS.md')['start']['conditions']],
                          ['antigravity-ide'])
@@ -137,8 +121,6 @@ class Sentences(Tree):
 
 
 class NoSource(Tree):
-    """A file whose load no source gives: where it stands, and what it does to the files a source gives."""
-
     def setUp(self):
         super().setUp()
         self.top = self.folder(self.work / 'loja', git=True)
@@ -152,7 +134,6 @@ class NoSource(Tree):
         self.assertEqual(lines['start']['rule'], 'import')
         self.assertNotIn('conditions', lines['start'])
         self.assertFalse(context.undocumented(lines['start']))
-        # As a command, its load is the one no source gives.
         self.assertEqual([item['code'] for item in lines['description']['conditions']], ['below-undocumented'])
         self.assertEqual(result['totals']['start'], {'files': 2, 'bytes': 32 + 13, 'complete': True})
         found = harness.always_loaded(model)['claude-code']['files']
@@ -166,19 +147,16 @@ class NoSource(Tree):
         self.write(self.top / 'docs/.claude/CLAUDE.md', 'nested claude\n')
         model = self.model(self.top)
         result = self.resolve(self.top, name='cursor', model=model)
-        # Cursor reads a nested AGENTS.md when it reads the folder: a CLAUDE.md below, as an instructions file, too.
         for folder in ('docs/CLAUDE.md', 'docs/.claude/CLAUDE.md'):
             nested = self.by_path(result, self.top / folder)
             self.assertEqual(list(nested), ['demand'], folder)
             self.assertEqual((nested['demand']['rule'], nested['demand']['trigger']),
                              ('below-unknown', {'kind': 'folder-read', 'folder': str(self.top / 'docs')}))
             self.assertEqual(nested['demand']['grade'], 'inferred')
-        # A configuration folder is of the folder that holds it: `.claude/CLAUDE.md` is read as the root's CLAUDE.md would be.
         dot = self.by_path(result, self.top / '.claude/CLAUDE.md')
         self.assertEqual(list(dot), ['start'])
         self.assertEqual([item['code'] for item in dot['start']['conditions']], ['below-undocumented'])
         self.assertEqual(result['totals']['start'], {'files': 2, 'bytes': 28 + 5, 'complete': False})
-        # The audit counts the files a source gives only.
         found = harness.always_loaded(model)['cursor']
         self.assertEqual(([file['rule'] for file in found['files']], found['complete']), (['rules-always', 'claude-md'], False))
 
@@ -195,7 +173,7 @@ class NoSource(Tree):
         self.assertEqual(sorted(notice['paths']), sorted(map(str, codes)))
 
     def test_a_documented_file_that_may_lose_its_name_to_one_of_unknown_load_is_unknown(self):
-        top = self.folder(self.work / 'solta')  # no repository: Claude Code's folders above are not documented
+        top = self.folder(self.work / 'solta')
         cwd = self.folder(top / 'app')
         style = '---\nname: terse\ndescription: d\n---\nbody\n'
         agent = '---\nname: reviewer\ndescription: reviews\n---\nbody\n'
@@ -209,13 +187,11 @@ class NoSource(Tree):
             entry, = self.by_path(result, path).values()
             return entry['load'], {item['code']: item['state'] for item in entry['conditions']}
 
-        # A project file beats the user's of the same name: the one above, if read, would win.
         self.assertEqual(states(self.home / '.claude/output-styles/terse.md'), ('start', {'selected-style': 'unknown'}))
         self.assertEqual(states(top / '.claude/output-styles/terse.md'), ('start', {'selected-style': 'met', 'above-undocumented': 'unknown'}))
         self.assertEqual(states(self.home / '.claude/agents/reviewer.md'), ('description', {'has-name-description': 'met', 'unique-name': 'unknown'}))
         self.assertEqual(states(top / '.claude/agents/reviewer.md'),
                          ('description', {'has-name-description': 'met', 'unique-name': 'met', 'above-undocumented': 'unknown'}))
-        # One of the working folder still wins over both.
         self.write(cwd / '.claude/output-styles/terse.md', style)
         result = self.resolve(cwd, top, name='claude-code')
         self.assertEqual(states(cwd / '.claude/output-styles/terse.md'), ('start', {'selected-style': 'met'}))

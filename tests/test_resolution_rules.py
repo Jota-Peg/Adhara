@@ -1,6 +1,3 @@
-"""Resolution rules for how agent instructions are written: convention names without a folder, `./` and `../`
-written from a working directory, links without an extension, a link text over two lines and a target the
-name step finds in another project (docs/reading-model.md, sections "Extraction" and "Cascade resolution")."""
 import contextlib
 import io
 import json
@@ -34,7 +31,6 @@ class Case(unittest.TestCase):
         return scanner.scan([str(root) for root in roots])
 
     def edges(self, model, root):
-        """(source, raw) -> (target, resolvedBy), paths relative to `root`."""
         return {(os.path.relpath(e['source'], root), e['raw']): (os.path.relpath(e['target'], root), e['resolvedBy'])
                 for e in model['edges'] if e['kind'] != 'scope'}
 
@@ -46,8 +42,6 @@ class Case(unittest.TestCase):
 
 
 class ConventionNames(Case):
-    """A convention name written without a folder resolves from the file, the skill or the roots, never by a unique name."""
-
     def test_the_list_is_the_decided_one(self):
         self.assertEqual(scanner.CONVENTION_NAMES, {'AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', 'SKILL.md', 'README.md', 'settings.json',
                                                     'settings.local.json', 'plugin.json', 'hooks.json', '.mcp.json', 'agent-architecture.json', 'package.json'})
@@ -56,7 +50,6 @@ class ConventionNames(Case):
         root = make(self.base / 'one', {'AGENTS.md': '# Rules\n\nEach skill has a `SKILL.md`. Keep a `README.md` per package. The `config.yaml` holds settings. Codex reads `AGENTS.md`.\n',
                                         'vendor/lib/README.md': '# lib\n', 'tools/skills/lint/SKILL.md': '---\nname: lint\n---\n', 'deploy/k8s/config.yaml': 'a: 1\n'})
         model = self.scan(root)
-        # A name outside the list keeps the name step; the file's own folder still resolves.
         self.assertEqual(self.edges(model, root), {('AGENTS.md', 'config.yaml'): ('deploy/k8s/config.yaml', 'basename'),
                                                    ('AGENTS.md', 'AGENTS.md'): ('AGENTS.md', 'file')})
         self.assertEqual(model['stats']['ignored']['convention-name'], 2)
@@ -72,7 +65,6 @@ class ConventionNames(Case):
         model = self.scan(root)
         self.assertEqual(self.codes(model), [])
         self.assertEqual(model['stats']['ignored']['convention-name'], 2)
-        # The same names with a folder are paths: they still resolve by suffix or are ambiguous.
         make(root, {'AGENTS.md': '`a/README.md` and `skills/b/SKILL.md` and `vendor/README.md`\n'})
         model = self.scan(root)
         self.assertEqual(self.edges(model, root), {('AGENTS.md', 'a/README.md'): ('vendor/a/README.md', 'suffix'),
@@ -93,7 +85,6 @@ class ConventionNames(Case):
         self.assertEqual(model['stats']['ignored']['convention-name'], 0)
 
     def test_links_scope_and_the_probe(self):
-        # A Markdown link keeps every rule; a scope pattern still absorbs the name; above the root, no probe.
         repository = make(self.base / 'repo', {'.git/': '', 'CLAUDE.md': '# repository\n', 'README.md': '# repository\n'})
         root = make(repository / 'proj', {'AGENTS.md': '[guide](README.md) `CLAUDE.md` `CLAUDE.local.md`\n'})
         model = scanner.scan([str(root)], {'version': 1, 'localFiles': ['CLAUDE.local.md']})
@@ -109,8 +100,6 @@ class ConventionNames(Case):
 
 
 class WorkingDirectory(Case):
-    """`./<root name>/x` and `../x` written from the folder where the agent runs."""
-
     def test_a_dot_mention_with_the_root_name(self):
         repository = make(self.base / 'repo', {'.git/': '', 'CLAUDE.md': '# repo\n',
                                                '.claude/agents/a.md': '# A\n\nDelegate to `./.claude/agents/y.md`.\n', '.claude/agents/y.md': '# Y\n'})
@@ -129,16 +118,14 @@ class WorkingDirectory(Case):
         outside = next(i for i in model['issues'] if i['code'] == 'outside-root')
         broken = next(i for i in model['issues'] if i['code'] == 'broken')
         self.assertEqual((outside['syntax'], outside['line'], outside['levels'], outside['ancestor']), ('path', 3, 1, str(repository)))
-        self.assertEqual(broken['syntax'], 'markdown')  # a link stays relative to its file
+        self.assertEqual(broken['syntax'], 'markdown')
         self.assertIn('at ../shared/X.md', outside['message'])
         self.assertEqual(model['stats']['probe']['ancestors'][0]['probes'], 1)
-        # The legacyId is the id of the broken finding the same reference has without the repository above.
         alone = make(self.base / 'alone', {'AGENTS.md': '# Proj\n[notes](sub/notes.md)\n',
                                            'sub/notes.md': (root / 'sub/notes.md').read_text(encoding='utf-8')})
         before = {f['target'] + f['syntax']: f for f in audit.audit(self.scan(alone))['findings'] if f['code'] == 'broken'}
         after = next(f for f in audit.audit(model)['findings'] if f['code'] == 'outside-root')
         self.assertEqual(after['legacyId'], before['../shared/X.mdpath']['id'])
-        # The link after the mention keeps, in the checkout, the id it has in the loose copy: no new finding.
         checkout, copy = audit.run([str(root)]), audit.run([str(alone)])
         self.assertEqual(sorted((f['code'], f['line']) for f in checkout['findings'] if f.get('target') == '../shared/X.md'),
                          [('broken', 5), ('outside-root', 3)])
@@ -151,15 +138,13 @@ class WorkingDirectory(Case):
         model = self.scan(repository, root)
         edges = self.edges(model, repository)
         self.assertEqual(edges[('proj/sub/notes.md', '../shared/X.md')], ('shared/X.md', 'root-up'))
-        self.assertEqual(edges[('proj/sub/notes.md', '../AGENTS.md')], ('proj/AGENTS.md', 'file'))  # from the file first
+        self.assertEqual(edges[('proj/sub/notes.md', '../AGENTS.md')], ('proj/AGENTS.md', 'file'))
         self.assertEqual(self.codes(model), [])
         self.assertEqual([(f['code'], f['target'], f['resolvedTo'], f['resolvedBy']) for f in audit.audit(model)['findings'] if f['code'] == 'root-up-resolved'],
                          [('root-up-resolved', '../shared/X.md', 'shared/X.md', 'root-up')])
         self.assertEqual(model['stats']['resolution']['root-up'], 1)
 
     def test_what_stays_as_it_was(self):
-        # Without a repository above: broken. A file at the root: the path above is an external marker, no finding.
-        # A symbolic link on the way above: never asserted.
         plain = make(self.base / 'plain', {'shared/X.md': '# X\n', 'proj/sub/notes.md': '`../shared/X.md`\n', 'proj/AGENTS.md': '`../shared/X.md`\n'})
         model = self.scan(plain / 'proj')
         self.assertEqual(self.codes(model), [('broken', '../shared/X.md')])
@@ -167,7 +152,6 @@ class WorkingDirectory(Case):
         linked = make(self.base / 'linked', {'.git/': '', 'real/X.md': '# X\n', 'proj/sub/notes.md': '`../shared/X.md`\n'})
         os.symlink(linked / 'real', linked / 'shared')
         self.assertEqual(self.codes(self.scan(linked / 'proj')), [('broken', '../shared/X.md')])
-        # Read from the root, two levels above it, past the repository one level up: never probed.
         far = make(self.base / 'far', {'X.md': '# X\n', 'repo/.git/': '', 'repo/proj/a/b/notes.md': '`../../X.md`\n'})
         self.assertEqual(self.codes(self.scan(far / 'repo' / 'proj')), [('broken', '../../X.md')])
 
@@ -186,10 +170,8 @@ class LinkWithoutExtension(Case):
         for raw in ('./agent-loop', 'agent-loop', '../docs/agent-loop'):
             with self.subTest(raw=raw):
                 self.assertEqual(edges[('docs/index.md', raw)], ('docs/agent-loop.md', 'extension'))
-        # A folder is the folder, never its index; two candidates, nothing; a backtick mention is not a link.
         self.assertEqual(edges[('docs/index.md', './guide')], ('docs/guide', 'file'))
         self.assertEqual(self.codes(model), [('broken', './agent-loop'), ('broken', './both')])
-        # Lines 1 to 4 and the definition of [r], which names its own destination.
         self.assertEqual(model['stats']['resolution']['extension'], 5)
         self.assertEqual(sorted(f[2] for f in self.findings(model, 'extension-resolved')),
                          ['../docs/agent-loop', './agent-loop', 'agent-loop', 'agent-loop', 'agent-loop'])
@@ -262,13 +244,10 @@ class LinkTextOverTwoLines(Case):
         (edge,) = [e for e in model['edges'] if e['raw'] == 'memory/node.md']
         self.assertEqual((edge['line'], edge['evidence'], edge['kind']), (4, 'task](memory/node.md)', 'markdown'))
         self.assertEqual(model['stats']['reachability']['unreachable'], 0)
-        # Only in Markdown: a .txt keeps its one-line links.
         self.assertEqual([raw for raw, *_ in references('A [open\ntext](x.md)\n', '.txt')], [])
 
 
 class OtherProject(Case):
-    """A target the name step finds in a cousin project: still linked, a warning in place of the info."""
-
     FILES = {'loja/CLAUDE.md': '# Store\n[guide](docs/guide.md)\n', 'loja/docs/guide.md': 'Deploy with `scripts/deploy.sh`; see `notes/release.md`.\n',
              'caixa/CLAUDE.md': '# Till\n', 'caixa/scripts/deploy.sh': 'echo deploy\n',
              'loja/notes/release.md': '# Release\n', 'compartilhado/scripts/check.sh': 'echo\n'}
@@ -283,8 +262,7 @@ class OtherProject(Case):
         self.assertEqual((finding['severity'], finding['path'], finding['target'], finding['resolvedTo'], finding['resolvedBy'], finding['project']),
                          ('warning', 'loja/docs/guide.md', 'scripts/deploy.sh', 'caixa/scripts/deploy.sh', 'suffix', 'caixa'))
         self.assertIn('another project (caixa)', finding['message'])
-        self.assertEqual(report['summary']['byCode'].get('suffix-resolved'), 1)  # notes/release.md, same project
-        # Opened alone, the project does not see the other one: the same reference is broken.
+        self.assertEqual(report['summary']['byCode'].get('suffix-resolved'), 1)
         alone = self.scan(root / 'loja')
         self.assertEqual(self.codes(alone), [('broken', 'scripts/deploy.sh')])
 
@@ -294,13 +272,10 @@ class OtherProject(Case):
                                              'outro/top.md': '# top\n', 'notes.md': '`scripts/deploy.sh`\n'})
         model = self.scan(root)
         self.assertFalse([e for e in model['edges'] if e.get('otherProject')])
-        # A candidate in a folder without instructions of its own, one in a project below the source, a source
-        # without a project: the info of the name step.
         report = audit.audit(model)
         self.assertEqual(sorted((f['code'], f['path'], f['target']) for f in report['findings'] if f['code'].endswith('-resolved')),
                          [('basename-resolved', 'loja/docs/guide.md', 'top.md'), ('suffix-resolved', 'loja/docs/guide.md', 'scripts/check.sh'),
                           ('suffix-resolved', 'loja/docs/guide.md', 'sub/inner.md'), ('suffix-resolved', 'notes.md', 'scripts/deploy.sh')])
-        # The project above the source (an instructions file at the root) is no cousin either.
         make(root, {'CLAUDE.md': '# Clients\n', 'loja/docs/guide.md': '`policy/rules.md`\n', 'policy/rules.md': '# rules\n'})
         self.assertFalse([e for e in self.scan(root)['edges'] if e.get('otherProject')])
 

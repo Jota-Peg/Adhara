@@ -1,12 +1,3 @@
-"""The sentences of the server: written in English, sent with their phrase, worded by the Portuguese pack.
-
-- No string of `server/` is Portuguese (but the listed exceptions, which are data, not sentences).
-- Every phrase the server says (`texts.say`, `texts.plural`) has its Portuguese in the server block of
-  src/i18n/pt-BR.ts (or, the same sentence, in the pack of the interface above it), with the same
-  parameters, and the block has no entry the server no longer says.
-- A sentence keeps its parameters whole, whatever they hold; a phrase the pack does not know shows in English.
-- The API sends the phrase next to the sentence; the CLI and the audit report send the sentence alone.
-"""
 import ast
 import io
 import json
@@ -37,13 +28,11 @@ from tests.server_pack import english, portuguese  # noqa: E402
 
 PLACEHOLDER = re.compile(r'\{([A-Za-z]\w*)\}')
 BEFORE = REPO / 'tests' / 'server_phrases_before_english.json'
-# Phrases whose Portuguese differs from the BEFORE file: the glossary names the comparison point of Changes "leitura salva", and "referência" only a link between files.
 REWORDED = {
     'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
     'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
     'Project forgotten, but its saved scan was not deleted from the state directory of the app ({directory}: {reason}): {path}',
 }
-# Phrases with two or more parameters that the server only ever wrote in English, with their Portuguese.
 BORN_IN_ENGLISH = {
     'The text is not valid JSON: line {line}, column {column}. Nothing was saved.':
         'O texto não é JSON válido: linha «line», coluna «column». Nada foi gravado.',
@@ -64,18 +53,13 @@ BORN_IN_ENGLISH = {
     'Expected mark without effect ({pattern}): it took no observation. Whether an earlier mark takes first what it matches was not checked, past the limit of {max} comparisons in a scan. Review or remove the mark.':
         'Marcação esperada sem efeito («pattern»): ela não tomou nenhuma observação. Se uma marcação anterior toma antes o que ela casa não foi conferido, passado o limite de «max» comparações numa leitura. Revise ou remova a marcação.',
 }
-# Strings of server/ that are Portuguese on purpose, by (file, text): data the reader recognizes or writes into a
-# snapshot, never a sentence for a person.
 KEPT = {
-    ('scanner.py', 'memória'),  # a folder name that makes its files memory, next to `memoria`
-    # The content of the virtual canary document of a snapshot: its bytes are part of the snapshot hash.
+    ('scanner.py', 'memória'),
     ('doc_snapshot.py', '# Canário de navegação\n\nDocumento artificial do experimento. Não contém instruções operacionais.\n'),
 }
-# creation_texts.py holds the starting text of a new architecture in both languages, on purpose.
 BILINGUAL = {'creation_texts.py'}
 ACCENTED = re.compile(r'[áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ]')
 URL = re.compile(r'https://[\x21-\x7e]+')
-# Words that are Portuguese and not English; one of them in a string makes it Portuguese.
 PORTUGUESE = frozenset('''não nao uma dos das pela pelo pelas pelos foi são está este esse essa isso isto até entre sobre quando onde cada outro outra
 outros outras mesmo mesma apenas só já ainda também arquivo arquivos diretório diretorio diretórios pasta pastas leitura leituras caminho
 caminhos projeto projetos raiz raízes limite aviso erro falha inválido invalido inválida válido ausente abra feche informe selecione releia
@@ -85,7 +69,6 @@ lido lida lidos lidas novo nova antes depois durante sem com para que'''.split()
 
 
 def literals(tree):
-    """Every string constant of a module that is not a docstring, with its line."""
     docstrings = set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
@@ -105,11 +88,9 @@ def modules():
 
 
 def constants(tree):
-    """{name: every string in its value} of the module-level assignments."""
     found = {}
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            # Of a dictionary, its values: the keys are codes, not sentences.
             holders = node.value.values if isinstance(node.value, ast.Dict) else [node.value]
             found[node.targets[0].id] = [item.value for holder in holders for item in ast.walk(holder)
                                          if isinstance(item, ast.Constant) and isinstance(item.value, str)]
@@ -117,11 +98,6 @@ def constants(tree):
 
 
 def said(tree):
-    """(phrases, problems) of a module: every phrase a call of `say` or `plural` may take.
-
-    A phrase is a literal, a choice of literals (`a if x else b`) or a value of a module constant
-    (`say(UNCHECKED[reason])`); anything else is a problem, since nothing could be checked for it.
-    """
     names, phrases, problems = constants(tree), [], []
 
     def of(node):
@@ -145,7 +121,6 @@ def said(tree):
                 problems.append(f'line {node.lineno}: a phrase that is neither a literal nor a module constant')
                 continue
             phrases += found
-            # With the parameters written at the call (no `**mapping`), each placeholder has one.
             if None not in given and isinstance(argument, ast.Constant):
                 missing = set(PLACEHOLDER.findall(argument.value)) - given
                 if missing:
@@ -159,7 +134,6 @@ class NoPortugueseInTheServerTests(unittest.TestCase):
         for name, tree in modules().items():
             if name in BILINGUAL:
                 continue
-            # A URL is no sentence: `com` of a domain is not the Portuguese word.
             found += [(name, line, value[:100]) for line, value in literals(tree)
                       if is_portuguese(value) and (name, value) not in KEPT and not URL.fullmatch(value)]
         self.assertEqual(found, [])
@@ -167,7 +141,6 @@ class NoPortugueseInTheServerTests(unittest.TestCase):
     def test_the_exceptions_are_still_there_and_the_check_sees_portuguese(self):
         present = {(name, value) for name, tree in modules().items() for _, value in literals(tree)}
         self.assertEqual(KEPT - present, set())
-        # Negative control: the sentences the server wrote before are seen as Portuguese, with or without accents.
         for sentence in ('Destino não encontrado: x.md', 'Arquivo fora do workspace.', 'objects e relationships devem ser listas.',
                          'O arquivo deve ter um caminho absoluto normalizado.', 'Nada foi gravado.', 'sem permissão'):
             self.assertTrue(is_portuguese(sentence), sentence)
@@ -176,8 +149,6 @@ class NoPortugueseInTheServerTests(unittest.TestCase):
 
 
 class PackTests(unittest.TestCase):
-    """The server block of the Portuguese pack against what the server says."""
-
     @classmethod
     def setUpClass(cls):
         cls.phrases, cls.problems = set(), []
@@ -192,7 +163,6 @@ class PackTests(unittest.TestCase):
         self.assertGreater(len(self.phrases), 250)
 
     def test_every_phrase_of_the_server_has_its_portuguese(self):
-        # A phrase without words (`{name}: {reason}`, `{file} ({path})`) joins others and needs no entry.
         worded = {phrase for phrase in self.phrases if re.search(r'[A-Za-z]', PLACEHOLDER.sub('', phrase))}
         self.assertEqual(sorted(worded - set(self.pack)), [])
 
@@ -200,10 +170,7 @@ class PackTests(unittest.TestCase):
         self.assertEqual(sorted(set(self.block) - self.phrases), [])
 
     def test_the_block_does_not_repeat_what_the_interface_pack_already_says(self):
-        # A sentence both the server and the screen say (the refusals of editing) is written once, in the pack of
-        # the interface: tests/ui/language.spec.ts finds each of its entries once in the built bundle.
         self.assertEqual(sorted(phrase for phrase, translation in self.block.items() if self.interface.get(phrase) == translation), [])
-        # The ones the interface pack lends; no phrase is in both with other words.
         lent = sorted(phrase for phrase in self.phrases if phrase in self.interface and phrase not in self.block)
         self.assertEqual(len(lent), 22)
         self.assertIn('Could not save the file. Nothing was saved.', lent)
@@ -222,15 +189,10 @@ class PackTests(unittest.TestCase):
         self.assertEqual(wrong, [])
 
     def test_a_phrase_with_two_or_more_parameters_puts_each_where_the_earlier_server_did(self):
-        # BEFORE: what the server wrote in Portuguese before it wrote English, for each of its phrases
-        # with two or more parameters, with the distinct value «name» for each parameter `name`. A translation that
-        # swaps two parameters or changes a word differs here, though it keeps the same set of parameters.
         recorded = json.loads(BEFORE.read_text(encoding='utf-8'))
         self.assertEqual(len(recorded), 46)
         multi = {phrase for phrase in self.block if len(set(PLACEHOLDER.findall(phrase))) >= 2}
-        # Every one of them is still said; a phrase reworded in English keeps its Portuguese here, under the new words.
         self.assertEqual(sorted(set(recorded) - multi), [])
-        # A new one has no Portuguese of the earlier server: its parameters are checked below, by name.
         self.assertEqual(sorted(multi - set(recorded)), sorted(BORN_IN_ENGLISH))
         for phrase, now in BORN_IN_ENGLISH.items():
             values = {name: f'«{name}»' for name in PLACEHOLDER.findall(phrase)}
@@ -239,32 +201,23 @@ class PackTests(unittest.TestCase):
             values = {name: f'«{name}»' for name in PLACEHOLDER.findall(phrase)}
             now = portuguese(say(phrase, **values))
             if phrase in REWORDED:
-                # Other words, the parameters in the same order.
                 self.assertNotEqual(now, before, phrase)
                 self.assertEqual(re.findall(r'«\w+»', now), re.findall(r'«\w+»', before), phrase)
             else:
                 self.assertEqual(now, before, phrase)
-        # Negative control: the same phrase with two parameters swapped in its translation does not pass.
         phrase = 'Reference repeated in {count} evidence locations: {source} → {target}. It may be intentional; it does not prove runtime noise.'
         swapped = self.block[phrase].replace('{source}', '\0').replace('{target}', '{source}').replace('\0', '{target}')
         self.assertNotEqual(server_pack._fill(swapped, {name: f'«{name}»' for name in ('count', 'source', 'target')}), recorded[phrase])
 
     def test_no_phrase_names_a_parameter_the_interface_never_fills(self):
-        # src/i18n/translate.ts reads `context` as the context of a phrase, never as a parameter: `{context}` would
-        # stay written on the screen.
         self.assertEqual(sorted(phrase for phrase in self.phrases if 'context' in PLACEHOLDER.findall(phrase)), [])
-        # Nor a tag: `<b>…</b>` in a phrase would lose its marks on the screen, though the sentence of the CLI keeps them.
         self.assertEqual(sorted(phrase for phrase in self.phrases if re.search(r'<([A-Za-z]\w*)>.*?</\1>', phrase)), [])
 
     def test_no_parameter_of_a_phrase_touches_a_word(self):
-        # The audit writes the opened roots of a message relative (`_Frame.message`), parameter by parameter: the
-        # result is the same as on the whole sentence only if no parameter is followed by a letter, a digit, `-` or `.x`.
         touching = [phrase for phrase in self.phrases if re.search(r'\{[A-Za-z]\w*\}(?:[\w\-]|\.\w)', phrase)]
-        # The one phrase where it happens names a node, never a path: `{name}.md`.
         self.assertEqual(touching, ['Node name {name}: reserved, because the file {name}.md would be read as {kind}.'])
 
     def test_the_block_is_read_as_the_interface_reads_it(self):
-        # The reader of this test understands the quotes and escapes prettier writes.
         self.assertEqual(server_pack._strings("  'a\\'b': \"c'd\", // comment 'x'\n  'e\\\\n': 'f\\u00e9',"), ["a'b", "c'd", 'e\\n', 'fé'])
         self.assertEqual(self.block['Target not found: {raw}'], 'Destino não encontrado: {raw}')
         self.assertEqual(self.pack['The file mixes line breaks or has a lone carriage return.'], 'O arquivo mistura quebras de linha ou tem \\r solto.')
@@ -290,7 +243,6 @@ class TextTests(unittest.TestCase):
                 self.assertEqual(wire(text), {'phrase': 'Target not found: {raw}', 'params': {'raw': value}})
                 self.assertEqual(english(wire(text)), text)
                 self.assertEqual(portuguese(text), f'Destino não encontrado: {value}')
-                # Read back from disk, the same text.
                 self.assertEqual(unwire(json.loads(json.dumps(wire(text)))), text)
 
     def test_a_phrase_the_pack_does_not_know_shows_in_english(self):
@@ -298,10 +250,8 @@ class TextTests(unittest.TestCase):
         self.assertNotIn(unknown.phrase, server_pack.pack())
         self.assertEqual(portuguese(unknown), 'A sentence of a newer server about /tmp/x{y}.')
         self.assertEqual(portuguese('A sentence without a phrase.'), 'A sentence without a phrase.')
-        # A known sentence inside an unknown one is still worded, and the unknown one keeps its English.
         outer = say('Newer wrapper: {reason}', reason=say('disk full'))
         self.assertEqual((str(outer), portuguese(outer)), ('Newer wrapper: disk full', 'Newer wrapper: disco cheio'))
-        # A placeholder without a parameter stays written, in both languages.
         self.assertEqual(say('Target not found: {raw}'), 'Target not found: {raw}')
 
     def test_a_text_inside_a_text_and_two_forms_by_number(self):
@@ -334,17 +284,13 @@ class TextTests(unittest.TestCase):
             with self.subTest(value=str(value)[:60]):
                 self.assertIsNone(unwire(value))
         self.assertEqual(texts.restored('disk full', {'phrase': 'disk full'}).phrase, 'disk full')
-        # Without a phrase that reads as the sentence saved with it, the sentence is one an earlier server saved, in
-        # Portuguese. It is never read: in English it is a phrase of its own, and the API sends the sentence with it.
         for value in ({'phrase': 'disk full'}, None):
             kept = texts.restored('disco cheio', value)
             self.assertEqual((kept, kept.phrase, kept.params, wire(kept)),
                              (texts.EARLIER, texts.EARLIER, {}, {'phrase': texts.EARLIER, 'earlier': 'disco cheio'}))
             self.assertEqual(portuguese(kept), 'disco cheio')
-        # In Portuguese, as it came: a brace or a tag in it stays as saved.
         for saved in ('a {x} b', '<b>x</b> {y}'):
             self.assertEqual(portuguese(texts.restored(saved, None)), saved)
-        # A sentence saved with it never goes back to disk as a phrase: read back, it is not one.
         self.assertIsNone(unwire(wire(texts.restored('disco cheio', None))))
 
     def test_an_answer_gets_the_phrase_next_to_each_sentence_made_with_parameters(self):
@@ -368,9 +314,6 @@ def write(root, files):
 
 
 class ReaderFactsTests(unittest.TestCase):
-    """What the interface reads from an observation without searching its sentence: fields of a signal, and the
-    parameters of the phrase of an observation (the audit report keeps its fields)."""
-
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='aae-server-texts-')
         self.addCleanup(temporary.cleanup)
@@ -385,11 +328,9 @@ class ReaderFactsTests(unittest.TestCase):
         self.assertEqual(signals['repeated-reference']['to'], f'{self.root}/b.md')
         self.assertEqual((signals['cycle']['files'], signals['cycle']['count']), (['AGENTS.md', 'b.md'], 2))
         self.assertEqual({key for key in signals['high-fanout'] if key in ('to', 'files')}, set())
-        # The key of a mark of the repeated reference is made from the field, relative to the project.
         _, annotated, facts = expected.annotate(model)
         repeated = next(item for item in annotated if item['code'] == 'repeated-reference')
         self.assertEqual(facts[self.root][repeated['key']], {'code': 'repeated-reference', 'path': 'AGENTS.md', 'target': 'b.md'})
-        # Without the field (a model of another origin) the signal has no destination: never one guessed from the sentence.
         self.assertIsNone(expected._signal_target({**signals['repeated-reference'], 'to': None}, audit._Frame(model['roots']), 0))
 
     def test_the_inventory_limit_sends_its_numbers_and_unreachable_says_which_scan_is_partial(self):
@@ -415,13 +356,10 @@ class ReaderFactsTests(unittest.TestCase):
         self.assertNotIn('"phrase"', text)
         no_entry = next(item for item in report['findings'] if item['code'] == 'no-entry')
         self.assertEqual(no_entry['message'], 'No AGENTS.md or CLAUDE.md in vazio.')
-        # The sentence keeps its phrase through the audit, with the root already relative in the parameter.
         self.assertEqual(wire(no_entry['message']), {'phrase': 'No AGENTS.md or CLAUDE.md in {root}.', 'params': {'root': 'vazio'}})
-        # Parameter by parameter gives the sentence the whole text would give.
         frame = audit._Frame(model['roots'])
         for issue in model['issues'] + model['signals']:
             self.assertEqual(frame.message(issue['message']), frame.message(str(issue['message'])), issue['code'])
-        # The CLI prints the same English, with no language option.
         from server import cli
         output = io.StringIO()
         with redirect_stdout(output):
@@ -433,8 +371,6 @@ class ReaderFactsTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
-    """Over HTTP: the phrase next to each sentence made with parameters, in observations, warnings and refusals."""
-
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='aae-server-texts-api-')
         self.addCleanup(temporary.cleanup)
@@ -467,7 +403,6 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         broken = next(item for item in model['issues'] if item['code'] == 'broken')
         self.assertEqual((broken['message'], broken['messagePhrase']), ('Target not found: docs/falta.md', {'phrase': 'Target not found: {raw}', 'params': {'raw': 'docs/falta.md'}}))
-        # A sentence inside a sentence, with a strange parameter: whole in both languages.
         manifest = next(item for item in model['issues'] if item['code'] == 'manifest')
         self.assertEqual(manifest['message'], 'Invalid scope declaration, ignored: entries: the pattern /abs{x}%s "q" must be relative to the root, without a leading /.')
         self.assertEqual(english(manifest['messagePhrase']), manifest['message'])
@@ -475,9 +410,7 @@ class ApiTests(unittest.TestCase):
                          'Declaração de escopo inválida e ignorada: entries: o padrão /abs{x}%s "q" deve ser relativo à raiz, sem / inicial.')
         repeated = next(item for item in model['signals'] if item['code'] == 'repeated-reference')
         self.assertEqual((repeated['to'], repeated['messagePhrase']['params']), (f'{self.root}/b.md', {'count': 2, 'source': 'AGENTS.md', 'target': f'{self.root}/b.md'}))
-        # No phrase where there is no sentence of the server: nodes and relations are not touched.
         self.assertFalse(any(key.endswith('Phrase') for item in model['nodes'] + model['edges'] for key in item))
-        # A refusal with a parameter, and one without (the sentence is its own phrase).
         status, refused = self.call('/api/open', {'path': f'{self.root}/AGENTS.md'})
         self.assertEqual((status, refused), (400, {'error': f'Not a folder: {self.root}/AGENTS.md',
                                                    'errorPhrase': {'phrase': 'Not a folder: {path}', 'params': {'path': f'{self.root}/AGENTS.md'}}}))
@@ -494,7 +427,6 @@ class ApiTests(unittest.TestCase):
         _, model = self.call('/api/refresh', {})
         new = model['delta']['findings']['new']
         self.assertEqual([(item['message'], item['messagePhrase']['params']) for item in new if item['code'] == 'broken'], [('Target not found: docs/nova-falta.md', {'raw': 'docs/nova-falta.md'})])
-        # A saved state with a project that is gone: the restore error names it, with its phrase in a list alike.
         state = json.loads((self.state / 'workspace.json').read_text(encoding='utf-8'))
         state['roots'].append('/gone/{x}')
         state['expected'] = {'/gone': {'bad': 1}}
@@ -507,9 +439,6 @@ class ApiTests(unittest.TestCase):
                          ['Uma marcação de observação esperada inválida no estado salvo foi ignorada.', 'Pasta indisponível: /gone/{x}'])
 
     def test_a_refusal_kept_by_an_earlier_server_keeps_its_reason_as_it_was_saved(self):
-        # `referenceRefusals` of a state written before the phrases: the reason is the Portuguese of then, without a phrase.
-        # Nothing reads it. The English sentence says a phrase of its own in its place; the API sends the reason with
-        # that phrase, and a Portuguese interface shows it as it came (tests/ui/server-text.spec.ts).
         self.call('/api/open', {'path': self.root})
         saved = next((self.state / 'references').iterdir())
         import hashlib

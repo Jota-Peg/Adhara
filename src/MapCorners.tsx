@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { Crosshair, Maximize, Minus, Plus, SwatchBook } from 'lucide-react';
 import { useI18n } from './i18n';
 
-/** The zoom of a map, written by the map and read by its controls: only the controls render again. */
 export type ZoomStore = {
   value: number;
   set: (value: number) => void;
@@ -26,17 +25,10 @@ export function zoomStore(): ZoomStore {
   return store;
 }
 
-/**
- * The height, in px, of the band at the top of a map that holds its corners (the top of the band, the
- * 24 px of its buttons and a gap). The framing keeps it free of cards; a card dragged there passes under
- * the corners.
- */
 export const CORNER_ROOM = 32;
 
-/** A fact of the map in its top left corner: what it leaves out. */
 export type MapNote = { key: string; text: ReactNode; title?: string };
 
-/** The items a folder map shows: all of them, or only those with arrows (`all` and `linked` count them). */
 export type MapItems = {
   all: number;
   linked: number;
@@ -44,12 +36,6 @@ export type MapItems = {
   onShow: (shown: boolean) => void;
 };
 
-/**
- * The corners of a map, over its top band: on the left, only what makes this map less than the files
- * (what it leaves out); on the right, "All | Linked" in a folder map with items without arrows, the
- * legend, − and + (the zoom in their tooltips), "Fit" and, with a file selected, "Focus selection". The
- * counts of a folder are in the Summary.
- */
 export function MapCorners({
   notes,
   drawn,
@@ -67,14 +53,10 @@ export function MapCorners({
   onFocus,
 }: {
   notes: MapNote[];
-  /** A map is drawn (a folder without references between its items says so in words instead). */
   drawn: boolean;
   items?: MapItems;
-  /** The map of a folder: the legend also says what the width of an arrow is. */
   summed?: boolean;
-  /** Every arrow with more than one reference has its number drawn: an arrow without one has one. */
   unnumbered?: boolean;
-  /** Arrows, and numbers of arrows, drawn only with the pointer or the focus on one of their cards. */
   hiddenArrows?: boolean;
   hiddenNumbers?: boolean;
   zoom: ZoomStore;
@@ -83,13 +65,11 @@ export function MapCorners({
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFit: () => void;
-  /** Frames the selection again: only with a file selected. */
   onFocus?: () => void;
 }) {
   const { t, formatNumber } = useI18n();
   const level = useSyncExternalStore(zoom.subscribe, () => zoom.value);
   const percent = `${Math.round(level * 100)}%`;
-  // The legend closes like the menus: Esc (the focus back on it) or a click anywhere else.
   const legend = useRef<HTMLDetailsElement>(null);
   const [legendOpen, setLegendOpen] = useState(false);
   useEffect(() => {
@@ -98,7 +78,6 @@ export function MapCorners({
     const away = (event: PointerEvent) => {
       if (details && !details.contains(event.target as Node)) details.open = false;
     };
-    // In the capture phase: this Esc only closes the legend, not what the map behind it answers.
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !details) return;
       event.preventDefault();
@@ -113,8 +92,6 @@ export function MapCorners({
       document.removeEventListener('keydown', escape, true);
     };
   }, [legendOpen]);
-  // Opened under its button, at the right edge of the map, the legend of a narrow map wraps its lines;
-  // in a low map, it scrolls.
   useLayoutEffect(() => {
     const box = legend.current?.querySelector<HTMLElement>(':scope > div');
     const area = legend.current?.closest<HTMLElement>('.map-area');
@@ -174,7 +151,6 @@ export function MapCorners({
             className="canvas-legend"
             ref={legend}
             onToggle={(event) => setLegendOpen(event.currentTarget.open)}
-            // Esc on its own button closes it also before the document listens for it.
             onKeyDown={(event) => {
               const details = event.currentTarget;
               if (event.key !== 'Escape' || !details.open) return;

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Install built app for the current Linux user, preserving existing app state."""
 import argparse
 import fcntl
 import json
@@ -13,13 +12,11 @@ SOURCE = Path(__file__).resolve().parents[1]
 DEST = Path.home() / '.local/share/adhara'
 APPLICATIONS = Path.home() / '.local/share/applications'
 BIN = Path.home() / '.local/bin'
-# Version 1.0.0 installed under another name: its folder (with the user's state), launcher and menu entry.
 LEGACY_NAME = 'agent-architecture-explorer'
 LEGACY_DEST = Path.home() / '.local/share' / LEGACY_NAME
 
 
 def replace_tree(source, target, **options):
-    """Replace ``target`` with a fresh copy of ``source``, so files from older builds do not linger."""
     staging, previous = target.with_name(target.name + '.new'), target.with_name(target.name + '.old')
     for leftover in (staging, previous):
         shutil.rmtree(leftover, ignore_errors=True)
@@ -31,13 +28,7 @@ def replace_tree(source, target, **options):
 
 
 def legacy_server():
-    """PID of a server still running from the old folder, or None.
-
-    Its state would be moved from under it, and it would go on writing to the old path. The PID comes from its
-    ``server.json`` and, in case that file is stale or missing, from the process list; a PID counts only when its
-    command line names the old folder's ``server/main.py`` (as the old launcher starts it), never a reused PID, and
-    never the new folder's server, which an old name that is a link to the new folder would also name.
-    """
+    """Moving state under a live server would leave it writing to the old path."""
     names = {str(LEGACY_DEST / 'server/main.py'), str(LEGACY_DEST.resolve() / 'server/main.py')}
     names -= {str(DEST / 'server/main.py'), str(DEST.resolve() / 'server/main.py')}
     pids = []
@@ -53,20 +44,19 @@ def legacy_server():
         try:
             arguments = Path(f'/proc/{pid}/cmdline').read_bytes().decode('utf-8', 'replace').split('\0')
         except OSError:
-            continue  # Not running (or gone while listing).
+            continue
         if names.intersection(arguments):
             return pid
     return None
 
 
 def state_in_use(state):
-    """True while a server holds the ``server.lock`` of ``state``; servers newer than 1.0.0 hold it while they run."""
     try:
         fd = os.open(state / 'server.lock', os.O_RDONLY | os.O_CLOEXEC)
     except FileNotFoundError:
         return False
     except OSError:
-        return True  # It cannot be checked: the state is not moved.
+        return True
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
@@ -77,10 +67,6 @@ def state_in_use(state):
 
 
 def written_by_legacy(path):
-    """True if ``path`` is a regular file that opens something in the old folder, as the 1.0.0 installer wrote it.
-
-    Anything else at that name (a link, a file of the user's) is not ours to delete.
-    """
     if path.is_symlink() or not path.is_file():
         return False
     try:
@@ -91,7 +77,6 @@ def written_by_legacy(path):
 
 
 def remove_legacy_entries():
-    """Remove the old launcher and menu entry; called only once the new ones are written."""
     for path in (BIN / LEGACY_NAME, APPLICATIONS / f'{LEGACY_NAME}.desktop'):
         if written_by_legacy(path):
             try:
@@ -101,7 +86,6 @@ def remove_legacy_entries():
 
 
 def same_folder(first, second):
-    """True if both paths reach the same folder; False if either cannot be reached."""
     try:
         return os.path.samefile(first, second)
     except OSError:
@@ -109,7 +93,6 @@ def same_folder(first, second):
 
 
 def not_a_folder(path):
-    """Why ``path``, which exists, is not a folder."""
     if not path.is_symlink():
         return 'it is not a folder'
     target = os.readlink(path)
@@ -119,15 +102,6 @@ def not_a_folder(path):
 
 
 def migrate():
-    """Move the folder of version 1.0.0 to the new place, with its state; return whether its command and menu entry go.
-
-    Every refusal stops the installation with nothing changed. The move is a single rename within the same parent
-    folder: atomic, so the state is either all in the old place or all in the new one, and nothing is copied. At the
-    old name there is then a folder that holds only ``state``, a relative link to the new state, so that code of 1.0.0
-    still on the machine (a clone, a reinstall of 1.0.0, an open window) reads and writes the same state and the same
-    protected list. A link of the whole folder would let ``rm -r`` with a trailing slash empty the new one. When both
-    folders exist nothing is moved or merged: the old one stays, with its command and menu entry.
-    """
     state_link = os.path.relpath(DEST / 'state', LEGACY_DEST)
     if DEST.is_symlink() and same_folder(DEST, LEGACY_DEST):
         raise SystemExit(f'{DEST} is a link to {LEGACY_DEST}, the folder of version 1.0.0. Remove the link, which leaves '
@@ -138,7 +112,7 @@ def migrate():
         raise SystemExit(f'Could not install into {DEST}: {not_a_folder(DEST)}. Nothing was changed.')
     leftover = (LEGACY_DEST / 'state').is_symlink() and os.readlink(LEGACY_DEST / 'state') == state_link
     if not migrated and leftover and not os.path.exists(LEGACY_DEST / 'state'):
-        return True  # The folder of an earlier move, left after the new one was deleted: its link leads to the new install.
+        return True
     if not migrated and os.path.lexists(LEGACY_DEST) and not LEGACY_DEST.is_dir():
         raise SystemExit(f'Could not reach {LEGACY_DEST}, the folder of version 1.0.0: {not_a_folder(LEGACY_DEST)}. '
                          'Nothing was changed.')
@@ -195,12 +169,9 @@ def main(argv=None):
     retire = migrate()
     for directory in (DEST, APPLICATIONS, BIN):
         directory.mkdir(parents=True, exist_ok=True)
-    # The commands come before the copy: they open whatever DEST holds (after a move, the code of 1.0.0 that came with
-    # it), so a failure in the copy still leaves a command that opens the app.
     launcher = BIN / 'adhara'
     launcher.write_text('#!/bin/sh\nexec /usr/bin/python3 ' + "'" + str(DEST / 'launch.py').replace("'", "'\\''") + "' \"$@\"\n")
     launcher.chmod(0o755)
-    # A separate headless entry point never launches the desktop or personal state.
     cli = BIN / 'aae'
     quoted_cli = "'" + str(DEST / 'aae.py').replace("'", "'\\''") + "'"
     cli.write_text('#!/bin/sh\nexec /usr/bin/python3 -B ' + quoted_cli + ' "$@"\n')
@@ -208,10 +179,8 @@ def main(argv=None):
     desktop = APPLICATIONS / 'adhara.desktop'
     desktop.write_text('[Desktop Entry]\nVersion=1.0\nType=Application\nName=Adhara\nComment=Explore references, memory and files of AI agents\nComment[pt_BR]=Explore referências, memórias e arquivos de agentes de IA\nExec="' + str(launcher) + '"\nIcon=' + str(DEST / 'icon.svg') + '\nTerminal=false\nCategories=Development;\nKeywords=agent;architecture;memory;graph;\nKeywords[pt_BR]=agentes;arquitetura;memória;grafo;\nStartupWMClass=adhara\nStartupNotify=true\n')
     desktop.chmod(0o644)
-    # state/ is never touched: only the build output and the server code are replaced.
     replace_tree(SOURCE / 'dist', DEST / 'dist')
-    # The launcher accepts only a server of its own version: it is copied before the server and swapped in right
-    # after, so a failed copy never leaves one version's launcher with the other's server.
+    # Stage the matching launcher before replacing the server so a failed copy leaves the old pair intact.
     shutil.copy2(SOURCE / 'scripts/launch.py', DEST / 'launch.py.new')
     replace_tree(SOURCE / 'server', DEST / 'server', ignore=shutil.ignore_patterns('__pycache__'))
     os.replace(DEST / 'launch.py.new', DEST / 'launch.py')

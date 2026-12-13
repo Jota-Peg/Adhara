@@ -1,33 +1,20 @@
-/**
- * Pure rules of document editing, without React, requests or interface text; `src/FileEditor.tsx` puts
- * them on the screen.
- */
 import type { EditLimits, ExternalRoot, FileNode, Issue, Root } from './types';
 import { externalLabel } from './context';
 
 export const REREAD_MS = 1000;
-/**
- * Most lines added plus removed that `diffLines` aligns one by one; past it, the changed middle is one
- * replaced block, so a large change never freezes the screen. The work grows with the lines times this.
- */
 export const DIFF_BUDGET = 1000;
 
 export type DiffLine = {
   kind: 'same' | 'added' | 'removed';
   text: string;
-  /** Line number in the text before (same, removed) and after (same, added). */
   before?: number;
   after?: number;
 };
-/** `replaced`: past the budget, the changed middle is one block removed and one added. */
+
 export type Diff = { lines: DiffLine[]; added: number; removed: number; replaced: boolean };
 
 type Step = 'same' | 'added' | 'removed';
-/**
- * The shortest script of lines kept, added and removed from `a` to `b` (Myers, 1986), or null when it
- * needs more than `limit` additions and removals. Each round keeps only its 2d+1 furthest points, so the
- * memory is (limit+1)² numbers at most.
- */
+// Myers (1986). Bound the edit distance to cap the cost of comparing unrelated files.
 function shortestScript(a: string[], b: string[], limit: number): Step[] | null {
   const n = a.length,
     m = b.length,
@@ -51,7 +38,7 @@ function shortestScript(a: string[], b: string[], limit: number): Step[] | null 
   }
   return null;
 }
-/** Walks the rounds back from the end: each one added or removed a line, after a run of equal lines. */
+
 function script(rounds: Int32Array[], last: number, n: number, m: number) {
   const steps: Step[] = [];
   let x = n,
@@ -81,10 +68,6 @@ function script(rounds: Int32Array[], last: number, n: number, m: number) {
   return steps.reverse();
 }
 
-/**
- * Line comparison of two texts with `\n`: the common start and end, then the shortest script of the middle
- * up to `budget`. Within a change, the removed lines come before the added ones, as a diff reads.
- */
 export function diffLines(before: string, after: string, budget = DIFF_BUDGET): Diff {
   const a = before.split('\n'),
     b = after.split('\n');
@@ -140,21 +123,15 @@ export function diffLines(before: string, after: string, budget = DIFF_BUDGET): 
     lines,
     added: middle.filter((line) => line.kind === 'added').length,
     removed: middle.filter((line) => line.kind === 'removed').length,
-    // A block replaced only when there was something on both sides to compare.
     replaced: replaced && endA > start && endB > start,
   };
 }
 
-/**
- * One row of the text shown with its changes: a line of the current text (`line`, its number), or a removed
- * line, without number. `changed` is the [start, end) of the part that differs from its pair.
- */
 export type MarkRow =
   | { kind: 'same' | 'added'; text: string; line: number; changed?: [number, number] }
   | { kind: 'removed'; text: string; changed?: [number, number] }
   | { kind: 'block'; count: number };
 
-/** The part of two lines that differs: after their common start and before their common end. */
 export function changedSpan(a: string, b: string): [[number, number], [number, number]] {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
@@ -171,11 +148,6 @@ export function changedSpan(a: string, b: string): [[number, number], [number, n
   ];
 }
 
-/**
- * The rows of the text with its changes: each run of removed lines followed by a run of added ones is
- * shown as pairs (the old line right above the new one, with the part that differs marked in both), then
- * what is left of either run. A comparison past the budget shows its removed middle as one block.
- */
 export function markRows(diff: Diff): MarkRow[] {
   const rows: MarkRow[] = [];
   const lines = diff.lines;
@@ -209,7 +181,6 @@ export function markRows(diff: Diff): MarkRow[] {
   return rows;
 }
 
-/** The changed lines with `context` lines around them, one group per stretch; unchanged texts give none. */
 export function hunks(diff: Diff, context = 2): DiffLine[][] {
   const keep = new Set<number>();
   diff.lines.forEach((line, index) => {
@@ -227,7 +198,6 @@ export function hunks(diff: Diff, context = 2): DiffLine[][] {
   return groups;
 }
 
-/** Offset where `line` (1-based) starts; past the last line, the end of the text. Lines are counted by `\n`. */
 export function lineStart(text: string, line: number) {
   let offset = 0;
   for (let current = 1; current < line; current++) {
@@ -237,7 +207,7 @@ export function lineStart(text: string, line: number) {
   }
   return offset;
 }
-/** Line and column (1-based) of an offset, counting `\n` as the preview does. */
+
 export function lineColumn(text: string, offset: number) {
   let line = 1,
     start = 0;
@@ -249,16 +219,9 @@ export function lineColumn(text: string, offset: number) {
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/**
- * Where the destination of a reference is written on its line, as [start, end) ranges, at the place its
- * syntax gives it. The model keeps one reference per destination and line, without its column: when the
- * syntax does not single it out (a written path, a manifest value, the same syntax twice), every
- * occurrence is marked. None when the line no longer has it (the file changed after the reading) or never
- * wrote it (the use of a reference link).
- */
+
 export function targetRanges(text: string, target: string, syntax = ''): [number, number][] {
   if (!target || syntax === 'declared' || syntax === 'scope') return [];
-  // What comes before and after the destination in each syntax (as the reader extracts it).
   const around: Record<string, [string, string]> = {
     markdown: [String.raw`\]\(\s*<?`, String.raw`(?=>|\)|\s)`],
     'markdown-reference': [String.raw`\]:\s*<?`, String.raw`(?=>|\s|$)`],
@@ -273,11 +236,7 @@ export function targetRanges(text: string, target: string, syntax = ''): [number
   const placed = around[syntax] ? find(around[syntax]) : [];
   return placed.length ? placed : find(['', '']);
 }
-/**
- * Where the editor puts the cursor for a line of `text`: only the destination written on it selected,
- * when the line has it (the first place its syntax gives); else the start of the line, with nothing
- * selected. Never the whole line, which the first key would erase.
- */
+
 export function placeAt(text: string, line: number, target = '', syntax = '') {
   const start = lineStart(text, Math.max(1, line));
   const end = text.indexOf('\n', start);
@@ -287,31 +246,22 @@ export function placeAt(text: string, line: number, target = '', syntax = '') {
     : { start, end: start };
 }
 
-/** A text as the server gave it, with the hash of its bytes on disk: the window never computes a hash. */
 export type Known = { text: string; sha256: string };
-/**
- * The text a save replaced, when the window knows it: the pair received from the server whose hash is
- * the `previousSha256` of the answer. Without such a pair there is no undo.
- */
+// Undo is safe only when the server confirms the hash of the bytes it replaced.
 export function previousText(known: Known[], previousSha256: string) {
   return known.find((item) => item.sha256 === previousSha256)?.text;
 }
 
-/**
- * After an answer that says nothing (a network error, a server error, `unconfirmed`), what the disk says:
- * the text intended is there (`saved`), the disk still has the base (`not-saved`), or neither (`conflict`).
- */
 export function settleUnknown(disk: Known, intended: string, baseSha256: string) {
   if (disk.text === intended) return 'saved' as const;
   if (disk.sha256 === baseSha256) return 'not-saved' as const;
   return 'conflict' as const;
 }
 
-/** What the screen does with a failed request: by its `code`, never by the status nor the text. */
 export type Flow = 'conflict' | 'missing' | 'unknown' | 'not-granted' | 'session' | 'message';
 export function flowOf(error: unknown): Flow {
   const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
-  if (typeof status !== 'number') return 'unknown'; // no answer at all: a network error
+  if (typeof status !== 'number') return 'unknown';
   if (code === 'conflict') return 'conflict';
   if (code === 'missing') return 'missing';
   if (code === 'unconfirmed') return 'unknown';
@@ -321,11 +271,9 @@ export function flowOf(error: unknown): Flow {
   return status >= 500 ? 'unknown' : 'message';
 }
 
-/** Whether a save is followed by a reading: the last one of this window took up to 1 s, or there was none. */
 export const shouldReread = (lastMs: number | undefined) =>
   lastMs === undefined || lastMs <= REREAD_MS;
 
-/** The opened project a path belongs to: the most specific one that contains it. */
 export function ownerRoot(roots: Root[], path: string) {
   let best: string | undefined;
   for (const root of roots)
@@ -334,7 +282,6 @@ export function ownerRoot(roots: Root[], path: string) {
   return best;
 }
 
-/** Why the window already knows a file is not editable, before asking the server; null when it may be. */
 export type NotEditable =
   | { reason: 'type'; extension: string }
   | { reason: 'size'; maxBytes: number }
@@ -352,15 +299,12 @@ export function notEditable(node: FileNode, limits: EditLimits): NotEditable | n
     return { reason: 'size', maxBytes: limits.maxBytes };
   return null;
 }
-/**
- * Where a file is edited under: the base of `model.external` of a listed file (`listRoot`), which has its
- * own permission, else the most specific opened project that contains it.
- */
+
 export function editRoot(model: { roots: Root[]; nodes: FileNode[] }, path: string) {
   const node = model.nodes.find((item) => item.id === path);
   return node?.listRoot ?? ownerRoot(model.roots, path);
 }
-/** The name of a project, or the label of a base outside the projects (“Memory · Claude Code”). */
+
 export function placeName(
   model: { roots: Root[]; external?: ExternalRoot[] } | undefined,
   root: string,
@@ -370,27 +314,22 @@ export function placeName(
   const base = model?.external?.find((item) => item.path === root);
   return base ? externalLabel(base) : root;
 }
-/** Files of a project or base that turning editing on would make editable: its own editable files within the size. */
+
 export function editableCount(roots: Root[], nodes: FileNode[], root: string, limits: EditLimits) {
   return nodes.filter(
     (node) => (node.listRoot ?? ownerRoot(roots, node.path)) === root && !notEditable(node, limits),
   ).length;
 }
 
-/** Observations that a reading resolved and that it brought, in one file and in the others. */
 export type ObservationChange = {
   resolved: Issue[];
   added: Issue[];
   resolvedElsewhere: number;
   addedElsewhere: number;
 };
-/**
- * The identity of an observation across readings: its stable key (code, path in its project, destination
- * as written and ordinal; not the line, so an observation whose line moved is the same one), else its id
- * (an observation outside the opened projects has no key).
- */
+
 export const observationKey = (item: Issue) => item.key ?? `id:${item.id}`;
-/** Compares the active observations of two readings by `observationKey`. */
+
 export function compareObservations(before: Issue[], after: Issue[], path: string) {
   const identity = observationKey;
   const was = new Set(before.map(identity)),

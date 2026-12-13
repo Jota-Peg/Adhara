@@ -1,10 +1,3 @@
-"""What Claude Code loads in a session (server/context.py, table `claude-code`), against what the real harness did.
-
-T1 to T8 are the runs of Claude Code 2.1.337 on synthetic trees with marker files (`test:claude-code:T<n>` in the
-table's evidence). Each test rebuilds the tree of a run under a synthetic HOME and checks that `resolve` gives
-the files, the order, the cuts and the masks the harness gave. The other tests cover what the runs did not: the
-documented order in other trees, the settings that decide a condition, what is not known.
-"""
 import json
 
 from tests.context_model import Tree, context
@@ -13,7 +6,6 @@ HOOKS = '{"hooks":{"SessionStart":[{"matcher":"startup","hooks":[{"type":"comman
 
 
 def unsure(code):
-    """An unknown condition as the answer gives it, with its sentence."""
     return {'code': code, 'state': 'unknown', 'message': context.UNSURE[code]}
 
 
@@ -25,8 +17,6 @@ class ClaudeTree(Tree):
 
 
 class AscentAndOrderT1(ClaudeTree):
-    """T1: the walk up goes past the repository root, and the order is folder by folder."""
-
     def setUp(self):
         super().setUp()
         self.top = self.work / 't1'
@@ -43,7 +33,6 @@ class AscentAndOrderT1(ClaudeTree):
 
     def test_t1a_at_the_repository_root_the_ancestor_comes_in_and_the_folder_below_does_not(self):
         result = self.resolve(self.repo)
-        # The SessionStart hook of the settings comes last, with no number: its output is not a file.
         *files, hook = result['start']
         self.assertEqual(self.names(files, self.top), ['CLAUDE.md', 'repo/CLAUDE.md', 'repo/.claude/CLAUDE.md', 'repo/.claude/rules/r.md',
                                                        'repo/CLAUDE.local.md'])
@@ -52,12 +41,10 @@ class AscentAndOrderT1(ClaudeTree):
         self.assertEqual((hook['rule'], hook['path']), ('session-start-hook', str(self.repo / '.claude/settings.json')))
         self.assertEqual(result['orderBasis'], 'documented')
         self.assertIsNone(result['budget'])
-        # PKG is below the working folder and PATHRULE has `paths`: both wait for a trigger.
         demand = {entry['rule']: entry for entry in result['demand']}
         self.assertEqual(demand['nested-memory']['path'], str(self.repo / 'pkg/CLAUDE.md'))
         self.assertEqual(demand['nested-memory']['trigger'], {'kind': 'folder-read', 'folder': str(self.repo / 'pkg')})
         self.assertEqual(demand['path-rules']['trigger'], {'kind': 'paths', 'patterns': ['**/*.ts'], 'base': str(self.repo)})
-        # The size of the hook's output is not known.
         self.assertEqual(result['totals']['start'], {'files': 5, 'bytes': 30, 'complete': False})
         self.assertEqual((result['root'], result['repository'], result['home']), (str(self.repo), str(self.repo), str(self.home)))
 
@@ -69,12 +56,9 @@ class AscentAndOrderT1(ClaudeTree):
         self.assertEqual([entry['rule'] for entry in result['start']], ['memory', 'memory', 'memory', 'rules', 'local-memory', 'memory'])
         self.assertEqual({entry['kind'] for entry in result['start']}, {'instructions', 'rule'})
         self.assertNotIn(str(self.repo / '.claude/rules/p.md'), [entry['path'] for entry in result['start']])
-        # The settings.json of the root does not apply to a session two folders down (T1, T6).
         self.assertEqual(self.names(result['config'], self.repo), ['pkg/sub/.claude/settings.json'])
 
     def test_the_rules_and_the_local_file_of_a_folder_stay_with_it(self):
-        # The documented order, in a tree no run covers: rules and CLAUDE.local.md above the repository and in
-        # an intermediate folder.
         self.write(self.top / '.claude/rules/a.md', 'A\n')
         self.write(self.top / 'CLAUDE.local.md', 'AL\n')
         self.write(self.repo / 'pkg/.claude/rules/k.md', 'K\n')
@@ -99,14 +83,11 @@ class AscentAndOrderT1(ClaudeTree):
 
 
 class AgentsMdT2(ClaudeTree):
-    """T2: AGENTS.md comes in only when no file of the CLAUDE.md family does, anywhere in the chain."""
-
     def test_t2a_alone_it_comes_in(self):
         top = self.folder(self.work / 'a', git=True)
         self.write(top / 'AGENTS.md', 'AG-A\n')
         result = self.resolve(top)
         self.assertEqual(self.started(result, top), ['AGENTS.md'])
-        # AGENTS.md comes in through a plugin that is on by default, the same for any project: a note of the table only.
         self.assertEqual(result['start'][0]['conditions'], [{'code': 'claude-fallback', 'state': 'met'}, {'code': 'not-excluded', 'state': 'met'}])
         self.assertIn('agents-md-plugin', self.codes(result['notes']))
         self.assertTrue(result['totals']['start']['complete'])
@@ -158,7 +139,6 @@ class AgentsMdT2(ClaudeTree):
         result = self.resolve(repo / 'packages/api', repo)
         masked = {path: entry['maskedBy'] for path, entry in zip(self.names(result['never'], repo), result['never'])}
         self.assertEqual(masked, {'AGENTS.md': str(repo / '.claude/CLAUDE.md'), 'packages/api/AGENTS.md': str(repo / 'packages/api/CLAUDE.local.md')})
-        # With none in its folder, the nearest is the one above it.
         (repo / 'packages/api/CLAUDE.local.md').unlink()
         result = self.resolve(repo / 'packages/api', repo)
         self.assertEqual(self.by_path(result, repo / 'packages/api/AGENTS.md')['never']['maskedBy'], str(repo / 'packages/CLAUDE.md'))
@@ -179,13 +159,11 @@ class AgentsMdT2(ClaudeTree):
         self.write(top / 'AGENTS.md', 'AG-G\n')
         self.write(top / 'pkg/CLAUDE.md', 'AG-GC\n')
         self.assertEqual(self.started(self.resolve(top / 'pkg', top), top), ['pkg/CLAUDE.md'])
-        # From the root, the CLAUDE.md below is not in the chain: AGENTS.md comes in, and the other waits.
         at_root = self.resolve(top)
         self.assertEqual(self.started(at_root, top), ['AGENTS.md'])
         self.assertEqual(self.names(at_root['demand'], top), ['pkg/CLAUDE.md'])
 
     def test_the_claude_md_of_the_user_does_not_turn_it_off(self):
-        # Every run has the user's own CLAUDE.md, and AGENTS.md comes in all the same.
         top = self.folder(self.work / 'u', git=True)
         self.write(top / 'AGENTS.md', 'AG\n')
         self.write(self.home / '.claude/CLAUDE.md', 'USER\n')
@@ -215,14 +193,12 @@ class AgentsMdT2(ClaudeTree):
         result = self.resolve(top)
         self.assertEqual(result['start'], [])
         self.assertEqual(self.by_path(result, top / 'AGENTS.md')['never']['reason'], 'disabled')
-        # A settings file that was not understood leaves the answer unknown, and the file where the rule puts it.
         self.write(self.home / '.claude/settings.json', '{broken')
         result = self.resolve(top)
         self.assertEqual(result['start'][0]['conditions'][0], unsure('claude-fallback'))
         self.assertFalse(result['totals']['start']['complete'])
 
     def test_the_setting_under_the_old_id_of_the_plugin_counts_and_two_that_differ_leave_it_unknown(self):
-        # cc-agents-md-setting: the plugin was `agents-md@builtin` before 2.1.285, which reads either id.
         top = self.folder(self.work / 'o', git=True)
         self.write(top / 'AGENTS.md', 'AG\n')
         self.write(top / 'CLAUDE.md', 'CL\n')
@@ -259,8 +235,6 @@ class AgentsMdT2(ClaudeTree):
 
 
 class OnDemandT3(ClaudeTree):
-    """T3: a nested CLAUDE.md and a nested rule without `paths` come in when a file of their folder is read."""
-
     def test_t3_nothing_at_the_start_and_both_on_the_first_read_of_the_folder(self):
         top = self.folder(self.work / 't3', git=True)
         self.write(top / 'pkg/CLAUDE.md', 'NESTED\n')
@@ -282,8 +256,6 @@ class OnDemandT3(ClaudeTree):
 
 
 class MemoryT4T5(ClaudeTree):
-    """T4: whose memory a folder reads. T5: what of MEMORY.md comes in, and where."""
-
     def project(self, lines=None, text=None, git=True):
         repo = self.folder(self.work / 'proj', git=git)
         self.write(repo / 'CLAUDE.md', 'ROOT5\n')
@@ -313,10 +285,8 @@ class MemoryT4T5(ClaudeTree):
         self.write(tree / '.claude/skills/a/SKILL.md', '---\nname: a\ndescription: A\n---\n')
         result = self.resolve(tree)
         self.assertEqual(self.started(result, self.home), [f'.claude/projects/{self.memory(main).parent.name}/memory/MEMORY.md'])
-        # The harness also reads names of the main checkout, which the app does not read.
         notice = next(notice for notice in result['unknown'] if notice['code'] == 'worktree-main-checkout')
         self.assertEqual(notice['paths'], [str(tree)])
-        # A notice about a folder marks no line: it stays in `unknown`.
         self.assertEqual([entry['path'] for section in context.SECTIONS for entry in result[section]
                           if any(item['code'] == 'worktree-main-checkout' for item in entry.get('conditions', ()))], [])
         self.assertFalse(result['totals']['description']['complete'])
@@ -335,7 +305,6 @@ class MemoryT4T5(ClaudeTree):
         self.assertEqual([entry['rule'] for entry in result['start']], ['memory', 'auto-memory'])
         memory = result['start'][1]
         self.assertEqual((memory['order'], memory['lines'], memory['grade'], memory['source']), (2, 250, 'observed', 'test:claude-code:T5'))
-        # The scan says where line 200 ends in bytes: the total counts only what comes in.
         kept = len(''.join(f'- M{number:03d}\n' for number in range(1, 201)).encode())
         self.assertEqual(memory['cut'], {'by': 'lines', 'limit': 200, 'scope': 'file', 'keptLines': 200, 'keptBytes': kept, 'grade': 'observed'})
         rest = self.by_path(result, memory['path'])['never']
@@ -344,7 +313,6 @@ class MemoryT4T5(ClaudeTree):
         self.assertEqual(result['totals']['start'], {'files': 2, 'bytes': 6 + kept, 'complete': True})
 
     def test_t5_200_lines_over_25000_bytes_are_cut_by_bytes(self):
-        # 250 lines of 200 bytes: the first 200 hold 40,000 bytes, so the cut in bytes is the one that holds.
         repo = self.project(text=''.join(f'{number:03d}{"x" * 196}\n' for number in range(1, 251)))
         memory = self.resolve(repo)['start'][1]
         self.assertEqual(memory['cut'], {'by': 'bytes', 'limit': 25000, 'scope': 'file', 'keptLines': None, 'keptBytes': 25000, 'grade': 'observed'})
@@ -361,7 +329,6 @@ class MemoryT4T5(ClaudeTree):
         self.assertTrue(result['totals']['start']['complete'])
 
     def test_t5_past_25000_bytes_the_index_is_cut_inside_line_36(self):
-        # The run: 40 lines of 712 bytes; B01 to B36 came in and B37 did not, so the cut fell between 24,920 and 25,632.
         repo = self.project(text=''.join(f'- B{number:02d} {"x" * 705}\n' for number in range(1, 41)))
         result = self.resolve(repo)
         memory = result['start'][1]
@@ -372,7 +339,6 @@ class MemoryT4T5(ClaudeTree):
         self.assertEqual([entry['reason'] for entry in result['never']], ['cut'])
 
     def test_t5_every_topic_is_read_on_demand_and_one_the_index_does_not_cite_says_so(self):
-        # The documentation: Claude reads the topic files on demand with its file tools; MEMORY.md only guides it.
         repo = self.project(text='- [topic](topico.md)\n')
         self.write(self.memory(repo) / 'topico.md', 'TOPIC\n')
         self.write(self.memory(repo) / 'solto.md', 'LOOSE\n')
@@ -400,12 +366,10 @@ class MemoryT4T5(ClaudeTree):
         late = self.by_path(result, self.memory(repo) / 'late.md')
         self.assertEqual(list(late), ['demand'])
         self.assertEqual((late['demand']['trigger'], late['demand']['reason']), ({'kind': 'model-decision'}, 'cited-past-cut'))
-        # The reference stays in the scan: only what comes into the session leaves it out.
         model = self.model(repo)
         self.assertTrue(any(edge['target'] == str(self.memory(repo) / 'late.md') for edge in model['edges']))
 
     def test_t5_past_the_cut_in_bytes_where_a_topic_falls_is_not_known(self):
-        # 40 lines of 712 bytes: line 36 is the last that comes in, in part; which bytes of it is not in the model.
         lines = [f'- B{number:02d} {"x" * 705}' for number in range(1, 41)]
         lines[0] = '- [first](first.md) ' + 'x' * 688
         lines[30] = '- [maybe](maybe.md) ' + 'x' * 688
@@ -432,7 +396,6 @@ class MemoryT4T5(ClaudeTree):
         self.assertEqual([(entry['rule'], entry['reason']) for entry in result['never']], [('auto-memory', 'disabled')])
 
     def test_a_project_setting_that_moves_the_memory_leaves_it_out_of_the_total(self):
-        # In a trusted project the harness reads the folder the setting names, which the app does not follow.
         repo = self.project(lines=3)
         self.write(repo / '.claude/settings.local.json', '{"autoMemoryDirectory": "/elsewhere"}')
         result = self.resolve(repo)
@@ -442,8 +405,6 @@ class MemoryT4T5(ClaudeTree):
 
 
 class SettingsT6(ClaudeTree):
-    """T6: the shared settings count at the working folder only; the local ones there and at the repository root."""
-
     def setUp(self):
         super().setUp()
         self.top = self.folder(self.work / 't6', git=True)
@@ -466,7 +427,6 @@ class SettingsT6(ClaudeTree):
         self.write(self.top / 'pkg/.claude/settings.local.json', HOOKS)
         self.assertEqual(self.config(self.top / 'pkg'), {('settings', 'pkg/.claude/settings.json'), ('local-settings', 'pkg/.claude/settings.local.json'),
                                                         ('repo-local-settings', '.claude/settings.local.json')})
-        # The local file of `pkg` does not count from `pkg/sub`, nor does any shared file.
         self.assertEqual(self.config(self.top / 'pkg/sub'), {('repo-local-settings', '.claude/settings.local.json')})
 
     def test_t6_the_settings_of_a_folder_above_the_working_one_never_come_in(self):
@@ -478,7 +438,6 @@ class SettingsT6(ClaudeTree):
         self.assertNotIn('never', self.by_path(result, self.top / '.claude/settings.local.json'))
 
     def test_a_hook_of_the_project_keeps_its_command_and_one_of_the_user_only_its_program(self):
-        # The text of a project file is the app's to show; a JSON outside the projects often holds a token.
         self.write(self.home / '.claude/settings.json', HOOKS.replace('secret-canary', 'user-canary'))
         result = self.resolve(self.top)
         entry = self.by_path(result, self.top / '.claude/settings.json')['config']
@@ -500,8 +459,6 @@ class SettingsT6(ClaudeTree):
         self.assertEqual(self.by_path(result, self.top / '.mcp.json')['config']['kind'], 'mcp')
 
     def test_the_servers_of_the_mcp_file_by_name_with_what_the_settings_decide_and_no_secret(self):
-        # cc-mcp-approvals: a rejection in any file wins; the user's approval holds; one of the project needs the
-        # folder trusted; the rest are asked for.
         servers = {name: {'command': 'npx', 'args': ['--key', 'mcp-canary'], 'env': {'TOKEN': 'mcp-canary'},
                           'headers': {'Authorization': 'Bearer mcp-canary'}, 'url': 'https://mcp-canary.example'}
                    for name in ('db', 'web', 'docs', 'shell')}
@@ -513,20 +470,15 @@ class SettingsT6(ClaudeTree):
         self.assertEqual(entry['facts'], {'mcpServers': ['db', 'web', 'docs', 'shell'], 'mcpRejected': ['shell'], 'mcpApproved': ['db'],
                                           'mcpApprovedIfTrusted': ['web'], 'mcpPending': ['docs']})
         self.assertNotIn('mcp-canary', repr(result))
-        # Every server approved by the user's settings, but the one rejected.
         self.write(self.home / '.claude/settings.json', '{"enableAllProjectMcpServers": true}')
         facts = self.by_path(self.resolve(self.top), self.top / '.mcp.json')['config']['facts']
         self.assertEqual(facts, {'mcpServers': ['db', 'web', 'docs', 'shell'], 'mcpRejected': ['shell'], 'mcpApproved': ['db', 'web', 'docs']})
-        # A system settings file, never read, may decide otherwise.
         self.write(self.managed['claude-managed'] / 'managed-settings.json', '{}')
         facts = self.by_path(self.resolve(self.top), self.top / '.mcp.json')['config']['facts']
         self.assertEqual(facts['mcpApproval'], 'unknown')
 
 
 class ContextHooks(ClaudeTree):
-    """cc-hooks-context: the plain output of a SessionStart hook comes in before the first prompt; that of
-    UserPromptSubmit, UserPromptExpansion and PostModelSwitch during the session."""
-
     def setUp(self):
         super().setUp()
         self.top = self.folder(self.work / 'hk', git=True)
@@ -546,18 +498,13 @@ class ContextHooks(ClaudeTree):
                          {'rule': 'session-start-hook', 'kind': 'hooks', 'path': str(self.top / '.claude/settings.json'), 'load': 'start',
                           'bytes': None, 'origin': 'project', 'grade': 'documented'})
         self.assertEqual(hook['hook'], {'event': 'SessionStart', 'matcher': '', 'program': 'node', 'command': 'node .claude/hooks/context.js --since 7d'})
-        # The user's hook runs on `resume` only: not at the start of a new session.
         self.assertEqual([entry['rule'] for entry in result['start']], ['memory', 'session-start-hook'])
         self.assertEqual(result['totals']['start'], {'files': 1, 'bytes': 2, 'complete': False})
         notice = next(notice for notice in result['unknown'] if notice['code'] == 'hook-output')
         self.assertEqual(notice['paths'], [str(self.top / '.claude/settings.json')])
-        # The audit counts files only.
         self.assertNotIn('session-start-hook', repr(context.harness.always_loaded(self.model(self.top))))
 
     def test_a_session_start_matcher_is_a_list_of_names_and_a_regular_expression_is_never_evaluated(self):
-        """As Claude Code documents its matchers: none or `*` holds for every session; one of only letters, digits,
-        `_`, `-`, spaces, `,` and `|` is a list of exact names; any other is a regular expression, which stays
-        unknown: its line is conditional, and the text of the file is never compiled."""
         holds = ('', '*', 'startup', 'startup|resume', 'resume, startup', ' clear | startup ', 'compact,fork|startup')
         not_at_start = ('resume', 'resume|clear', 'compact, fork', 'start', 'startup-x', 'STARTUP', '|', ' , ')
         unknown = ('^startup$', 'start.*', 'resume.*', '(startup)', 'startup\tresume', 'startup;resume', '((((((.*)*)*)*)*)*)*x',
@@ -585,8 +532,6 @@ class ContextHooks(ClaudeTree):
 
 
 class StyleT7(ClaudeTree):
-    """T7: only the selected output style comes in, in the system prompt."""
-
     def setUp(self):
         super().setUp()
         self.top = self.folder(self.work / 't7', git=True)
@@ -611,7 +556,6 @@ class StyleT7(ClaudeTree):
         self.assertEqual({entry['reason'] for entry in result['never']}, {'not-selected'})
 
     def test_a_style_named_by_the_local_settings_is_inferred_and_one_of_the_user_is_found_by_its_file_name(self):
-        # Only the hooks of the local settings are confirmed by a run (T6): the style they name is inferred.
         self.write(self.top / '.claude/settings.local.json', '{"outputStyle": "plain"}')
         self.write(self.home / '.claude/output-styles/plain.md', 'PLAIN\n')
         result = self.resolve(self.top)
@@ -619,7 +563,6 @@ class StyleT7(ClaudeTree):
         self.assertEqual((style['rule'], style['origin'], style['layer'], style['grade']), ('user-output-style', 'user', 'system', 'inferred'))
 
     def test_of_two_styles_with_the_selected_name_the_nearest_comes_in(self):
-        # cc-output-style-file: the closest wins on a name clash, and the project beats the user.
         self.write(self.top / '.claude/settings.json', '{"outputStyle": "terse"}')
         self.write(self.top / '.claude/output-styles/terse.md', '---\nname: terse\n---\nPROJECT\n')
         self.write(self.home / '.claude/output-styles/terse.md', '---\nname: terse\n---\nUSER\n')
@@ -627,12 +570,10 @@ class StyleT7(ClaudeTree):
         self.assertEqual(self.started(result, self.top), ['.claude/output-styles/terse.md', 'CLAUDE.md'])
         user = self.by_path(result, self.home / '.claude/output-styles/terse.md')['never']
         self.assertEqual((user['reason'], user['maskedBy']), ('masked', str(self.top / '.claude/output-styles/terse.md')))
-        # From a folder below, its own style wins over the root's.
         self.write(self.top / 'pkg/.claude/settings.json', '{"outputStyle": "terse"}')
         self.write(self.top / 'pkg/.claude/output-styles/other.md', '---\nname: terse\n---\nPKG\n')
         result = self.resolve(self.top / 'pkg', self.top)
         self.assertEqual([entry['path'] for entry in result['start'] if entry.get('layer') == 'system'], [str(self.top / 'pkg/.claude/output-styles/other.md')])
-        # A nearer style whose name the reader could not read leaves the one that comes in unknown.
         self.write(self.top / 'pkg/.claude/output-styles/other.md', '---\nname: terse\nname: plain\n---\nPKG\n')
         result = self.resolve(self.top / 'pkg', self.top)
         root = self.by_path(result, self.top / '.claude/output-styles/terse.md')['start']
@@ -640,8 +581,6 @@ class StyleT7(ClaudeTree):
 
 
 class SkillsT8(ClaudeTree):
-    """T8: a skill comes in by its description; one of a folder below, when a file of that folder is read."""
-
     def setUp(self):
         super().setUp()
         self.top = self.folder(self.work / 't8', git=True)
@@ -690,7 +629,6 @@ class OtherRules(ClaudeTree):
                                  str(self.top / '.claude/agents/bare.md'): ('no-name', None)})
 
     def test_an_agent_without_a_name_is_skipped_and_masks_no_other(self):
-        # cc-agent-project: the identity comes only from `name`; a file without it is skipped.
         self.write(self.top / '.claude/agents/reviewer.md', '---\ndescription: No name\n---\n')
         self.write(self.home / '.claude/agents/mine.md', '---\nname: reviewer\ndescription: Reviews\n---\n')
         result = self.resolve(self.top)
@@ -709,7 +647,6 @@ class OtherRules(ClaudeTree):
         demand = {entry['rule']: entry for entry in result['demand']}
         self.assertEqual(demand['subagent-memory']['trigger'], {'kind': 'invoke'})
         self.assertEqual(demand['local-subagent-memory']['origin'], 'local')
-        # A rule of the user with `paths` is matched from the working folder.
         self.assertEqual(demand['user-path-rules']['trigger'], {'kind': 'paths', 'patterns': ['docs/**'], 'base': str(self.top)})
         self.assertEqual([(entry['rule'], entry['order']) for entry in result['start']], [('user-rules', 1)])
 
@@ -721,7 +658,6 @@ class OtherRules(ClaudeTree):
         policy = result['start'][0]
         self.assertEqual((policy['rule'], policy['origin'], policy['node'], policy['bytes'], policy['lines'], policy['order']),
                          ('managed-memory', 'managed', None, 7, None, 1))
-        # What it imports is not known.
         self.assertFalse(result['totals']['start']['complete'])
         settings = self.by_path(result, self.managed['claude-managed'] / 'managed-settings.json')['config']
         self.assertEqual((settings['node'], settings.get('facts')), (None, None))
@@ -739,7 +675,6 @@ class OtherRules(ClaudeTree):
         notice, = self.resolve(self.top, model=model, name='antigravity')['unknown']
         self.assertEqual((notice['code'], notice['paths'], notice['message'].params), ('external-refused', [str(self.home / '.gemini')], {'reason': 'not-a-folder'}))
         self.assertEqual(notice['message'], 'A folder outside the project was not read (not-a-folder).')
-        # What the folder would give is not known: the user's files may be missing from every section.
         self.assertFalse(self.resolve(self.top, model=model, name='antigravity')['totals']['start']['complete'])
 
     def test_an_excluded_file_never_comes_in(self):
@@ -749,7 +684,6 @@ class OtherRules(ClaudeTree):
         result = self.resolve(self.top / 'pkg', self.top)
         self.assertEqual(self.started(result, self.top), ['pkg/CLAUDE.md'])
         self.assertEqual([(entry['path'], entry['reason']) for entry in result['never']], [(str(self.top / 'CLAUDE.md'), 'excluded')])
-        # A pattern with braces is not evaluated: nothing is known to be in.
         self.write(self.top / 'pkg/.claude/settings.json', '{"claudeMdExcludes": ["**/{a,b}/CLAUDE.md"]}')
         states = {entry['conditions'][0]['state'] for entry in self.resolve(self.top / 'pkg', self.top)['start']}
         self.assertEqual(states, {'unknown'})
@@ -765,7 +699,6 @@ class OtherRules(ClaudeTree):
         self.assertEqual(result['start'][2]['via']['importedBy'], str(self.top / 'docs/h1.md'))
         self.assertEqual([entry.get('conditions') for entry in result['start'][4:]], [None, [unsure('import-approval')]])
         self.assertFalse(result['totals']['start']['complete'])
-        # Without the import that waits, the start is complete: a missing target is left out, as the harness leaves it.
         self.write(self.top / 'CLAUDE.md', 'C\n@docs/h4.md\n@missing.md\n')
         result = self.resolve(self.top)
         self.assertEqual(self.started(result, self.top), ['CLAUDE.md', 'docs/h4.md', 'docs/h5.md'])
@@ -775,15 +708,12 @@ class OtherRules(ClaudeTree):
         self.write(self.home / '.claude/CLAUDE.md', 'U\n@rules/always.md\n@~/notes/private.md\n')
         self.write(self.home / '.claude/rules/always.md', 'r\n')
         result = self.resolve(self.top)
-        # The file outside the scan is named, with no size: it may be there.
         self.assertEqual(self.started(result, self.home), ['.claude/CLAUDE.md', 'notes/private.md', '.claude/rules/always.md'])
-        # The rule is already a start file of its own: it is not listed twice.
         self.assertEqual([entry['rule'] for entry in result['start']], ['user-memory', 'import', 'user-rules'])
         self.assertEqual((result['start'][1]['bytes'], result['start'][1].get('conditions')), (None, None))
         self.assertFalse(result['totals']['start']['complete'])
 
     def test_an_import_of_the_project_outside_the_scan_comes_in_with_its_approval_unknown(self):
-        # cc-import-approval: an import of a project file that resolves outside the working folder waits for an approval.
         self.write(self.top / 'CLAUDE.md', 'C\n@~/.claude/shop-prefs.md\n')
         self.write(self.home / '.claude/shop-prefs.md', 'P\n')
         result = self.resolve(self.top)
@@ -794,7 +724,6 @@ class OtherRules(ClaudeTree):
         self.assertEqual(result['totals']['start'], {'files': 1, 'bytes': len('C\n@~/.claude/shop-prefs.md\n'), 'complete': False})
 
     def test_an_import_that_waits_for_an_approval_stays_out_of_the_total(self):
-        # In a subfolder, the root file's import resolves outside the working folder: declined, it never comes in.
         self.write(self.top / 'CLAUDE.md', 'C\n@AGENTS.md\n')
         self.write(self.top / 'AGENTS.md', 'A' * 1000 + '\n')
         self.write(self.top / 'web/CLAUDE.md', 'W\n')
@@ -802,13 +731,11 @@ class OtherRules(ClaudeTree):
         self.assertEqual(self.started(result, self.top), ['CLAUDE.md', 'AGENTS.md', 'web/CLAUDE.md'])
         self.assertEqual(result['start'][1]['conditions'], [unsure('import-approval')])
         self.assertEqual(result['totals']['start'], {'files': 2, 'bytes': len('C\n@AGENTS.md\n') + len('W\n'), 'complete': False})
-        # At the root the same import needs no approval: it counts, and the total is whole.
         result = self.resolve(self.top)
         self.assertIsNone(result['start'][1].get('conditions'))
         self.assertEqual(result['totals']['start'], {'files': 2, 'bytes': len('C\n@AGENTS.md\n') + 1001, 'complete': True})
 
     def test_an_import_the_reader_finds_by_another_step_does_not_enter_and_says_where_it_points(self):
-        # cc-memory: a relative import resolves from the file that imports it; the reader also finds it from the root.
         self.write(self.top / 'CLAUDE.md', 'C\n@docs/style.md\n')
         self.write(self.top / 'docs/style.md', 'S\n@docs/naming.md\n@gone.md\n')
         self.write(self.top / 'docs/naming.md', 'N\n')
@@ -818,16 +745,13 @@ class OtherRules(ClaudeTree):
         self.assertEqual(list(row), ['never'])
         self.assertEqual((row['never']['reason'], row['never']['pointsTo'], row['never']['bytes']),
                          ('import-elsewhere', str(self.top / 'docs/docs/naming.md'), 2))
-        # A target that exists nowhere is left out, as the harness leaves it.
         self.assertEqual([entry['reason'] for entry in result['never']], ['import-elsewhere'])
-        # Imported from where it lies by another file, it enters, and the row is gone.
         self.write(self.top / 'CLAUDE.md', 'C\n@docs/style.md\n@docs/naming.md\n')
         result = self.resolve(self.top)
         self.assertEqual(self.started(result, self.top), ['CLAUDE.md', 'docs/style.md', 'docs/naming.md'])
         self.assertEqual(result['never'], [])
 
     def test_the_note_on_mcp_servers_names_both_scopes_kept_in_claude_json(self):
-        # cc-mcp, installation scopes: the user's servers and each project's local ones live in ~/.claude.json.
         self.write(self.top / 'CLAUDE.md', 'C\n')
         note = next(item['message'] for item in self.resolve(self.top)['notes'] if item['code'] == 'user-mcp')
         self.assertIn("~/.claude.json, the user's and each project's local ones, are not", note)
@@ -839,7 +763,6 @@ class OtherRules(ClaudeTree):
         model['stats']['conventions']['facts']['truncated'] = [str(self.top)]
         totals = self.resolve(self.top, model=model)['totals']
         self.assertEqual({section: total['complete'] for section, total in totals.items()}, {'start': False, 'description': False, 'demand': False})
-        # A folder of the chain listed in part does the same.
         model = self.model(self.top)
         next(node for node in model['nodes'] if node['id'] == str(self.top))['listing'] = 'partial'
         self.assertFalse(self.resolve(self.top, model=model)['totals']['description']['complete'])
@@ -851,6 +774,5 @@ class OtherRules(ClaudeTree):
         for key in ('bases', 'memory', 'managed', 'aboveUnread', 'unknown', 'repository'):
             del facts[key]
         result = self.resolve(self.top, model=model)
-        # The user's settings are not read: they count as their default, and the result says so once.
         self.assertEqual(result['start'][0]['conditions'][0], {'code': 'claude-fallback', 'state': 'met'})
         self.assertEqual([item['code'] for item in result['unknown']], ['user-settings-default'])

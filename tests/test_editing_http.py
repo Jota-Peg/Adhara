@@ -1,9 +1,3 @@
-"""Editing permission and routes over HTTP (server/main.py, server/workspace.py, server/editing.py).
-
-Every filesystem is a disposable temporary: HOME is a folder inside the fixture, the
-protection variable is removed and both state directories are temporaries, so no real
-directory of the user is read or written. The server runs in a thread of the test process.
-"""
 import errno
 import fcntl
 import gzip
@@ -39,7 +33,6 @@ from tests.server_pack import english, portuguese
 
 TOKEN = 'token-sintetico-de-teste'
 ROUTES = ['/api/edit/enable', '/api/edit/disable', '/api/edit/read', '/api/edit/save']
-# The frozen contract: every code an edit route may answer, by status.
 CODES = {403: {'session', 'edit-not-granted', 'protected', 'app-state'},
          409: {'conflict', 'missing', 'folder-changed', 'unconfirmed'},
          413: {'too-large'},
@@ -66,7 +59,6 @@ class Fixture:
         self.state = self.base / 'state'
         configure_state_dir(self.state)
         self.addCleanup(configure_state_dir, None)
-        # The request log goes to stderr: kept here, both to keep the output clean and to inspect it.
         self.log = io.StringIO()
         stderr = patch('sys.stderr', new=self.log)
         stderr.start()
@@ -88,7 +80,6 @@ class Fixture:
         self.serve(self.ws)
 
     def serve(self, workspace):
-        """(Re)start the server on `workspace`: a restart of the app is a new Workspace from the same state."""
         if self.server is not None:
             self.stop()
         self.ws = workspace
@@ -119,7 +110,6 @@ class Fixture:
             connection.close()
 
     def claimed(self, route, length):
-        """A POST that announces `length` bytes and sends none: the server must answer without reading them."""
         connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=30)
         try:
             connection.putrequest('POST', route)
@@ -150,8 +140,6 @@ class Fixture:
         return self.call('/api/edit/save', {'path': str(path), 'baseSha256': base or sha(path.read_bytes()), 'text': text})
 
     def assertRefusal(self, answer, status, code):
-        """An edit refusal: the status of its code, exactly `{error, code}` (and `errorPhrase`, the phrase of a
-        sentence made with parameters, which reads as the sentence), a sentence, no technical text."""
         got, body = answer
         self.assertEqual((got, body.get('code')), (status, code), body)
         self.assertEqual(set(body) - {'errorPhrase'}, {'error', 'code'})
@@ -175,7 +163,7 @@ class GrantTests(Fixture, unittest.TestCase):
         (self.home / '.local/share/adhara/state').mkdir(parents=True)
         note = legacy / 'LEIA.md'
         note.write_text('# Leia\n')
-        folder = legacy.parent  # The folder of 1.0.0 opened as a project: it can be granted, its state cannot.
+        folder = legacy.parent
         (folder / 'AGENTS.md').write_text('# 1.0.0\n[Leia](state/LEIA.md)\n')
         self.ws.open(str(folder))
         self.ws.enable_editing(str(folder))
@@ -238,7 +226,6 @@ class GrantTests(Fixture, unittest.TestCase):
         self.assertEqual(self.disable(), (200, {'editing': {}}))
         self.assertRefusal(self.save('# Depois de desligar\n'), 403, 'edit-not-granted')
         self.assertEqual(self.doc.read_bytes(), b'# Guia\n\nTexto novo.\n')
-        # Disabling what is disabled is not an error, and writes nothing.
         state = self.ws.state_file.read_bytes()
         self.assertEqual(self.disable(), (200, {'editing': {}}))
         self.assertEqual(self.disable(self.base / 'nunca-aberto'), (200, {'editing': {}}))
@@ -255,7 +242,7 @@ class GrantTests(Fixture, unittest.TestCase):
     def test_disabled_in_another_connection_refuses_the_next_save(self):
         self.enable()
         status, read = self.read()
-        self.assertEqual(self.disable()[0], 200)  # Another window.
+        self.assertEqual(self.disable()[0], 200)
         self.assertRefusal(self.save('# Meu texto\n', base=read['sha256']), 403, 'edit-not-granted')
         self.assertEqual(self.doc.read_bytes(), b'# Guia\n\nTexto.\n')
 
@@ -267,14 +254,12 @@ class GrantTests(Fixture, unittest.TestCase):
         self.serve(Workspace(self.state))
         self.assertGranted(self.loja)
         self.assertEqual(self.read()[0], 200)
-        # Closed: no longer shown (only opened roots are), still stored, and back when reopened.
         self.call('/api/close', {'path': str(self.loja)})
         self.assertEqual(self.snapshot()['editing'], {})
         self.assertIn(str(self.loja), json.loads(self.ws.state_file.read_text())['editing'])
         self.call('/api/open', {'path': str(self.loja)})
         self.assertGranted(self.loja)
         self.assertEqual(self.read()[0], 200)
-        # Forgotten: erased.
         self.call('/api/close', {'path': str(self.loja)})
         self.assertEqual(self.call('/api/forget', {'path': str(self.loja)})[0], 200)
         self.assertNotIn('editing', json.loads(self.ws.state_file.read_text()))
@@ -305,13 +290,11 @@ class GrantTests(Fixture, unittest.TestCase):
             with self.subTest(protected=entry), patch.dict(os.environ, {ENVIRONMENT: str(entry)}):
                 message = self.assertRefusal(self.enable(), 403, 'protected')
                 self.assertTrue(message.endswith(editing.PROTECTED_TRADE), message)
-        # A broken configuration is not "this project is on the list": no trade text.
         with patch.dict(os.environ, {ENVIRONMENT: 'relativo/caminho'}):
             message = self.assertRefusal(self.enable(), 403, 'protected')
             self.assertNotIn(editing.PROTECTED_TRADE, message)
         self.assertEqual(self.ws.state_file.read_bytes(), state)
         self.assertEqual(self.snapshot()['editing'], {})
-        # A protected folder inside the root: the root can be granted, the files of that folder are refused one by one.
         with patch.dict(os.environ, {ENVIRONMENT: str(self.loja / 'docs')}):
             self.assertEqual(self.enable()[0], 200)
             self.assertRefusal(self.read(), 403, 'protected')
@@ -325,7 +308,6 @@ class GrantTests(Fixture, unittest.TestCase):
                 message = self.assertRefusal(self.enable(root), 403, 'edit-not-granted')
                 self.assertEqual(message, editing.WIDE)
                 self.call('/api/close', {'path': str(root)})
-        # A grant written into the state by hand (or by a version without this rule) is never honored.
         self.call('/api/open', {'path': str(self.home)})
         info = os.stat(self.home)
         state = json.loads(self.ws.state_file.read_text())
@@ -338,7 +320,7 @@ class GrantTests(Fixture, unittest.TestCase):
     def test_another_folder_at_the_same_path_does_not_inherit_the_grant(self):
         self.enable()
         self.loja.rename(self.base / 'loja-antiga')
-        shutil.copytree(self.base / 'loja-antiga', self.loja)  # A new clone at the same path, same files.
+        shutil.copytree(self.base / 'loja-antiga', self.loja)
         self.assertEqual(self.call('/api/refresh', {})[0], 200)
         self.assertEqual(self.snapshot()['editing'], {})
         self.assertEqual(self.assertRefusal(self.read(), 403, 'edit-not-granted'), editing.CHANGED)
@@ -346,7 +328,6 @@ class GrantTests(Fixture, unittest.TestCase):
         self.assertEqual(self.doc.read_bytes(), b'# Guia\n\nTexto.\n')
         self.assertEqual(self.enable()[0], 200)
         self.assertEqual(self.read()[0], 200)
-        # Gone from disk, still opened until the next reading: refused, and the snapshot stops showing the grant.
         shutil.rmtree(self.loja)
         self.assertEqual(self.snapshot()['editing'], {})
         self.assertIn('no longer exists', self.assertRefusal(self.read(), 403, 'edit-not-granted'))
@@ -362,16 +343,13 @@ class GrantTests(Fixture, unittest.TestCase):
         self.assertEqual(self.enable(self.inner)[0], 200)
         self.assertGranted(self.loja, self.inner)
         self.assertEqual(self.save('# Regras novas\n', self.rule)[0], 200)
-        # Each grant is its own: disabling the outer root leaves the nested one enabled.
         self.disable(self.loja)
         self.assertRefusal(self.read(), 403, 'edit-not-granted')
         self.assertEqual(self.read(self.rule)[0], 200)
-        # Closed, the nested project's files belong to the outer root again and follow its grant.
         self.disable(self.inner)
         self.enable(self.loja)
         self.call('/api/close', {'path': str(self.inner)})
         self.assertEqual(self.read(self.rule)[0], 200)
-        # Reopened, the nested project decides again.
         self.call('/api/open', {'path': str(self.inner)})
         self.assertRefusal(self.read(self.rule), 403, 'edit-not-granted')
 
@@ -395,7 +373,6 @@ class GrantTests(Fixture, unittest.TestCase):
         self.assertIn('An invalid editing permission in the saved state was ignored.', restored.restore_errors)
         self.assertEqual([portuguese(text) for text in restored.restore_errors], ['Uma permissão de edição inválida no estado salvo foi ignorada.'])
         self.assertNotIn('editing', restored.state)
-        # Well formed, but for another folder than the one at that path: kept as it is, never honored.
         state['editing'] = {str(self.loja): {**valid, 'ino': info.st_ino + 1}}
         self.ws.state_file.write_text(json.dumps(state))
         self.serve(Workspace(self.state))
@@ -435,7 +412,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         self.assertEqual(self.doc.read_bytes(), before)
         self.assertEqual(self.ws.state_file.read_bytes(), state)
         self.assertGranted(self.loja)
-        # The routes that existed answer the same code.
         self.assertEqual(self.call('/api/workspace', method='GET', token='outro-token')[1]['code'], 'session')
         self.assertEqual(self.call('/api/refresh', {}, token='outro-token')[1]['code'], 'session')
 
@@ -448,7 +424,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
                     status, answer = self.call(route, raw=raw, headers=headers)
                     self.assertEqual(status, 400)
                     self.assertIn('error', answer)
-        # Above 2 MiB a save is refused before its body is read; the other routes keep 256,000 bytes.
         self.assertEqual(self.claimed('/api/edit/save', 2 * 1024 * 1024 + 1),
                          (413, {'error': editing.MESSAGES['too-large'], 'code': 'too-large'}))
         for route in ROUTES[:3]:
@@ -457,14 +432,12 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
                 self.assertEqual(status, 400)
                 self.assertIn('too large', answer['error'])
         self.assertEqual(self.doc.read_bytes(), before)
-        # Between the two limits, a save: 256 KiB of a control character, which JSON escapes as six bytes.
         text = '\x01' * editing.MAX_BYTES
         payload = json.dumps({'path': str(self.doc), 'baseSha256': sha(before), 'text': text}).encode()
         self.assertTrue(256000 < len(payload) < 2 * 1024 * 1024, len(payload))
         status, saved = self.call('/api/edit/save', raw=payload)
         self.assertEqual((status, saved['bytes']), (200, editing.MAX_BYTES))
         self.assertEqual(self.doc.read_bytes(), text.encode())
-        # One character more fits the body and not the core: too large after decoding.
         payload = json.dumps({'path': str(self.doc), 'baseSha256': saved['sha256'], 'text': text + 'x'}).encode()
         self.assertRefusal(self.call('/api/edit/save', raw=payload), 413, 'too-large')
         self.assertEqual(self.doc.read_bytes(), text.encode())
@@ -525,13 +498,12 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
                 self.assertEqual((self.loja / name).read_bytes(), data)
 
     def test_unconfirmed_answers_the_message_of_the_core_as_it_is(self):
-        """A cleaner removes the temporary right before the rename: the outcome is unknown, never "nothing saved"."""
         self.enable()
         status, read = self.read()
         folder, real_resolve, removed = self.doc.parent, pathlib.Path.resolve, []
         def cleaner(path, *args, **kwargs):
             result = real_resolve(path, *args, **kwargs)
-            if str(path) == str(folder):  # Step 21, the last call before the rename.
+            if str(path) == str(folder):
                 for name in os.listdir(folder):
                     if name.startswith('.aae-edit-'):
                         os.unlink(folder / name)
@@ -547,7 +519,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
                                           'Read the file again before saving again. The temporary file of this save was named '
                                           f'{removed[0]}; if it is still in the folder, it was not deleted.')
         self.assertNotIn('Nothing was saved', answer['error'])
-        # The sentence comes with its phrase, and a Portuguese interface words it as the server did before.
         self.assertEqual(english(answer['errorPhrase']), answer['error'])
         self.assertEqual(answer['errorPhrase']['params'], {'cause': os.strerror(errno.ENOENT), 'temporary': removed[0]})
         said = portuguese(answer['error'], answer['errorPhrase'])
@@ -560,11 +531,10 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
     def hold_folder(self):
         held = os.open(self.doc.parent, os.O_RDONLY | os.O_DIRECTORY)
         self.addCleanup(os.close, held)
-        fcntl.flock(held, fcntl.LOCK_EX)  # Another program, or another instance of the app.
+        fcntl.flock(held, fcntl.LOCK_EX)
         return held
 
     def saving(self, text, base, outcome):
-        """A save in a thread; appends `(answer, seconds)` to `outcome`."""
         def run():
             started = time.monotonic()
             answer = self.save(text, base=base)
@@ -574,7 +544,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         return worker
 
     def test_a_save_waiting_for_a_held_folder_never_holds_the_other_routes(self):
-        """Six saves on a folder another program holds do not stall GET /api/workspace."""
         self.enable()
         status, read = self.read()
         self.hold_folder()
@@ -594,7 +563,7 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         for answer, seconds in outcome:
             self.assertEqual(self.assertRefusal(answer, 400, 'write-failed'), editing.BUSY)
             self.assertGreaterEqual(seconds, 1.0)
-            self.assertLess(seconds, 2.5)  # Each save has its own budget; one after the other would take six seconds.
+            self.assertLess(seconds, 2.5)
         self.assertEqual(self.doc.read_bytes(), b'# Guia\n\nTexto.\n')
 
     def test_a_folder_released_while_a_save_waits_is_saved(self):
@@ -612,20 +581,19 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         self.assertEqual(self.doc.read_text(), '# Depois da espera\n')
 
     def test_every_attempt_of_a_waiting_save_checks_everything_again(self):
-        """What changes between two attempts counts: nothing checked before the wait is used after it."""
         self.enable()
         status, read = self.read()
         held = self.hold_folder()
         outcome = []
         worker = self.saving('# Sem permissão\n', read['sha256'], outcome)
         time.sleep(0.2)
-        self.assertEqual(self.disable()[0], 200)  # Another window, while the save waits.
+        self.assertEqual(self.disable()[0], 200)
         worker.join(30)
         self.assertRefusal(outcome.pop()[0], 403, 'edit-not-granted')
         self.enable()
         worker = self.saving('# Base velha\n', read['sha256'], outcome)
         time.sleep(0.2)
-        self.doc.write_bytes(b'# Outro programa\n')  # Another program writes, and the app reads again.
+        self.doc.write_bytes(b'# Outro programa\n')
         self.assertEqual(self.call('/api/refresh', {})[0], 200)
         fcntl.flock(held, fcntl.LOCK_UN)
         worker.join(30)
@@ -633,7 +601,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         self.assertEqual(self.doc.read_bytes(), b'# Outro programa\n')
 
     def test_a_temporary_swapped_before_the_rename_is_never_a_success(self):
-        """Another program renames its own file over the temporary: the save is refused, not reported with the wrong hash."""
         self.enable()
         status, read = self.read()
         real_replace = os.replace
@@ -650,7 +617,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         self.assertEqual(self.doc.read_bytes(), b'ALHEIO\n')
 
     def test_a_temporary_with_a_second_name_outside_the_project_is_never_a_success(self):
-        """A hard link of the temporary in a folder outside the project is refused."""
         self.enable()
         status, read = self.read()
         outside = self.base / 'fora'
@@ -663,10 +629,9 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
             answer = self.save('# Meu texto\n', base=read['sha256'])
         self.assertEqual(self.assertRefusal(answer, 409, 'unconfirmed'), editing.LANDING_UNCONFIRMED)
         self.assertEqual(self.doc.stat().st_nlink, 2)
-        self.assertRefusal(self.read(), 400, 'hardlink')  # The save already announced what the next read says.
+        self.assertRefusal(self.read(), 400, 'hardlink')
 
     def test_a_waiting_save_backs_off_within_the_same_total_budget(self):
-        """On a fake clock: the interval grows up to 250 ms, the budget stays the same, fewer attempts."""
         self.enable()
         self.hold_folder()
         base = sha(self.doc.read_bytes())
@@ -690,13 +655,12 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         self.assertAlmostEqual(sum(slept), editing.LOCK_WAIT, places=6)
         self.assertAlmostEqual(attempts[-1] - attempts[0], editing.LOCK_WAIT, places=6)
         self.assertTrue(20 <= len(attempts) <= 25, len(attempts))
-        with patch.object(editing, 'LOCK_RETRY_MAX', editing.LOCK_RETRY):  # A fixed interval, without backoff.
+        with patch.object(editing, 'LOCK_RETRY_MAX', editing.LOCK_RETRY):
             fixed = len(run()[1])
         self.assertGreater(fixed, 4 * len(attempts))
         self.assertEqual(self.doc.read_bytes(), b'# Guia\n\nTexto.\n')
 
     def test_a_text_that_starts_with_a_bom_is_refused(self):
-        """A leading U+FEFF does not put a permanent BOM on a file without one."""
         self.enable()
         status, read = self.read()
         self.assertIn('BOM', self.assertRefusal(self.save('﻿x\n', base=read['sha256']), 400, 'invalid-text'))
@@ -704,7 +668,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         self.assertFalse(self.read()[1]['bom'])
 
     def test_a_path_that_cannot_be_a_file_is_not_in_workspace_even_without_a_grant(self):
-        """Without a grant these are refused with a code other than `edit-not-granted`, which would offer to enable editing."""
         self.call('/api/open', {'path': str(self.inner)})
         for path in ['docs/guia.md', '/' + str(self.doc), str(self.loja), str(self.inner), f'{self.loja}/',
                      str(self.base / 'fora.md')]:
@@ -714,7 +677,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         self.assertRefusal(self.read(), 403, 'edit-not-granted')
 
     def test_the_snapshot_shows_no_grant_whose_editing_is_refused_now(self):
-        """Protected after the grant, through an alias, by a broken list, or a grant written by hand."""
         self.enable()
         alias = self.base / 'atalho'
         alias.symlink_to(self.loja, target_is_directory=True)
@@ -724,7 +686,7 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
                 self.assertRefusal(self.read(), 403, 'protected')
         self.assertGranted(self.loja)
         with patch.dict(os.environ, {ENVIRONMENT: str(self.loja / 'docs')}):
-            self.assertGranted(self.loja)  # Only a folder inside is protected: its files are refused one by one.
+            self.assertGranted(self.loja)
         self.call('/api/open', {'path': str(self.inner)})
         info = os.stat(self.inner)
         state = json.loads(self.ws.state_file.read_text())
@@ -737,7 +699,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         self.assertGranted(self.loja, self.inner)
 
     def abandon(self, route, body):
-        """Send a request and go away with a reset, without reading the answer."""
         raw = json.dumps(body).encode()
         sock = socket.create_connection(('127.0.0.1', self.server.server_port), timeout=10)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('ii', 1, 0))
@@ -746,7 +707,6 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         return sock
 
     def test_a_client_that_goes_away_leaves_no_traceback_nor_paths_in_the_log(self):
-        """The client resets the connection while the edit route works."""
         self.call('/api/open', {'path': str(self.inner)})
         self.enable()
         entered, go = threading.Event(), threading.Event()
@@ -757,10 +717,10 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
                 return function(*args, **kwargs)
             return call
         full = StateWriteError(self.state, OSError(errno.ENOSPC, os.strerror(errno.ENOSPC)))
-        cases = [('/api/edit/read', {'path': str(self.rule)}),  # a refusal whose message names both roots
-                 ('/api/edit/read', {'path': str(self.doc)}),  # an answer with the document
-                 ('/api/edit/save', {'path': str(self.doc), 'baseSha256': '0' * 64, 'text': '# x\n'}),  # conflict
-                 ('/api/edit/enable', {'root': str(self.inner)})]  # the state cannot be written: names the state folder
+        cases = [('/api/edit/read', {'path': str(self.rule)}),
+                 ('/api/edit/read', {'path': str(self.doc)}),
+                 ('/api/edit/save', {'path': str(self.doc), 'baseSha256': '0' * 64, 'text': '# x\n'}),
+                 ('/api/edit/enable', {'root': str(self.inner)})]
         with patch.object(editing, 'granting_root', slow(editing.granting_root)), \
                 patch.object(editing, 'grant', slow(editing.grant)), patch.object(self.ws, 'save', side_effect=full):
             for count, (route, body) in enumerate(cases, 1):
@@ -813,13 +773,10 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
                     data = gzip.decompress(data)
                 self.assertNotIn(marker.encode(), data, path.name)
                 checked += 1
-        self.assertGreaterEqual(checked, 2)  # workspace.json and the saved reference at least.
+        self.assertGreaterEqual(checked, 2)
 
 
 class ListBaseHTTPTests(Fixture, unittest.TestCase):
-    """Editing the files the harnesses read outside the projects, by the base of each list (`model.external`), over
-    the routes. A project inside HOME brings the user's folder of Claude Code, its memory and the folder above it."""
-
     def setUp(self):
         super().setUp()
         for name, value in (('CEILING', str(self.base)),
@@ -852,7 +809,6 @@ class ListBaseHTTPTests(Fixture, unittest.TestCase):
         return self.call(f'/api/content?path={quote(str(path), safe="")}', method='GET')
 
     def assertWithheld(self, answer):
-        """The content route keeps the text of a file of a list that is not Markdown, with the code the interface reads."""
         self.assertEqual(answer, (403, {'error': 'Outside the open projects, only the text of Markdown files is shown.', 'code': 'external-config'}))
 
     def bases(self):
@@ -872,26 +828,21 @@ class ListBaseHTTPTests(Fixture, unittest.TestCase):
         self.assertEqual((status, read['text']), (200, '# Usuario\n'))
         self.assertEqual(self.save('# Usuario novo\n', self.user, base=read['sha256'])[0], 200)
         self.assertEqual(self.user.read_text(), '# Usuario novo\n')
-        # The settings of the user: valid JSON is saved; a text that breaks it is refused, and the file stays.
         self.assertEqual(self.save('{\n  "a": 2\n}\n', self.settings)[0], 200)
         self.assertRefusal(self.save('{\n  "a": 2\n  "b": 3\n}\n', self.settings), 400, 'invalid-json')
         self.assertEqual(self.settings.read_text(), '{\n  "a": 2\n}\n')
-        # Under the granted base, only what its list gave.
         for path in (self.unlisted, self.secret, self.claude / 'ausente.md'):
             with self.subTest(path=path):
                 self.assertRefusal(self.read(path), 400, 'not-in-workspace')
                 self.assertRefusal(self.save('# Nao\n', path, base='0' * 64), 400, 'not-in-workspace')
         self.assertEqual(self.unlisted.read_text(), '# Notas\n')
-        # The memory is its own base: the permission of `~/.claude` does not reach it.
         self.assertIn(str(self.memory), self.assertRefusal(self.save('# Memoria nova\n', self.index), 403, 'edit-not-granted'))
         self.assertEqual(self.enable(self.memory)[0], 200)
         self.assertEqual(self.save('# Memoria nova\n', self.index)[0], 200)
         self.assertEqual(self.index.read_text(), '# Memoria nova\n')
-        # Codex's config.toml is read-only, with editing on in its base, and its text is never served.
         self.assertEqual(self.enable(self.codex)[0], 200)
         self.assertRefusal(self.read(self.config), 400, 'not-editable-type')
         self.assertWithheld(self.content(self.config))
-        # The permissions survive a restart, and each one leaves alone.
         self.serve(Workspace(self.state))
         self.assertGranted(self.claude, self.memory, self.codex)
         self.assertEqual(self.disable(self.claude)[0], 200)
@@ -899,8 +850,6 @@ class ListBaseHTTPTests(Fixture, unittest.TestCase):
         self.assertEqual(self.save('# Memoria de novo\n', self.index)[0], 200)
 
     def test_a_permission_holds_only_for_the_kind_of_folder_it_was_given_to(self):
-        """A grant to the base of a list never opens the documents of the same folder opened as a project, and a
-        grant to a project never reaches the folder read as a list: the save itself checks it."""
         self.assertEqual(self.enable(self.above)[0], 200)
         self.assertTrue(json.loads(self.ws.state_file.read_text())['editing'][str(self.above)]['listed'])
         self.assertEqual(self.save('# Acima 2\n', self.above_file)[0], 200)
@@ -914,11 +863,9 @@ class ListBaseHTTPTests(Fixture, unittest.TestCase):
                 self.assertEqual(self.assertRefusal(self.save('# Herdado\n', path), 403, 'edit-not-granted'), editing.NOW_OPENED)
                 self.assertEqual(self.assertRefusal(self.read(path), 403, 'edit-not-granted'), editing.NOW_OPENED)
                 self.assertEqual(path.read_bytes(), before)
-        # Granted again, as a project.
         self.assertEqual(self.enable(self.above)[0], 200)
         self.assertNotIn('listed', json.loads(self.ws.state_file.read_text())['editing'][str(self.above)])
         self.assertEqual(self.save('# Outro 2\n', other)[0], 200)
-        # Closed, the folder is read as a list again: the project's grant does not reach it.
         self.assertEqual(self.call('/api/close', {'path': str(self.above)})[0], 200)
         self.assertIn(str(self.above), self.bases())
         self.assertEqual(self.snapshot()['editing'], {})
@@ -964,7 +911,6 @@ class ListBaseHTTPTests(Fixture, unittest.TestCase):
                     self.ws.content(str(path))
         self.assertEqual(touched, [])
         self.assertEqual(self.content(self.index), (200, {'text': '# Memoria\n', 'truncated': False}))
-        # Of a configuration file outside the projects, the text comes only through editing.
         self.assertWithheld(self.content(self.settings))
 
     def test_a_system_folder_and_the_wide_ones_are_never_granted(self):
@@ -987,7 +933,6 @@ class ListBaseHTTPTests(Fixture, unittest.TestCase):
         self.assertGranted(self.memory, self.above, self.claude, self.codex)
         self.assertEqual(self.call('/api/close', {'path': str(self.project)})[0], 200)
         self.assertEqual(self.call('/api/forget', {'path': str(self.project)})[0], 200)
-        # The memory and the folder above were linked to that project alone; the user folders are no project's.
         self.assertEqual(set(json.loads(self.ws.state_file.read_text())['editing']), {str(self.claude), str(self.codex)})
 
     def test_a_saved_grant_keeps_its_kind_and_an_invalid_kind_is_dropped(self):

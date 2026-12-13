@@ -1,9 +1,3 @@
-"""Suite contract (version 1): validation, identity hashes, read-free checks and freeze.
-
-The structural audit (audit.py) applies a suite through suite_static_findings;
-the hashes here (suiteHash, contractHash) are part of its report.
-This module never opens files or executes instructions in inspected documents.
-"""
 import copy
 import hashlib
 import json
@@ -21,8 +15,6 @@ MAX_SCENARIOS = 100
 MAX_REQUIREMENTS = 1000
 MAX_LINE = 1000000
 MAX_RELOCATIONS = 5
-# Relocation only knows a hash and a line count, so it hashes every window of
-# that length once (cached per length). Both budgets keep hostile inputs bounded.
 RELOCATION_MAX_WINDOWS = 2000000
 RELOCATION_MAX_BYTES = 256 * 1024 * 1024
 
@@ -55,11 +47,6 @@ def _keys(value, allowed, required=()):
 
 
 def validate_suite(value):
-    """Validate and normalize the complete version-1 contract, rejecting typos.
-
-    Optional fields are normalized only when present (entryInjected only when
-    true), so a suite that omits them keeps the same suiteHash.
-    """
     _keys(value, {'version', 'entry', 'entryInjected', 'scenarios'}, {'version', 'entry', 'scenarios'})
     if type(value['version']) is not int or value['version'] != 1:
         raise InvalidInput('Incompatible suite version; use version: 1.')
@@ -123,11 +110,6 @@ def validate_suite(value):
 
 
 def contract_hash(suite):
-    """Location-independent identity: each requirement is only its contentHash.
-
-    Scenario IDs, triggers, conditional triggers, forbidden paths, budgets,
-    entry and entryInjected are kept. None while any requirement is unbound.
-    """
     suite = validate_suite(suite)
     scenarios = []
     for scenario in suite['scenarios']:
@@ -146,7 +128,6 @@ def contract_hash(suite):
 
 
 def load_suite(value):
-    """Accept a bare suite or a freeze report whose status is pass (uses .suite)."""
     if isinstance(value, dict) and 'kind' in value:
         if value.get('kind') != 'freeze' or type(value.get('version')) is not int or value['version'] != 1:
             raise InvalidInput('Use a suite version: 1 or a freeze report version: 1 in --suite.')
@@ -177,7 +158,6 @@ def _active(scenario):
 
 
 def _snapshot_lines(snapshot):
-    """Verify every document's hash/size and return its line model and hashes."""
     documents = snapshot['documents']
     if len(documents) > 10000:
         raise InvalidInput('The snapshot exceeds the document limit.')
@@ -202,13 +182,10 @@ def _checked_snapshot(snapshot, suite):
 
 
 def _completeness(snapshot):
-    """Snapshot loss findings and whether absence of content is conclusive."""
     findings = []
     documents = snapshot['documents']
     if snapshot.get('scanPartial'):
         findings.append(_finding('scan-partial', 'The scanner left content without analysis; the observation is incomplete.', 'incomplete'))
-    # Only explicit, policy-matching exclusions can be distinguished from loss.
-    # A snapshot without that metadata, or with malformed metadata, stays conservatively incomplete.
     exclusions = snapshot.get('excludedPolicy', [])
     excluded_paths = set()
     if isinstance(exclusions, list):
@@ -238,11 +215,6 @@ def _completeness(snapshot):
 
 
 class _Relocator:
-    """Find where an exact line sequence lives now, knowing only its hash and length.
-
-    Each window length is indexed once (hash -> places), so many requirements
-    share one pass. Canaries are virtual documents and never hold requirements.
-    """
     def __init__(self, snapshot, lines, complete):
         self.lines = {path: value for path, value in lines.items() if snapshot['documents'][path].get('canary') is not True}
         self.complete = complete
@@ -285,7 +257,6 @@ class _Relocator:
 
 
 def _requirement_state(req, lines):
-    """(available, identity) where identity is None (unbound), True or False."""
     available = req['path'] in lines and req['endLine'] <= len(lines[req['path']])
     if 'contentHash' not in req:
         return available, None
@@ -308,13 +279,6 @@ def _always_loaded(snapshot, lines, entry):
 
 
 def suite_static_findings(snapshot, suite):
-    """Read-free suite checks against a snapshot, for every scenario.
-
-    Returns requirement-unavailable/requirement-stale per active requirement,
-    one requirement-unbound per scenario with unbound active requirements,
-    always-loaded-budget-exceeded per scenario and entry-unavailable once.
-    Every finding about a scenario carries scenarioId.
-    """
     suite = validate_suite(suite)
     lines, _ = _checked_snapshot(snapshot, suite)
     _, partial = _completeness(snapshot)
@@ -342,11 +306,6 @@ def suite_static_findings(snapshot, suite):
 
 
 def freeze(snapshot, suite, relocate=False, rebind=False):
-    """Bind or verify every requirement's contentHash, including inactive ones.
-
-    --relocate moves a stale requirement only to the single identical place in a
-    complete snapshot; --rebind accepts the current range content afterwards.
-    """
     suite = validate_suite(suite)
     lines, hashes = _checked_snapshot(snapshot, suite)
     _, partial = _completeness(snapshot)
@@ -374,7 +333,6 @@ def freeze(snapshot, suite, relocate=False, rebind=False):
                     try:
                         validate_suite(result)
                     except ValueError:
-                        # A relocation must never produce a contradictory contract.
                         req.update(previous)
                         details['relocationRejected'] = 'contradiction'
                     else:

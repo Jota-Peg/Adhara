@@ -1,7 +1,3 @@
-"""Content identity of requirements, freeze, always-loaded cost and contract identity.
-
-Every fixture is a new temporary tree.
-"""
 import contextlib
 import copy
 import hashlib
@@ -75,7 +71,6 @@ class SuiteIdentityTests(unittest.TestCase):
         self.assertEqual([(c['scenarioId'], c['list'], c['index'], c['action']) for c in frozen['changes']],
                          [('normal', 'required', 0, 'bound'), ('normal', 'conditional', 0, 'bound'),
                           ('sev1', 'required', 0, 'bound'), ('sev1', 'conditional', 0, 'bound')])
-        # The inactive conditional of "normal" is bound too, with the excerpt hash of the snapshot.
         normal = frozen['suite']['scenarios'][0]
         self.assertEqual(normal['conditional'][0]['contentHash'], excerpt_sha256(document_lines(FILES['contatos.md']), 2, 3))
         self.assertEqual(normal['required'][0]['contentHash'], excerpt_sha256(document_lines(FILES['shared/sla.md']), 5, 7))
@@ -83,7 +78,6 @@ class SuiteIdentityTests(unittest.TestCase):
         self.assertEqual(normal['required'][0]['contentHash'], expected)
         self.assertEqual(frozen['suiteHash'], suite_contract._hash(frozen['suite']))
         self.assertRegex(frozen['contractHash'], '^[0-9a-f]{64}$')
-        # Verification: freezing the frozen report again changes nothing.
         code, verified = self.freeze(self.save('frozen.json', frozen))
         self.assertEqual((code, verified['status'], verified['changes']), (0, 'pass', []))
         self.assertEqual(verified['suiteHash'], frozen['suiteHash'])
@@ -93,7 +87,6 @@ class SuiteIdentityTests(unittest.TestCase):
         frozen_file = self.save('frozen.json', frozen)
         self.assertEqual(self.audit(frozen_file)[0], 0)
         self.insert_top_line('shared/sla.md')
-        # Legacy suites still pass, with an explicit warning.
         code, legacy = self.audit(self.suite_file)
         self.assertEqual(code, 0)
         self.assertEqual([(f['severity'], f['message'], f['scenarioId'], f['count']) for f in legacy['findings'] if f['code'] == 'requirement-unbound'],
@@ -105,7 +98,6 @@ class SuiteIdentityTests(unittest.TestCase):
         self.assertEqual((stale[0]['path'], stale[0]['startLine'], stale[0]['endLine']), ('shared/sla.md', 5, 7))
         self.assertEqual(stale[0]['relocated'], [{'path': 'shared/sla.md', 'startLine': 6, 'endLine': 8}])
         self.assertTrue(stale[0]['relocationComplete'])
-        # The same identity check, without the CLI.
         _, snapshot = doc_snapshot.prepare([str(self.root)], self.suite)
         static = suite_contract.suite_static_findings(snapshot, frozen['suite'])
         self.assertEqual([(f['code'], f['scenarioId']) for f in static['findings']],
@@ -126,7 +118,6 @@ class SuiteIdentityTests(unittest.TestCase):
         code, audited = self.audit(self.save('relocated.json', relocated))
         self.assertEqual(code, 0)
         self.assertNotIn('requirement-stale', self.codes(audited))
-        # Two identical places: ambiguity is never resolved by guessing.
         (self.root / 'copia.md').write_text(''.join(document_lines(FILES['shared/sla.md'])[4:7]))
         code, ambiguous = self.freeze(frozen_file, None, '--relocate')
         self.assertEqual((code, ambiguous['status'], ambiguous['changes']), (3, 'inconclusive', []))
@@ -134,7 +125,6 @@ class SuiteIdentityTests(unittest.TestCase):
         self.assertEqual({f['relocatedTotal'] for f in stale}, {2})
         self.assertEqual(stale[0]['relocated'], [{'path': 'copia.md', 'startLine': 1, 'endLine': 3}, {'path': 'shared/sla.md', 'startLine': 6, 'endLine': 8}])
         (self.root / 'copia.md').unlink()
-        # Edited excerpt: no identical place remains.
         sla = self.root / 'shared/sla.md'
         sla.write_text(sla.read_text().replace('4 horas', '5 horas'))
         code, absent = self.freeze(frozen_file, None, '--relocate')
@@ -208,17 +198,14 @@ class SuiteIdentityTests(unittest.TestCase):
         for scenario in after_suite['scenarios']:
             scenario['conditional'] = [{'path': 'contatos/criticos.md', 'startLine': 4, 'endLine': 5, 'trigger': 'sev1'}]
         after_file = self.save('after-suite.json', after_suite)
-        # Unbound suites have no contract identity.
         self.assertIsNone(self.audit(self.suite_file)[1]['contractHash'])
         _, frozen_before = self.freeze()
         _, frozen_after = self.freeze(after_file, after_root)
         self.assertEqual(frozen_before['contractHash'], frozen_after['contractHash'])
         self.assertNotEqual(frozen_before['suiteHash'], frozen_after['suiteHash'])
-        # Same content but another budget is another contract.
         other = copy.deepcopy(frozen_after['suite'])
         other['scenarios'][1]['maxReads'] = 7
         self.assertNotEqual(suite_contract.contract_hash(other), frozen_after['contractHash'])
-        # The audits of both revisions carry the shared contract identity.
         audited_before = self.audit(self.save('fb.json', frozen_before))[1]
         audited_after = self.audit(self.save('fa.json', frozen_after), after_root)[1]
         self.assertEqual((audited_before['contractHash'], audited_after['contractHash']), (frozen_before['contractHash'],) * 2)
@@ -234,7 +221,6 @@ class SuiteIdentityTests(unittest.TestCase):
         self.assertEqual(exceeded[0]['message'], suite_contract.ALWAYS_LOADED_MESSAGE)
         suite['scenarios'][0]['maxAlwaysLoadedBytes'] = entry_bytes
         self.assertEqual(self.audit(self.save('budget.json', suite))[0], 0)
-        # A snapshot without its entry never approves the always-loaded budget.
         _, snapshot = doc_snapshot.prepare([str(self.root)], self.suite)
         del snapshot['documents']['AGENTS.md']
         static = suite_contract.suite_static_findings(snapshot, suite)
@@ -266,7 +252,6 @@ class SuiteIdentityTests(unittest.TestCase):
         self.assertEqual((code, partial['snapshotPartial'], partial['changes']), (3, True, []))
         self.assertEqual({(f['relocatedTotal'], f['relocationComplete']) for f in partial['findings']}, {(1, False)})
         (self.root / 'large.md').unlink()
-        # The only identical place is forbidden: relocating would contradict the contract.
         sla = self.root / 'shared/sla.md'
         moved = document_lines(FILES['shared/sla.md'])[4:7]
         sla.write_text(''.join(document_lines(FILES['shared/sla.md'])[:4]))

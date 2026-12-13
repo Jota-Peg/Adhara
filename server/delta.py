@@ -1,11 +1,3 @@
-"""What changed on disk since a fixed reference reading of each opened root.
-
-The rules are in docs/architecture.md, section "Changes between scans". A
-compact reading holds no evidence text and no document content. A saved
-reference is untrusted input when loaded: bounded before and after
-decompression, validated field by field, bound to the root being opened, never
-followed through links.
-"""
 from __future__ import annotations
 
 from collections import deque
@@ -37,32 +29,21 @@ LIMIT = 500
 STORE = 'references'
 FORMAT = 1
 KIND = 'aae-reference'
-MAX_STORED = 32 * 1024 * 1024  # compressed bytes on disk; above it a reference lives in memory only
-MAX_EXPANDED = 128 * 1024 * 1024  # JSON bytes after decompression (decompression-bomb guard)
+MAX_STORED = 32 * 1024 * 1024
+MAX_EXPANDED = 128 * 1024 * 1024
 NOT_FILES = {'directory', 'unresolved'}
-# Finding fields that hold document text, left out of a compact reading: the excerpt of a reference and the
-# reason of the project mark that takes the finding (text of the manifest).
 EXCERPTS = {'evidence', 'expected'}
-# Field of a compact finding: the phrase and parameters of its message, so the interface words a saved finding in
-# its language. Kept as JSON text (`texts.wire`) so that a finding stays a flat record of scalars, which
-# `_validated` and earlier servers accept; the delta lists it as an object (`_spoken`).
 PHRASE = 'messagePhrase'
-# Field of a compact reading, true: the messages of its findings are sentences of this server (`texts.say`). Without
-# it, the delta marks a resolved finding `earlier`, and the interface does not read its message (src/serverText.ts).
 PHRASES = 'phrases'
-NUL_MARK = '\u2400'  # SYMBOL FOR NULL
-ESCAPE_MARK = '\u241b'  # SYMBOL FOR ESCAPE
+NUL_MARK = '\u2400'
+ESCAPE_MARK = '\u241b'
 MARKED = re.compile(f'{ESCAPE_MARK}(.)|{NUL_MARK}', re.DOTALL)
 SCOPE_SOURCES = {'flag', 'manifest'}
 STATUS_ORDER = ('pass', 'fail', 'inconclusive', 'error')
 
 
 def _reader():
-    """Fingerprint of the code that turns the disk into relations and findings.
-
-    A reference saved by another version of this code compares readings made by
-    different rules: relations and findings may differ with no file changed.
-    """
+    """Even comment changes in these files trigger a version warning for saved scans."""
     digest = hashlib.sha256()
     here = os.path.dirname(os.path.abspath(__file__))
     for name in ('scanner.py', 'scope.py', 'project_marks.py', 'harness.py', 'external.py', 'audit.py', 'delta.py'):
@@ -82,17 +63,12 @@ READER_CHANGED = say('The saved scan was read by another version of the app: rel
 READER_CHANGED_MANY = ('The saved scans of {count} projects were read by another version of the app: relations and observations '
                        'may show as changed with no change in the files, because of the reading rules. The Files section compares the '
                        'content and stays valid. To compare only scans of this version, use “Save current scan”.')
-# Relations and findings of a root are compared only between readings with the same opened roots in the same order:
-# the reading is joint, so limits, name resolution and the owner of a nested root depend on them.
 CONTEXT_CHANGED = say('Relations and observations not compared: the open projects, or their order, changed since the saved scan.')
 CONTEXT_UNKNOWN = say('Relations and observations not compared: the saved scan does not record which projects were open.')
-# The scope declaration of a project (agent-architecture.json) decides what the reading takes in and how it resolves: as
-# compare-audit does for another scopeHash, everything is compared, and the root says so.
 CONTEXT_SCOPE = say('The scope declaration of the project changed since the saved scan: relations and observations may change because of it, '
                     'with no change in the files. Files in a folder it leaves out in one of the scans are not compared.')
 CONTEXT_WARNINGS = {'changed': ('reference-context-changed', CONTEXT_CHANGED), 'unknown': ('reference-context-unknown', CONTEXT_UNKNOWN),
                     'scope': ('reference-context-scope', CONTEXT_SCOPE)}
-# Findings about the analysis of a file itself: compared even when the file was analysed in one reading only.
 ANALYSIS_CODES = {'limit', 'unreadable'}
 
 
@@ -101,11 +77,6 @@ def now():
 
 
 def _relative(path, root):
-    """Path relative to the root ('.' for the root itself); absolute when outside it.
-
-    Outside the root, the two leading slashes POSIX normpath keeps ('//host/x',
-    '//') become one, since `_stored_path` refuses them. Both readings go through here.
-    """
     if path == root:
         return '.'
     inside = below(path, root)
@@ -127,8 +98,6 @@ def _inside(path, root):
 
 
 def _unwalked(relative, exclusion=None, plugin=None):
-    """Whether the walk of a root skips the folder at `relative` below it: a component is an excluded name, or a
-    folder on the way is one the root's declaration leaves out (`exclusion`; `plugin` as in `_left_out`)."""
     if relative is None:
         return False
     parts = relative.split('/')
@@ -137,15 +106,10 @@ def _unwalked(relative, exclusion=None, plugin=None):
 
 
 def _leaves(exclusion, folder, plugin):
-    """The item of `exclusion` that leaves out `folder`, as the walk decides it (`Exclusion.leaves`)."""
     return exclusion.leaves(folder, (lambda index: plugin(folder, index)) if plugin else None)
 
 
 def _left_out(exclusion, plugin=None):
-    """Whether a path relative to a root lies in a folder its declaration leaves out (`exclusion`); `folder`: the
-    path is a folder, which may be one itself. Each folder is matched once. A folder a harness reads is never left
-    out; in a plugin, only where `plugin(folder, index)` says the first `index` segments of `folder` are a plugin
-    root (without it, a plugin's folder counts as left out: not affirmed absent, never wrongly)."""
     seen = {}
 
     def out(folder):
@@ -162,13 +126,7 @@ def _left_out(exclusion, plugin=None):
 
 
 def _part(model, root):
-    """What `root` read on its own, as a standalone audit of that root would see it.
-
-    Containment, not the most specific owner: opening or closing a nested root must not change the reading of
-    `root` (`_Merge` removes the duplicates). Left out is what only another opened root read: the inside of a
-    nested root below a folder the walk of `root` skips, and the `no-entry` finding of a nested root. One opened
-    root is audited whole, exactly like the CLI.
-    """
+    """Each root needs the same baseline it would get with all nested projects closed."""
     if len(model['roots']) == 1:
         return model
     first = model['roots'][0]['path']
@@ -177,15 +135,12 @@ def _part(model, root):
     exclude = [item for item in scope.get('exclude', ()) if scope['source'] == 'flag' or item.get('root') == root]
     leaving = Exclusion([item['pattern'] for item in exclude]) if exclude else None
     ids = {node['id'] for node in model['nodes']} if leaving is not None else set()
-    # A plugin root of the walk: a folder whose `.claude-plugin/plugin.json` the scan listed.
     plugin = lambda folder, index: posixpath.join(root, *folder.split('/')[:index], '.claude-plugin/plugin.json') in ids
     unwalked = [path for path in others if _unwalked(below(path, root), leaving, plugin)]
     mine = (lambda path: _inside(path, root) and not any(_inside(path, other) for other in unwalked)) if unwalked else (
         lambda path: _inside(path, root))
     kept = lambda node: mine(node['id'])
     if leaving is not None:
-        # A folder the declaration of `root` leaves out stays out where a nested root read it by its own declaration:
-        # what it holds (files, folders, and what they write) is not of `root`. A placeholder a reference of `root` names stays.
         left_out, inside = _left_out(leaving, plugin), mine
         folders = {node['id'] for node in model['nodes'] if node['kind'] == 'directory'}
         mine = lambda path: inside(path) and not left_out(below(path, root), path in folders)
@@ -205,10 +160,6 @@ def _evidence_hash(text):
 
 
 def read(model, at):
-    """{root: compact reading} for every opened root of a freshly scanned model.
-
-    Sizes of files the scanner did not hash come from lstat now, at reading time.
-    """
     statuses = {node['id']: node['status'] for node in model['nodes']}
     context = [item['path'] for item in model['roots']]
     result = {}
@@ -226,29 +177,21 @@ def read(model, at):
                 except OSError:
                     size = None
             files[_relative(node['id'], root)] = {'sha256': node.get('sha256'), 'bytes': size if type(size) is int else None}
-        # A manifest relationship may name a source outside the root (absolute, like targets). Paths are not marked:
-        # no file name holds a NUL. `_raw` keeps a `raw` that is not text (never from the scanner) serializable.
         relations = [{'origin': _relative(edge['origin'], root), 'source': _relative(edge['source'], root),
                       'target': _relative(edge['target'], root), 'kind': _visible(edge['kind']), 'raw': _visible(_raw(edge['raw'])), 'line': edge['line'],
                       'evidenceHash': _evidence_hash(edge['evidence']), 'status': statuses.get(edge['target']), 'edge': edge['id']}
                      for edge in part['edges'] if edge['kind'] != 'scope']
-        # `unlisted`: folders listed in part or not at all (the inventory limit, a name not UTF-8), where an absence is
-        # not checked. Without one every absence is checked, so `listed` is kept only when `unlisted` is not empty.
         folders = {_relative(node['id'], root): node.get('listing', 'complete') == 'complete' for node in part['nodes']
                    if node['kind'] == 'directory' and node['status'] == 'resolved' and _inside(node['id'], root)}
         unlisted = sorted(path for path, whole in folders.items() if not whole)
         listed = sorted(path for path, whole in folders.items() if whole) if unlisted else []
         report = audit_report.audit(part)
-        # compare-audit takes at most MAX_IMPORTED_FINDINGS per side: the reading keeps the first ones, in audit order
-        # (most severe first), and counts the others in `omitted`.
         cap = audit_report.MAX_IMPORTED_FINDINGS
-        # `path` is not marked: it is compared with the keys of `files`.
         findings = [_compact(finding) for finding in report['findings'][:cap]]
         audit = {'status': report['status'], 'partial': report['metrics']['partial'], 'scopeHash': report['scopeHash'],
                  'scopeSource': audit_report._scope_source(report), 'findings': findings}
         if len(report['findings']) > cap:
             audit['omitted'] = len(report['findings']) - cap
-        # `exclude`: the patterns of the declaration of the root, whose folders the reading left out without listing them.
         exclude = [entry['pattern'] for entry in (part.get('scope') or {}).get('exclude', ())]
         result[root] = {'version': VERSION, 'root': root, 'name': item['name'], 'at': at, 'reader': READER, 'files': files, 'relations': relations,
                         'unlisted': unlisted, 'listed': listed, 'exclude': exclude, 'audit': audit, 'context': list(context), PHRASES: True}
@@ -256,8 +199,6 @@ def read(model, at):
 
 
 def _compact(finding):
-    """A finding of the audit as a compact reading keeps it: without its excerpt, its texts as plain strings and,
-    for a message made with parameters, its phrase."""
     item = {key: value if key == 'path' else _visible(str(value) if is_text(value) else value) for key, value in finding.items() if key not in EXCERPTS}
     message = finding.get('message')
     if is_text(message) and message.params:
@@ -266,8 +207,6 @@ def _compact(finding):
 
 
 def _spoken(item):
-    """A finding as the delta lists it: the phrase of its message as an object, or none when the saved text is
-    not one (a saved reference is untrusted input)."""
     if PHRASE not in item:
         return item
     try:
@@ -280,11 +219,6 @@ def _spoken(item):
 
 
 def _visible(value):
-    """`value` with no NUL in its text: each one becomes NUL_MARK, and a NUL_MARK or ESCAPE_MARK already there is
-    escaped by ESCAPE_MARK, so two different texts never become the same (`_written` undoes it).
-
-    Both readings of a comparison go through here, so a reference written with a NUL keeps matching itself.
-    """
     if type(value) is str:
         if '\x00' not in value and NUL_MARK not in value and ESCAPE_MARK not in value:
             return value
@@ -298,7 +232,6 @@ def _visible(value):
 
 
 def _written(value):
-    """The text as written of a value marked by `_visible`, as the model holds it."""
     if type(value) is str:
         if NUL_MARK not in value and ESCAPE_MARK not in value:
             return value
@@ -319,12 +252,6 @@ def _parent(path):
 
 
 def _checks_absence(compact):
-    """Whether `compact` affirms that a path inside its root is absent: it listed the folder of the path whole.
-
-    The first inventoried folder up from the path decides; a folder not inventoried either does not exist or was
-    left out. A reading without `unlisted` counts as completely listed. A path in a folder the declaration of the
-    reading left out (`exclude`) is not affirmed absent: that folder was not listed.
-    """
     unlisted = set(compact.get('unlisted') or ())
     left_out = _left_out(Exclusion(compact['exclude'])) if compact.get('exclude') else None
     if not unlisted and left_out is None:
@@ -356,7 +283,6 @@ def _files(reference, current):
     only_new, only_old = sorted(set(new) - set(old)), sorted(set(old) - set(new))
     added = [item(path, {'bytes': new[path]['bytes']}) for path in only_new if in_old(path)]
     removed = [item(path, {'bytes': old[path]['bytes']}) for path in only_old if in_new(path)]
-    # Neither added nor removed: the reading where the file is missing did not list its folder.
     uncompared = [item(path, {}) for path in only_new if not in_old(path)] + [item(path, {}) for path in only_old if not in_new(path)]
     changed, unverified = [], 0
     for path in sorted(set(old) & set(new)):
@@ -374,31 +300,18 @@ def _files(reference, current):
 
 
 def _unseen(compact):
-    """Whether an item whose file is `path` is missing from `compact` only because the file was not inventoried."""
     checks = _checks_absence(compact)
     return lambda path: isinstance(path, str) and path not in compact['files'] and not checks(path)
 
 
 def _half_analysed(reference, current):
-    """Whether the file at `path` is in both readings with a known size and was analysed (hashed) in one only.
-
-    The text budget or the size limit leaves a file listed but not analysed: what it writes is then missing from
-    that reading, not from the disk.
-    """
     old, new = reference['files'], current['files']
     return lambda path: (isinstance(path, str) and path in old and path in new
                          and (old[path]['sha256'] is None) != (new[path]['sha256'] is None)
-                         # A symbolic link has neither hash nor size: becoming a file (or one) is a real change.
                          and old[path]['bytes'] is not None and new[path]['bytes'] is not None)
 
 
 def _relations(reference, current, edges):
-    """Relations added/removed, matched by (origin, source, target, kind, written target).
-
-    The line is not part of the identity: inserting lines above moves evidence
-    without creating relations. Several occurrences of one key pair first by
-    identical evidence (hash), then in line order.
-    """
     root = current['root']
     groups = {}
     for side, compact in ((0, reference), (1, current)):
@@ -436,7 +349,6 @@ def _relations(reference, current, edges):
                   'targetStatus': item['status']}
         edge = edges.get(item['edge']) if current_side else None
         if edge is not None:
-            # Evidence text exists only for the current reading.
             result.update(edge=edge['id'], evidence=edge['evidence'], resolvedBy=edge.get('resolvedBy'),
                           **({'declared': edge['declared']} if edge.get('declared') else {}))
         return result
@@ -445,17 +357,14 @@ def _relations(reference, current, edges):
 
 
 def _report(compact):
-    """Minimal audit report rebuilt from a compact reading, accepted by compare_audits."""
     audit = compact['audit']
     return {'version': audit_report.REPORT_VERSION, 'kind': 'audit', 'status': audit['status'],
             'roots': [{'path': compact['root'], 'name': compact['name']}], 'findings': audit['findings'],
             'metrics': {'partial': audit['partial']}, 'scopeHash': audit['scopeHash'], 'suiteHash': None, 'contractHash': None,
-            # The declared scope source, so the context note names it as compare-audit does.
             'scope': {'source': audit.get('scopeSource')}}
 
 
 def _truncated(sides):
-    """Note of the comparison of one root when a reading kept only the first findings (`omitted`)."""
     cap = number(audit_report.MAX_IMPORTED_FINDINGS)
     message = (say('More than {cap} observations in the saved scan and in the current scan: only the first {cap}, in audit order (most severe first), '
                    'are kept. No observation is reported as new or as resolved; those that would be count as not compared.', cap=cap)
@@ -469,20 +378,13 @@ def _truncated(sides):
 
 
 def _findings(reference, current):
-    """compare-audit of the reference and current findings of one root (same ids, same sets).
-
-    A side that kept only the first findings (`omitted`) affirms no absence: with the reference cut, no finding is new;
-    with the current reading cut, none is resolved. Those are counted as not compared.
-    """
     root = current['root']
     comparison = audit_report.compare_audits(_report(reference), _report(current))
     old_ids = {item['id'] for item in reference['audit']['findings']}
     def located(items, earlier=False):
-        # Unmarked, as the model holds it: the panel finds the model observation by this text. `path` was never marked.
         return [{**{key: value if key == 'path' else _written(value) for key, value in item.items()}, 'node': _absolute(item.get('path'), root),
                  **({'earlier': True} if earlier else {})}
                 for item in items]
-    # Reclassified (same reference, new code: its legacyId is a reference id) counts as persisting.
     persisting = located(item for item in current['audit']['findings'] if item['id'] in old_ids or item.get('legacyId') in old_ids)
     truncated = [side for side, compact in (('before', reference), ('after', current)) if compact['audit'].get('omitted')]
     context = [{**item, 'root': root} for item in comparison['findings'] + ([_truncated(truncated)] if truncated else [])]
@@ -503,43 +405,26 @@ def _findings(reference, current):
 
 
 class _Merge:
-    """Concatenate per-root lists; an item already given by an enclosing root is listed once.
-
-    Only items from earlier roots are skipped, so two identical findings of one
-    root (same reference twice on a line) both stay, as in compare-audit.
-    """
-
     def __init__(self, key):
         self.key, self.seen, self.items = key, set(), []
 
     def add(self, items, *context):
-        """`context` goes to the key with each item (the root of a finding)."""
         keys = [self.key(item, *context) for item in items]
         self.items += [item for item, key in zip(items, keys) if key not in self.seen]
         self.seen.update(keys)
 
 
-# Codes whose findings on one line of one file differ only by message: each file left out of a folder (`unreadable`),
-# the invalid manifest and scope declaration of one file (`manifest`). Their key keeps the message: two saved scans
-# by versions with other words then list one finding twice, which is better than leaving out a distinct one.
 DISTINCT_BY_MESSAGE = {'unreadable', 'manifest'}
 
 
 def _finding_key(item, root):
-    """What makes a finding of `root` the same as one an enclosing root already gave: the fields of the `aae audit`
-    id with the file absolute, the line, and what tells apart two findings of one code there. Only fields every
-    saved baseline keeps: never the message, whose words depend on the version that saved it, but for
-    DISTINCT_BY_MESSAGE."""
     code = item['code']
     key = (code, item['node'], item.get('line'), str(item.get('target')), str(item.get('scenarioId')), str(item.get('pattern')))
     if code == 'limit':
-        # On the folder of a root: the inventory limit, or the text budget, the one with counts. Of the whole scan:
-        # the cap of relations, or that of the observations no relation carries (`cut`).
         return (*key, 'bytes' in item, str(item.get('cut')))
     if code == 'scope-unused-pattern':
         return (*key, str(item.get('scopeKind')))
     if code == 'manifest-mismatch':
-        # One link, a member of two nested manifests, is a finding of each. `manifest` is relative to the root.
         manifest = item.get('manifest')
         return (*key, str(item.get('absent')), posixpath.normpath(posixpath.join(root, manifest)) if type(manifest) is str else str(manifest))
     if code in DISTINCT_BY_MESSAGE:
@@ -548,9 +433,6 @@ def _finding_key(item, root):
 
 
 def _context(reference, compact):
-    """'same' when the reference was read with the opened roots of `compact`, in the same order, and under the same
-    scope declaration; else 'changed' (the roots), 'unknown' for a reference without the field, or 'scope' (the same
-    roots, another declaration: what the reading leaves out, takes as entries or absorbs; compared all the same)."""
     saved = reference.get('context')
     if saved is None:
         return 'unknown'
@@ -560,13 +442,6 @@ def _context(reference, compact):
 
 
 def compare(references, current, model):
-    """Delta of every opened root against its reference; None without opened roots.
-
-    Files are always compared; a file in a folder that one side's declaration left out is not compared, nor are the
-    relations and findings of one. Relations and findings of a root are compared only when its reference was read with
-    the same roots (`_context`: 'same', or 'scope' under another declaration); otherwise the root says so
-    (`roots[].context`, a warning from `annotate`), as it does of another declaration.
-    """
     if not current:
         return None
     edges = {edge['id']: edge for edge in model['edges']}
@@ -576,7 +451,6 @@ def compare(references, current, model):
     findings = {key: _Merge(_finding_key) for key in ('new', 'resolved', 'persisting', 'uncompared', 'unanalysed')}
     status, unverified, roots, errors, context = 'pass', 0, [], [], []
     contexts = {root: _context(references[root], compact) for root, compact in current.items()}
-    # Outer roots first, so a nested root's items are credited to the enclosing reading.
     for root in sorted(current, key=len):
         compact, reference = current[root], references[root]
         added, removed, changed, missing, uncompared = _files(reference, compact)
@@ -584,7 +458,6 @@ def compare(references, current, model):
             files[key].add(items)
         unverified += missing
         if contexts[root] not in {'same', 'scope'}:
-            # Readings of other conditions: nothing about relations and findings of this root is affirmed.
             status = 'inconclusive' if STATUS_ORDER.index(status) < STATUS_ORDER.index('inconclusive') else status
             continue
         added, removed, uncompared, unanalysed = _relations(reference, compact, edges)
@@ -605,7 +478,6 @@ def compare(references, current, model):
         context += notes
     for root, compact in current.items():
         reference = references[root]
-        # `referenceSaved` and `warnings` are filled by `annotate` once the store answered.
         roots.append({'path': root, 'name': compact['name'], 'referenceAt': reference['at'],
                       'referenceOrigin': reference.get('origin', 'first-reading'), 'referenceSaved': False,
                       'context': contexts[root]})
@@ -615,7 +487,6 @@ def compare(references, current, model):
     files = {key: merge.items for key, merge in files.items()}
     relations = {key: sorted(merge.items, key=order) for key, merge in relations.items()}
     findings = {key: merge.items for key, merge in findings.items()}
-    # Same ordering as compare-audit: most new + resolved first, then code.
     counts = {}
     for key, items in findings.items():
         for item in items:
@@ -638,13 +509,6 @@ def compare(references, current, model):
 
 
 def annotate(delta, status):
-    """Fill `referenceSaved` of each compared root and `warnings` from what the store answered.
-
-    `status` is {root: {'saved': bool | None, 'warnings': [{code, message}]}}, kept by the workspace.
-    A root whose relations and findings were not compared gets the warning that says why; the warning about the
-    rules of reading, which speaks only of relations and findings, is then left out for that root. A root compared
-    under another scope declaration gets the warning that says so.
-    """
     if delta is None:
         return
     warnings, read_by_another = [], []
@@ -661,7 +525,7 @@ def annotate(delta, status):
                 warnings.append({'root': item['path'], **warning})
             elif compared:
                 if not read_by_another:
-                    warnings.append(None)  # said once, where the first of these roots is
+                    warnings.append(None)
                 read_by_another.append(item['path'])
     if read_by_another:
         count = len(read_by_another)
@@ -670,7 +534,6 @@ def annotate(delta, status):
     delta['warnings'] = warnings
 
 
-# Saved references are untrusted input: every reason below names a cause, never file content.
 LINKED_STORE = say('the references folder of the state is not an ordinary directory (a symbolic link or a file)')
 LINKED = say('there is a symbolic link in place of the saved file')
 NOT_REGULAR = say('the name of the saved file is not an ordinary file')
@@ -694,13 +557,12 @@ def _cause(exc):
 
 
 class Invalid(ValueError):
-    """A saved reference that cannot be used; the message is one of the reasons above."""
+    """The saved scan is unusable. The reason must be safe to show to the user."""
 
 
 HEX16 = re.compile(r'[0-9a-f]{16}')
 HEX64 = re.compile(r'[0-9a-f]{64}')
-# An empty, '.' or '..' segment: a relative path written by `_relative` never has one. `\Z`, not `$`: a name that
-# ends in a line break ('\n', '..\n') is a name like any other, not a segment before the end of the string.
+# Use \Z because $ also matches before a final newline, which is legal in a file name.
 UNNORMALIZED = re.compile(r'(?:^|/)\.{0,2}(?:/|\Z)')
 AUDIT_STATUSES = {'pass', 'fail', 'inconclusive'}
 RELATION_KEYS = ('origin', 'source', 'target', 'kind', 'raw', 'line', 'evidenceHash', 'status', 'edge')
@@ -711,12 +573,10 @@ def _text(value):
 
 
 def _relative_path(value):
-    """Relative to the root as `_relative` writes it: '.' or normalized segments."""
     return _text(value) and (value == '.' or (value[:1] != '/' and not UNNORMALIZED.search(value)))
 
 
 def _stored_path(value):
-    """Relative to the root or, outside it, absolute and normalized."""
     if _text(value) and value[:1] == '/':
         return value == '/' or not UNNORMALIZED.search(value[1:])
     return _relative_path(value)
@@ -731,7 +591,6 @@ def _scalar(value):
 
 
 def _detail(value):
-    """Optional fields of a finding: scalars, lists of scalars or flat objects of scalars."""
     if type(value) is list:
         return all(_scalar(item) for item in value)
     if type(value) is dict:
@@ -767,8 +626,7 @@ def _no_constant(name):
 
 
 def _parsed(data):
-    """JSON object of a gzip file, never expanding more than MAX_EXPANDED bytes."""
-    inflater = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)  # gzip container only
+    inflater = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
     try:
         text = inflater.decompress(data, MAX_EXPANDED + 1)
     except zlib.error as exc:
@@ -784,7 +642,6 @@ def _parsed(data):
 
 
 def _validated(document, root):
-    """The compact reference of `root` in a loaded document, rebuilt from checked fields only."""
     if type(document) is not dict or document.get('kind') != KIND:
         raise Invalid(CORRUPT)
     if type(document.get('format')) is not int or document['format'] != FORMAT:
@@ -799,20 +656,15 @@ def _validated(document, root):
     if reference.get('root') != root:
         raise Invalid(OTHER_ROOT)
     name, at, files, relations, audit, reader = map(reference.get, ('name', 'at', 'files', 'relations', 'audit', 'reader'))
-    # Absent or malformed: unknown, and the reference still loads, since its files compare without it.
     context = reference.get('context')
     if not (type(context) is list and 1 <= len(context) <= MAX_ROOTS and root in context and len(set(map(str, context))) == len(context)
             and all(_text(path) and path[:1] == '/' and _stored_path(path) for path in context)):
         context = None
-    # Absent: the listing counts as complete.
     unlisted, listed = reference.get('unlisted', []), reference.get('listed', [])
     for folders in (unlisted, listed):
         _check(type(folders) is list and all(_relative_path(path) for path in folders)
                and all(a < b for a, b in zip(folders, folders[1:])))
-    # Both sides of the split together, as `read` writes them: the root inventoried, no folder on both sides.
     _check((not unlisted and not listed) or ('.' in unlisted or '.' in listed) and set(unlisted).isdisjoint(listed))
-    # Absent: nothing was left out. Each pattern is checked without this version's refusals, so that a reading
-    # saved by another version still loads.
     exclude = reference.get('exclude', [])
     _check(type(exclude) is list and len(exclude) <= MAX_PATTERNS and all(_valid_pattern(pattern) for pattern in exclude))
     _check(_text(name) and _time(at) and type(files) is dict and type(relations) is list and type(audit) is dict
@@ -823,11 +675,10 @@ def _validated(document, root):
         digest, size = item.get('sha256'), item.get('bytes')
         _check((digest is None or (type(digest) is str and HEX64.fullmatch(digest))) and _size(size))
         checked_files[path] = {'sha256': digest, 'bytes': size}
-    checked_relations, inside, located = [], set(), set()  # paths repeat across relations: check each once
+    checked_relations, inside, located = [], set(), set()
     for item in relations:
         _check(type(item) is dict)
         origin, source, target, kind, raw, line, digest, status, edge = map(item.get, RELATION_KEYS)
-        # The origin is a scanned file of the root; a manifest relationship may name a source outside it.
         for value, seen, valid in ((origin, inside, _relative_path), (source, located, _stored_path), (target, located, _stored_path)):
             if type(value) is not str or value not in seen:
                 _check(valid(value))
@@ -840,7 +691,6 @@ def _validated(document, root):
     _check(type(status) is str and status in AUDIT_STATUSES and type(partial) is bool
            and (scope is None or (type(scope) is str and HEX64.fullmatch(scope))) and (source is None or source in SCOPE_SOURCES)
            and type(findings) is list and len(findings) <= audit_report.MAX_IMPORTED_FINDINGS
-           # Only a full list leaves findings out: a mark next to fewer would only silence new findings.
            and ('omitted' not in audit or (type(audit['omitted']) is int and audit['omitted'] > 0
                                            and len(findings) == audit_report.MAX_IMPORTED_FINDINGS)))
     ids, checked_findings = set(), []
@@ -857,14 +707,12 @@ def _validated(document, root):
     checked_audit = {'status': status, 'partial': partial, 'scopeHash': scope, 'scopeSource': source, 'findings': checked_findings}
     if 'omitted' in audit:
         checked_audit['omitted'] = audit['omitted']
-    # `reader` None: a reference without the fingerprint; the rules of that reading are unknown.
     return {'version': VERSION, 'root': root, 'name': name, 'at': at, 'reader': reader, 'files': checked_files, 'relations': checked_relations,
             'unlisted': list(unlisted), 'listed': list(listed), 'exclude': list(exclude), 'audit': checked_audit, 'origin': 'persisted',
             'context': None if context is None else list(context), PHRASES: reference.get(PHRASES) is True}
 
 
 def _through_unwalked(relative, folder=False):
-    """Whether a relative path lies below a folder the walk of its root skips; `folder`: the last segment too."""
     if not isinstance(relative, str) or relative.startswith('/'):
         return False
     parts = relative.split('/')
@@ -872,11 +720,6 @@ def _through_unwalked(relative, folder=False):
 
 
 def _own(reference):
-    """A loaded reference without what its root could not have read on its own.
-
-    The walk of a root never enters a folder with an excluded name. A saved reference may still hold items below one
-    (the inside of a nested root opened there); kept, they would show as removed files, relations and resolved findings.
-    """
     audit = reference['audit']
     return {**reference, 'files': {path: item for path, item in reference['files'].items() if not _through_unwalked(path)},
             'relations': [item for item in reference['relations'] if not _through_unwalked(item['origin'])],
@@ -886,13 +729,6 @@ def _own(reference):
 
 
 class ReferenceStore:
-    """References kept under <state>/references, one gzip file per root named by the hash of its path.
-
-    Each access pins the store directory by descriptor and never follows a link,
-    so the store reads and writes only its own regular files inside the state
-    directory. Files are written to a temporary name and renamed (mode 0600).
-    """
-
     def __init__(self, state_dir):
         self.state_dir = os.fspath(state_dir)
         self.directory = os.path.join(self.state_dir, STORE)
@@ -915,11 +751,9 @@ class ReferenceStore:
             os.close(state)
 
     def load(self, root):
-        """(reference with origin 'persisted', None); (None, None) when none is saved; or (None, reason)."""
         return self.load_file(root)[:2]
 
     def load_file(self, root):
-        """`load` and the sha256 of the bytes of the saved file (None when none was read): its identity on disk."""
         try:
             directory = self._directory(create=False)
         except FileNotFoundError:
@@ -966,7 +800,6 @@ class ReferenceStore:
             return None, CORRUPT, digest
 
     def save(self, root, reference):
-        """None once written; else the reason it was not (the reference stays in memory)."""
         stored = {key: reference[key] for key in ('version', 'root', 'name', 'at', 'files', 'relations', 'audit')}
         stored['reader'] = reference.get('reader')
         stored['unlisted'] = reference.get('unlisted', [])
@@ -979,15 +812,11 @@ class ReferenceStore:
             stored[PHRASES] = True
         document = {'kind': KIND, 'format': FORMAT, 'root': root, 'savedAt': now(), 'reference': stored}
         try:
-            # ASCII escapes keep undecodable file names (surrogates) representable.
             text = json.dumps(document, separators=(',', ':')).encode('ascii')
         except (TypeError, ValueError):
             return say('the saved scan could not be serialized')
         if len(text) > MAX_EXPANDED:
             return say('saved scan above the {cap}', cap=EXPANDED_CAP)
-        # Written only if `load` would accept it: no saved reference is born invalid, and the validator stays strict.
-        # The document in memory is checked, not its text parsed back: JSON keeps the exact types and finite numbers
-        # `_validated` requires.
         try:
             _validated(document, root)
         except Invalid as exc:
@@ -1009,7 +838,6 @@ class ReferenceStore:
                     view = view[os.write(descriptor, view):]
             finally:
                 os.close(descriptor)
-            # rename(2) replaces the entry itself: a link at the final name is never followed.
             os.replace(temporary, self.name(root), src_dir_fd=directory, dst_dir_fd=directory)
             created = False
         except OSError as exc:
@@ -1024,7 +852,6 @@ class ReferenceStore:
         return None
 
     def delete(self, root):
-        """None when no saved reference of `root` remains; else the reason."""
         try:
             directory = self._directory(create=False)
         except FileNotFoundError:
@@ -1032,7 +859,6 @@ class ReferenceStore:
         except OSError as exc:
             return LINKED_STORE if exc.errno in {errno.ELOOP, errno.ENOTDIR} else _cause(exc)
         try:
-            # unlink removes a link itself, never its target.
             os.unlink(self.name(root), dir_fd=directory)
         except FileNotFoundError:
             pass

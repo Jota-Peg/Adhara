@@ -9,7 +9,7 @@ from pathlib import Path
 
 try:
     from tests.create_audit_lab import PROTECTED_MESSAGE, _open_directory, _write, is_protected
-except ModuleNotFoundError:  # Direct invocation: python3 tests/create_builder_lab.py
+except ModuleNotFoundError:
     from create_audit_lab import PROTECTED_MESSAGE, _open_directory, _write, is_protected
 
 
@@ -84,7 +84,6 @@ def suite():
 
 
 def create_lab(destination):
-    """Create only a new destination; return the root and control paths."""
     raw = Path(destination).expanduser()
     if '..' in raw.parts:
         raise ValueError('The destination cannot contain ..')

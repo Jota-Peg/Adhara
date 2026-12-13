@@ -1,4 +1,3 @@
-"""The installer moves the folder of version 1.0.0 to the new place (scripts/install.py), always in a temporary HOME."""
 import contextlib
 import fcntl
 import io
@@ -17,7 +16,6 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 
 
 def snapshot(root):
-    """Every entry under ``root``: type, mode, bytes or link target, and modification time."""
     entries = {}
     for path in sorted(root.rglob('*')):
         info = path.lstat()
@@ -54,7 +52,6 @@ class InstallMigrationTests(unittest.TestCase):
         self.old_launcher, self.old_desktop = self.bin / 'agent-architecture-explorer', self.apps / 'agent-architecture-explorer.desktop'
 
     def legacy_install(self, folder=True):
-        """What the 1.0.0 installer left: the folder with a state in use, the launcher, the aae command and the menu entry."""
         if folder:
             state = self.old / 'state'
             (state / 'browser/Default').mkdir(parents=True)
@@ -65,7 +62,7 @@ class InstallMigrationTests(unittest.TestCase):
             (state / 'protected-paths.txt').write_text('# synthetic\n/synthetic/private\n')
             (state / 'protected-paths.txt').chmod(0o600)
             (state / 'server.log').write_text('Agent Architecture Explorer: http://127.0.0.1:47831\n')
-            (state / 'browser/SingletonLock').symlink_to('synthetic-host-1234')  # As Chromium leaves it: a dangling link.
+            (state / 'browser/SingletonLock').symlink_to('synthetic-host-1234')
             (state / 'profile').symlink_to('browser/Default', target_is_directory=True)
             for name in ('dist', 'server'):
                 (self.old / name).mkdir()
@@ -90,7 +87,6 @@ class InstallMigrationTests(unittest.TestCase):
         return process.pid
 
     def sleeping_server(self):
-        """A process whose command line names the old folder's server/main.py, as the old launcher starts it."""
         process = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)', str(self.old / 'server/main.py'),
                                     '--port', '47831', '--state-dir', str(self.old / 'state')])
         self.addCleanup(process.wait)
@@ -106,7 +102,6 @@ class InstallMigrationTests(unittest.TestCase):
         return output.getvalue()
 
     def refused(self, *phrases):
-        """The installer stops with a message, and nothing under HOME changes."""
         before = snapshot(self.home)
         with self.assertRaises(SystemExit) as caught:
             self.install()
@@ -117,7 +112,6 @@ class InstallMigrationTests(unittest.TestCase):
         return message
 
     def assert_compat(self, only=True):
-        """At the old name, a real folder whose ``state`` is a relative link to the new state (and, with ``only``, nothing else)."""
         self.assertTrue(self.old.is_dir())
         self.assertFalse(self.old.is_symlink())
         if only:
@@ -126,7 +120,6 @@ class InstallMigrationTests(unittest.TestCase):
         self.assertTrue(os.path.samefile(self.old / 'state', self.new / 'state'))
 
     def reinstall_1_0_0(self):
-        """What the 1.0.0 installer leaves when run again after the move: its code in the folder at the old name."""
         self.legacy_install(folder=False)
         (self.old / 'server').mkdir()
         (self.old / 'server/main.py').write_text('# 1.0.0\n')
@@ -150,7 +143,7 @@ class InstallMigrationTests(unittest.TestCase):
         before, inode = snapshot(self.old / 'state'), self.old.stat().st_ino
         output = self.install()
         self.assertEqual(snapshot(self.new / 'state'), before)
-        self.assertEqual(self.new.stat().st_ino, inode)  # Renamed, not copied.
+        self.assertEqual(self.new.stat().st_ino, inode)
         self.assertIn('protected-paths.txt', before)
         self.assertIn(f'Moved {self.old} to {self.new}', output)
         self.assert_compat()
@@ -174,7 +167,7 @@ class InstallMigrationTests(unittest.TestCase):
     def test_a_running_server_of_1_0_0_stops_the_install_with_nothing_changed(self):
         self.legacy_install()
         pid = self.sleeping_server()
-        for recorded in (True, False):  # A missing server.json does not hide it.
+        for recorded in (True, False):
             with self.subTest(recorded=recorded):
                 if recorded:
                     self.write_server_json(pid)
@@ -201,7 +194,7 @@ class InstallMigrationTests(unittest.TestCase):
         self.legacy_install()
         self.old_launcher.write_text('#!/bin/sh\necho mine\n')
         self.old_desktop.unlink()
-        mine = self.home / 'mine.desktop'  # A link of the user's, even to a file that names the old folder.
+        mine = self.home / 'mine.desktop'
         mine.write_text(f'[Desktop Entry]\nIcon={self.old / "icon.svg"}\n')
         self.old_desktop.symlink_to(mine)
         launcher, desktop = snapshot(self.bin)['agent-architecture-explorer'], snapshot(self.apps)['agent-architecture-explorer.desktop']
@@ -236,7 +229,7 @@ class InstallMigrationTests(unittest.TestCase):
         self.assertFalse(self.old.is_symlink())
         self.assert_new_installation()
         (self.old / 'state/protected-paths.txt').unlink()
-        self.assertNotIn('protected-paths.txt', self.install())  # Nothing to say once the old folder has no list.
+        self.assertNotIn('protected-paths.txt', self.install())
 
     def test_with_both_folders_a_running_server_of_1_0_0_stops_the_install(self):
         self.legacy_install()
@@ -248,7 +241,6 @@ class InstallMigrationTests(unittest.TestCase):
         self.legacy_install()
         self.install()
         state = snapshot(self.new / 'state')
-        # What 1.0.0 reads as its default state lands in the new state; what its installer writes stays in its folder.
         self.assertEqual((self.old / 'state/protected-paths.txt').read_bytes(), (self.new / 'state/protected-paths.txt').read_bytes())
         self.assertEqual(snapshot(self.old / 'state'), state)
         dist = self.home / '1.0.0-dist'
@@ -301,7 +293,6 @@ class InstallMigrationTests(unittest.TestCase):
         self.legacy_install()
         self.install()
         state = snapshot(self.new / 'state')
-        # A reinstall of 1.0.0 writes its command and menu entry again; the next install of Adhara takes them out.
         self.reinstall_1_0_0()
         output = self.install()
         for word in ('Moved', 'Left in place', 'Delete', 'rm '):
@@ -329,7 +320,7 @@ class InstallMigrationTests(unittest.TestCase):
                 self.new.unlink()
 
     def test_an_old_name_that_is_not_a_folder_is_refused_with_nothing_changed(self):
-        self.legacy_install(folder=False)  # The command and menu entry of 1.0.0, and its folder on a disk not mounted.
+        self.legacy_install(folder=False)
         self.old.symlink_to(self.home / 'disk/agent-architecture-explorer', target_is_directory=True)
         self.assertIn('does not exist', self.refused(f'Could not reach {self.old}'))
         self.old.unlink()
@@ -340,14 +331,14 @@ class InstallMigrationTests(unittest.TestCase):
         self.legacy_install()
         self.install()
         self.reinstall_1_0_0()
-        pid = self.sleeping_server()  # Its command line names the old folder's server/main.py.
+        pid = self.sleeping_server()
         self.refused(f'PID {pid}', f'kill {pid}')
         self.sleeper.kill()
         self.sleeper.wait()
         adhara = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)', str(self.new / 'server/main.py')])
         self.addCleanup(adhara.wait)
         self.addCleanup(adhara.kill)
-        (self.new / 'state/server.json').write_text(f'{{"port": 47831, "pid": {adhara.pid}}}')  # Read through the link too.
+        (self.new / 'state/server.json').write_text(f'{{"port": 47831, "pid": {adhara.pid}}}')
         self.assertIn('Installed', self.install())
 
     def test_a_server_of_the_new_folder_is_not_taken_for_1_0_0_when_the_old_name_is_a_link_to_it(self):
@@ -367,9 +358,9 @@ class InstallMigrationTests(unittest.TestCase):
         shutil.rmtree(self.new)
         old = snapshot(self.old)
         self.install()
-        self.assertEqual(snapshot(self.old), old)  # The folder at the old name is left as it is.
+        self.assertEqual(snapshot(self.old), old)
         self.assert_new_installation()
-        (self.new / 'state').mkdir()  # As the launcher creates it: the link leads to it again.
+        (self.new / 'state').mkdir()
         self.assert_compat(only=False)
 
     def test_a_server_holding_the_old_state_stops_the_install(self):
@@ -379,7 +370,7 @@ class InstallMigrationTests(unittest.TestCase):
         with lock.open('rb') as held:
             fcntl.flock(held, fcntl.LOCK_EX)
             self.refused('A server is still using', str(self.old / 'state'))
-        self.assertIn('Moved', self.install())  # Released: the move goes on.
+        self.assertIn('Moved', self.install())
         self.assert_compat()
 
     def test_a_link_that_cannot_be_made_is_reported_and_the_install_goes_on(self):
@@ -404,12 +395,11 @@ class InstallMigrationTests(unittest.TestCase):
             self.install()
         self.assertTrue((self.new / 'state/protected-paths.txt').is_file())
         self.assert_compat()
-        # The new commands are already there and open the code that came with the move; installing again ends it.
         self.assertIn(str(self.new / 'launch.py'), (self.bin / 'adhara').read_text())
         self.assertIn(str(self.new / 'aae.py'), (self.bin / 'aae').read_text())
         for name in ('launch.py', 'aae.py', 'server/main.py'):
             self.assertEqual((self.new / name).read_text(), '1.0.0' if name != 'server/main.py' else '# 1.0.0\n')
-        self.assertTrue(os.path.lexists(self.old_launcher))  # Taken out only at the end.
+        self.assertTrue(os.path.lexists(self.old_launcher))
         self.install()
         self.assertFalse(os.path.lexists(self.old_launcher))
         self.assert_new_installation()

@@ -36,17 +36,10 @@ import {
 import { ExpectedButton, ExpectedForm, ExpectedNote, ProjectMarkNote } from './ExpectedMark';
 import { formatNumber, plural, rich, t, useI18n } from './i18n';
 
-/**
- * What the audit lists: a level (the tone of the observations, every observation, or the structural patterns) and
- * a type inside it (a code, `unresolvedFilter`, or '' for every type). An empty level opens on what asks for
- * action: problems, else warnings, else informative observations.
- */
 export type AuditLevel = Tone | 'all' | 'signals';
 export type AuditView = { level: AuditLevel | ''; type: string };
 export const defaultAuditView: AuditView = { level: '', type: '' };
-/** Not a model code: the references whose destination was not resolved, opened from the Summary. */
 export const unresolvedFilter = 'unresolved-targets';
-/** Value of the project filter that keeps every opened project. */
 export const allProjects = '';
 
 const tones: Tone[] = ['problem', 'warning', 'info'];
@@ -64,7 +57,7 @@ function levelName(level: AuditLevel) {
       return t('Patterns');
   }
 }
-/** One signal in words, by kind, in the order the signal list opens. */
+
 const signalCodes = ['cycle', 'repeated-reference', 'high-fanout'];
 const signalTitle = (code: string) => {
   switch (code) {
@@ -81,20 +74,12 @@ const signalTitle = (code: string) => {
 const signalRank = new Map(signalCodes.map((code, index) => [code, index]));
 const titleOf = (code: string) => signalTitle(code) ?? codeTitle(code) ?? codeInfo(code).title;
 const absorbing = new Set(['runtimeWorkspace', 'localFiles']);
-/** Files shown per page, and lines per file, before "Show more". */
 const FILES = 20;
 const ROWS = 10;
 
-/**
- * The relation an observation is about: same origin, line and destination as written (`target` = edge `raw`),
- * so two references on one line never swap their evidence. An ambiguous reference has no relation. Without a
- * written destination (signals, limits), only the single relation of that line counts.
- */
 export function observationEdge(model: Model, item: Issue | Signal) {
   if (!item.node || !item.line) return undefined;
   const onLine = relationsAt(model, item.node, item.line);
-  // A relationship without its link, or not compared: the declared relation of that pair, on the manifest line
-  // (the one of the line when the reader resolved no pair).
   if (
     (item.code === 'manifest-mismatch' && 'absent' in item && item.absent === 'link') ||
     item.code === 'manifest-unchecked'
@@ -112,7 +97,6 @@ export function observationEdge(model: Model, item: Issue | Signal) {
   return onLine.length === 1 ? onLine[0] : undefined;
 }
 
-/** Whether an observation of `code` is of the chosen type ('' = every type of the level). */
 function ofType(type: string, code: string) {
   return (
     !type || code === type || (type === unresolvedFilter && unresolvedReferenceCodes.has(code))
@@ -123,17 +107,10 @@ type FileGroup = {
   key: string;
   node: string | null;
   root?: Root;
-  /** The base outside the projects that lists the file (`model.external`). */
   base?: ExternalRoot;
   items: (Issue | Signal)[];
 };
 
-/**
- * Groups by project (the order of the opened roots; then the bases outside them, in their order; items outside
- * all of them last), then by source file: the file with most items first (signals: the file with the largest
- * signal), each file in line order (signals: by kind, then largest first). Items without a source file form the
- * last group of their project.
- */
 function fileGroups(
   items: (Issue | Signal)[],
   signalView: boolean,
@@ -180,13 +157,6 @@ function fileGroups(
   );
 }
 
-/**
- * Audit tool. It opens on what asks for action: tabs by level with their counts (problems, warnings, informative
- * observations, and the structural patterns apart), the type chosen inside the level, then one collapsed group per
- * source file (the first one open; 20 files and 10 lines per file at a time) and one short line per observation
- * (`L12 · what is written · type`). The line opens the same facts as the inspector, with the actions; what a type
- * means is said once, above the list or in the open line.
- */
 export default function AuditPanel({
   model,
   view,
@@ -204,33 +174,21 @@ export default function AuditPanel({
   model: Model;
   view: AuditView;
   setView: (value: AuditView) => void;
-  /** Path of the only project shown, or `allProjects`. */
   project: string;
   setProject: (value: string) => void;
   onOpen: (item: Issue | Signal) => void;
   onSelect: (id: string) => void;
-  /** Marks (`expected`) or unmarks one observation of a project; rejects with the message of the API. */
   onExpected: (root: string, key: string, expected: boolean, reason?: string) => Promise<void>;
-  /** The reading `view` was chosen in: a different one at mount gets the opening rule (see below). */
   chosenIn?: Model;
-  /** The id of an item to show: its file opens, among the files shown, and the list goes to its line. */
   reveal?: string;
-  /** The request was taken: it is cleared, so that it is not taken again when the Audit comes back. */
   onRevealed?: () => void;
-  /** The panel's ×, at the right of the line of tabs. */
   close?: ReactNode;
 }) {
-  // The words are resolved while rendering; the tool renders again when the language changes.
   const { language } = useI18n();
   const nodes = nodeIndex(model);
-  // Marked items leave the list and the counts; they are listed apart, under "Expected".
   const split = splitExpected(model);
-  // A project filter applies with two or more projects open, and only while it names one of them.
   const several = model.roots.length > 1;
   const only = several ? model.roots.find((root) => root.path === project) : undefined;
-  // An item without a source (the relation cap) is of the whole scan: the project filter keeps it in every
-  // project.
-  // A file outside the projects (`model.external`) belongs to the projects its base is linked to.
   const baseOf = (path: string | null) => {
     const listRoot = path ? nodes.get(path)?.listRoot : undefined;
     return listRoot ? model.external?.find((base) => base.path === listRoot) : undefined;
@@ -253,11 +211,7 @@ export default function AuditPanel({
     for (const item of issuesHere) counts[issueInfo(item).tone]++;
     return counts;
   }, [issuesHere]);
-  // Without observations (all of them marked, or none), every level: the marked ones are listed below.
   const level: AuditLevel = view.level || tones.find((tone) => perTone[tone] > 0) || 'all';
-  // A chosen level (or type) that a new reading, another project or a mark leaves empty gives way to the
-  // opening rule again. Choosing (here, a row of the Summary or the footer) never resets by itself.
-  // Mounted after the reading changed off the screen (another tool, closed panel): checked at once.
   const seen = useRef({ model: chosenIn ?? model, project: only?.path });
   useEffect(() => {
     const before = seen.current;
@@ -280,7 +234,6 @@ export default function AuditPanel({
     () => levelPool.filter((item) => ofType(view.type, item.code)),
     [levelPool, view.type],
   );
-  // The types of the level that have occurrences, with their count; the chosen one even at zero.
   const types = useMemo(() => {
     const counts = new Map<string, number>();
     for (const item of levelPool) counts.set(item.code, (counts.get(item.code) ?? 0) + 1);
@@ -289,7 +242,6 @@ export default function AuditPanel({
       : [...counts.keys()].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
     const list: [string, string, number][] = order.map((code) => {
       const sample = levelPool.find((item) => item.code === code)!;
-      // Named as its lines name it; the code's own title only when its lines have two names.
       const titles = signalView
         ? new Set<string>()
         : new Set(
@@ -311,7 +263,6 @@ export default function AuditPanel({
       list.push([view.type, titleOf(view.type), 0]);
     return list;
   }, [levelPool, level, signalView, view.type, language]);
-  // The meaning of the type, said once above the list when the list has one type; otherwise in the open line.
   const infos = signalView
     ? []
     : [...new Map(items.map((item) => [issueInfo(item as Issue).title, issueInfo(item as Issue)]))];
@@ -326,7 +277,6 @@ export default function AuditPanel({
     () => fileGroups(items, signalView, model.roots, baseOf, model.external),
     [items, signalView, model.roots, model.external],
   );
-  // Open files, pages of files and of lines: back to the defaults (the first file open) when the selection changes.
   const viewKey = `${level}\n${view.type}\n${only?.path ?? ''}`;
   type Paging = { key: string; open: Set<string>; files: number; rows: Record<string, number> };
   const [paging, setPaging] = useState<Paging>({
@@ -340,8 +290,6 @@ export default function AuditPanel({
       ? paging
       : { key: viewKey, open: new Set(groups[0] ? [groups[0].key] : []), files: FILES, rows: {} };
   const update = (change: Partial<Paging>) => setPaging({ ...current, ...change });
-  // A request to show an item, taken once and handed back: its file group opened and within the files shown,
-  // then its line brought into view with the focus on it.
   const [revealRow, setRevealRow] = useState('');
   useEffect(() => {
     if (!reveal) return;
@@ -374,22 +322,15 @@ export default function AuditPanel({
     else open.add(key);
     update({ open });
   };
-  // The line whose facts are open (one at a time), its declaration, and the form of a mark (project and key).
   const [openId, setOpenId] = useState('');
   const [scopeFor, setScopeFor] = useState('');
   const [marking, setMarking] = useState('');
-  // The last marking said in words when drawn, so it follows a change of language.
   const [status, setStatus] = useState<{ say: () => string }>();
-  // Reasons typed in a form closed by the declaration, kept until it opens again.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  // A confirmation speaks of the reading it was given in: a new reading or another selection clears it.
-  // Not on a change of view that the mark itself causes (the last of a level): the confirmation stays.
   useEffect(() => setStatus(undefined), [model.issues, model.signals]);
-  // The sections of marks (collapsed by default), opened by their count in the header, and where to scroll.
   const [sections, setSections] = useState({ expected: false, orphans: false });
   const [scrollTo, setScrollTo] = useState('');
   const content = useRef<HTMLDivElement>(null);
-  // Observations of the "Expected" section opened to their facts, by id.
   const [explained, setExplained] = useState<Set<string>>(() => new Set());
   const toggleExplained = (id: string) =>
     setExplained((previous) => {
@@ -417,7 +358,6 @@ export default function AuditPanel({
       ofType(view.type, orphan.mark.code) &&
       (!only || orphan.root.path === only.path),
   );
-  /** The count in the header opens its section and scrolls to it, widening the selection if it hides it. */
   function showSection(section: 'expected' | 'orphans') {
     const hidden = section === 'expected' ? !expectedItems.length : !orphans.length;
     if (hidden) {
@@ -440,14 +380,12 @@ export default function AuditPanel({
   const unused =
     patterns.filter((pattern) => !pattern.references && !pattern.files).length +
     exclude.filter((pattern) => !pattern.folders).length;
-  // A file outside the projects by its path in its base, under the base's heading.
   const name = (id: string) => {
     const node = nodes.get(id);
     return node?.listRoot ? node.relative : projectPath(model.roots, id);
   };
   const unreachable = split.issues.some((item) => item.code === 'unreachable');
   const observed = issuesHere.length;
-  // Only levels with observations (and the chosen one), then every observation.
   const levels: AuditLevel[] = [
     ...tones.filter((tone) => perTone[tone] > 0 || level === tone),
     'all',
@@ -460,7 +398,6 @@ export default function AuditPanel({
     setStatus(undefined);
   };
   const shown = groups.slice(0, current.files);
-  /** Keeps the keyboard in the list once React has drawn it (a "Show more" that leaves, a form that closes). */
   const focusLater = (...selectors: string[]) =>
     requestAnimationFrame(() => {
       for (const selector of selectors) {
@@ -472,7 +409,6 @@ export default function AuditPanel({
     ...(observed ? levels : []),
     ...(signalsHere.length ? (['signals'] as AuditLevel[]) : []),
   ];
-  // One tab stop: the selected tab (the first one when none is); arrows, Home and End move and select.
   const tabStop = tabs.includes(level) ? level : tabs[0];
   function tabKey(event: KeyboardEvent) {
     const index = tabs.indexOf(tabStop);
@@ -622,7 +558,6 @@ export default function AuditPanel({
         {shown.map((group, index) => {
           const root = group.root ?? (group.node ? undefined : only);
           const place = (item: (typeof shown)[number]) => item.root?.path ?? item.base?.path;
-          // A base outside the projects has its own heading, also with one project open.
           const newProject =
             (several || !!group.base) && (index === 0 || place(group) !== place(shown[index - 1]));
           const open = current.open.has(group.key);
@@ -696,7 +631,6 @@ export default function AuditPanel({
                             initial={drafts[formKey] ?? rememberedReason(root!.path, item.key!)}
                             onDraft={(reason) => setDrafts({ ...drafts, [formKey]: reason })}
                             onCancel={() => {
-                              // Cancelled, the reason is dropped; only the declaration keeps it.
                               setDrafts(({ [formKey]: _dropped, ...rest }) => rest);
                               setMarking('');
                               focusLater(`${row} .expected-button`);
@@ -711,7 +645,6 @@ export default function AuditPanel({
                                     subject: describe(item, where),
                                   }),
                               });
-                              // The line leaves the list: the next line, else the file, else the tabs.
                               const next = group.items[group.items.indexOf(item) + 1];
                               focusLater(
                                 ...(next
@@ -846,7 +779,6 @@ export default function AuditPanel({
                                     meaning={!single}
                                     scope={{
                                       open: scopeFor === item.id,
-                                      // One form at a time: the declaration closes the mark, and back.
                                       onToggle: () => {
                                         setScopeFor(scopeFor === item.id ? '' : item.id);
                                         setMarking('');
@@ -962,7 +894,6 @@ export default function AuditPanel({
                   ? t('Declared scope in {count} manifests', { count: roots.size })
                   : t('Declared scope in agent-architecture.json'),
               plural(patterns.length + exclude.length, '{count} pattern', '{count} patterns'),
-              // Absorption only when some pattern absorbs; starting points counted in their own words.
               absorbed.length
                 ? t('absorbs {references} and {files}', {
                     references: plural(
@@ -1054,7 +985,6 @@ export default function AuditPanel({
             const where = `${several ? `${root.name}/` : ''}${projectPath(model.roots, item.node!)}${item.line ? `:${item.line}` : ''}`;
             const subject = describe(item, where);
             const text = shortText(item, model);
-            // The diagnosis, and so "Declare in project", stays available after marking.
             const explainId = `expected:${item.id}`;
             const open = !signalCodeSet.has(item.code) && explained.has(explainId);
             return (
@@ -1076,7 +1006,6 @@ export default function AuditPanel({
                   <ChevronRight size={14} />
                 </button>
                 <div className="audit-expected-actions">
-                  {/* A mark of the app, which can be undone here; else that of the project file. */}
                   {markOf(model, item) ? (
                     <ExpectedNote
                       mark={markOf(model, item)!}
@@ -1191,19 +1120,16 @@ export default function AuditPanel({
   );
 }
 
-/** Title with the destination as written, and where it is: "Broken reference (x.md) in AGENTS.md:3". */
 function describeIn(title: string, target: string | null | undefined, where: string) {
   const what = target ? t('{title} ({target})', { title, target }) : title;
   return where ? t('{what} in {where}', { what, where }) : what;
 }
 
-/** Accessible description of one item: title in words, destination as written and where it is. */
 function describe(item: Issue | Signal, where: string) {
   const title = 'form' in item && item.form ? issueInfo(item).title : titleOf(item.code);
   return describeIn(title, 'target' in item ? item.target : undefined, where);
 }
 
-/** "{count} marked as expected stays below": what an empty list says about the marked ones. */
 function stayBelow(count: number) {
   return plural(
     count,
