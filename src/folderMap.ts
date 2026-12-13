@@ -1038,7 +1038,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     }
     chains.set(arrow.id, chain);
   }
-  // Keep the best ordering because later barycentric sweeps can add crossings.
   const rankInGroup = (s: Slot) =>
     s.kind === 'card' ? ['entry', 'source', 'cited'].indexOf(group(s.id)) : 2;
   columns.forEach((column) =>
@@ -1079,6 +1078,7 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
     );
     column.forEach((s, i) => position.set(s, i));
   };
+  // Later barycentric sweeps can add crossings.
   let best = crossingsOf();
   let bestOrder = columns.map((column) => [...column]);
   for (let round = 0; round < 6 && best > 0; round++) {

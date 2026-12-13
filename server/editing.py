@@ -518,9 +518,9 @@ def save(model, root, path, base_sha256, text, state_dirs):
             moved = True
         if moved:
             raise Refusal('folder-changed')
-        # Another writer can still change the file between the final check and this atomic rename.
         digest = hashlib.sha256(new).hexdigest()
         try:
+            # Another writer can still change the file between the final check and this atomic rename.
             os.replace(temporary, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
         except OSError as exc:
             if _identity_at(parent_fd, name) == written:

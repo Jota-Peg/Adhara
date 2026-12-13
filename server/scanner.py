@@ -70,7 +70,7 @@ TEMPLATE = re.compile(r'(?<![^\W_])(?:YYYY|AAAA|N{2,}|X{2,})(?![^\W_])')
 ELISION_START = re.compile(r'(?:…|\.\.\.)/')
 ELISION_PARTS = {'…', '...'}
 LINE_EXTENSIONS = 'md|markdown|json|yaml|yml|toml|txt|py|sh|ts|js'
-# Nested repetition here would keep a backtracking state for each part of a long line address.
+# Keep the address group flat to bound backtracking on long lists of line numbers.
 LINE_SUFFIX = re.compile(rf'(.*\.(?:{LINE_EXTENSIONS})):([\d,-]+)')
 PROSE_CUT = frozenset('*<$[{')
 LEGACY_MESSAGES = {'broken': 'Target not found: {raw}',
@@ -2022,7 +2022,7 @@ def read(roots, scope, conventions=True, expected=True):
             declaration = absorb(source, clean, p) if status == 'missing' and declarations else None
             outcome, extra, target = ('declared' if declaration else status), None, str(p)
             if outcome == 'missing':
-                # A partial index cannot prove absence unless the destination was checked directly.
+                # For ./ paths, a root matching the source folder adds no candidate beyond the one checked on disk.
                 retreats = not dot or any(os.path.join(root, ref) != str(p) for root in nodes[source]['roots'])
                 if convention:
                     outcome = 'convention-name'

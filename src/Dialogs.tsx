@@ -570,7 +570,6 @@ export function CreateDialog({
   };
   const currentPayload = useRef('');
   currentPayload.current = JSON.stringify(payload);
-  // Disabling the focused button would move focus to the page while the server responds.
   const blueprintNav = useRef<HTMLElement>(null);
   const form = useRef<HTMLDivElement>(null);
   const reviewed = useRef(false);
@@ -589,6 +588,7 @@ export function CreateDialog({
       nav.scrollTop += top - (nav.clientHeight - item.offsetHeight) / 2;
   }, [preview, active]);
   async function reviewOrCreate() {
+    // aria-disabled preserves focus while busy, so the handler must reject repeat clicks.
     if (busy) return;
     setBusy(true);
     setError('');
