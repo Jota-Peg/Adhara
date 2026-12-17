@@ -1,9 +1,35 @@
 import type { ExternalRoot, FileNode, Model, Relation } from './types';
 import { outsideInventory } from './types';
-import { dirname } from './scopeNavigation';
+import { dirname, linkedMemoryRoot, within } from './scopeNavigation';
 import { writtenPath } from './tracePath';
 
 export const FOLDER_MAP_LIMIT = 24;
+
+// A memory folder is linked by the harness. It is neither a child on disk nor a written reference.
+export function projectMemory(model: Model, project: string) {
+  const base = linkedMemoryRoot(model, project);
+  const facts = model.stats.conventions?.facts;
+  const fact = facts?.memory?.find((entry) => entry.linkedTo.includes(project));
+  const opened = facts?.openedMemory?.find((entry) => entry.linkedTo.includes(project));
+  const path = base?.path ?? fact?.folder ?? opened?.folder ?? facts?.emptyMemorySlugs?.[project];
+  if (!path) return;
+  const owned = opened && new Set(opened.files);
+  const files = model.nodes
+    .filter(
+      (node) => node.status === 'resolved' && (owned ? owned.has(node.id) : node.listRoot === path),
+    )
+    .map((node) => (owned ? { ...node, relative: node.name } : node))
+    .sort(
+      (a, b) =>
+        Number(b.name === 'MEMORY.md') - Number(a.name === 'MEMORY.md') ||
+        a.relative.localeCompare(b.relative),
+    );
+  const ids = new Map(files.map((file) => [file.id, file]));
+  const links = model.edges
+    .filter((edge) => edge.kind !== 'scope' && ids.has(edge.source) && ids.has(edge.target))
+    .map((edge) => ({ id: edge.id, from: ids.get(edge.source)!, to: ids.get(edge.target)! }));
+  return { path, files, truncated: base?.truncated, external: !within(path, project), links };
+}
 
 export type OutsideKind =
   | 'self'
@@ -50,6 +76,7 @@ export type FolderItem = {
   outgoing: number;
   referencedBy: number;
   pointsTo: number;
+  missingTargets: number;
   outside: number;
   inbound: number;
 };
@@ -171,6 +198,7 @@ function computeSums(model: Model, folder: string): FolderSums {
       outgoing: 0,
       referencedBy: 0,
       pointsTo: 0,
+      missingTargets: 0,
       outside: 0,
       inbound: 0,
     });
@@ -353,16 +381,11 @@ function computeSums(model: Model, folder: string): FolderSums {
       away('other-project', edge, source.id, writtenPath(model, node.path), basename(other));
     else away('outside', edge, source.id, writtenPath(model, node.path));
   }
-  const tallies = fileTallies(model);
   for (const item of items.values()) {
-    const edge = item.folder
-      ? folderBoundary(model, item.id)
-      : {
-          out: tallies.outgoing.get(item.id)?.size ?? 0,
-          into: tallies.incoming.get(item.id)?.size ?? 0,
-        };
-    item.referencedBy = edge.into;
-    item.pointsTo = edge.out;
+    const counts = referenceCounts(model, item.node);
+    item.referencedBy = counts.into;
+    item.pointsTo = counts.out;
+    item.missingTargets = counts.missing;
   }
   const order = new Map([...items.keys()].map((id, i) => [id, i]));
   const rank = (id: string) => order.get(id) ?? -1;
@@ -1122,7 +1145,9 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   }
   index();
   let othersLabel: Slot | null = null;
-  if (columns.length) {
+  // On compact cards the gap between the entries and other sources
+  // takes space away from the last row under the map controls.
+  if (columns.length && cardWidth >= NARROW.cardWidth) {
     const first = columns[0].findIndex((s) => s.kind === 'card' && group(s.id) === 'source');
     if (first > 0 && entries.size) {
       othersLabel = {
@@ -1546,7 +1571,10 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       marginRight = channel === columnCount ? OUTER : margin('R');
     const busRoom = (bus?.lines.size ?? 0) * (TRACK + 2);
     const inner = marginLeft + marginRight + busRoom + tracks.reduce((sum, w) => sum + w, 0);
-    const stepped = Math.ceil(inner / STEP) * STEP;
+    // At the narrowest card size, rounding both channels up to 16px can
+    // cost an entire arrow lane. Keep the same margins and track widths.
+    const step = cardWidth < 130 ? 2 : STEP;
+    const stepped = Math.ceil(inner / step) * step;
     const width = outside ? (hops.length || bus ? stepped : 0) : Math.max(corridor, stepped);
     marginLeft += (width - inner) / 2;
     marginRight += (width - inner) / 2;
@@ -2068,13 +2096,14 @@ function looseBlocks(
 }
 
 const talliesCache: Cache<{
+  missing: Map<string, Set<string>>;
   outgoing: Map<string, Set<string>>;
   incoming: Map<string, Set<string>>;
 }> = new WeakMap();
 const listedFiles = (model: Model) =>
   new Set(model.nodes.filter((node) => node.listRoot).map((node) => node.id));
 
-export function fileTallies(model: Model) {
+function fileTallies(model: Model) {
   return cached(talliesCache, model, '', () => {
     const outgoing = new Map<string, Set<string>>(),
       incoming = new Map<string, Set<string>>();
@@ -2084,46 +2113,85 @@ export function fileTallies(model: Model) {
       else map.set(key, new Set([value]));
     };
     const listed = listedFiles(model);
+    const missing = new Map<string, Set<string>>();
+    const absent = new Set(
+      model.nodes.filter((node) => node.status === 'missing').map((node) => node.id),
+    );
     for (const edge of model.edges) {
       if (edge.source === edge.target || edge.kind === 'scope') continue;
-      add(outgoing, edge.source, edge.target);
+      add(absent.has(edge.target) ? missing : outgoing, edge.source, edge.target);
       if (!listed.has(edge.source) || listed.has(edge.target))
         add(incoming, edge.target, edge.source);
     }
-    return { outgoing, incoming };
+    return { outgoing, incoming, missing };
   });
 }
 
-const boundaryCache: Cache<Map<string, { out: Set<string>; into: Set<string> }>> = new WeakMap();
+// The Structure, folder map and file map count the same distinct targets.
+// A missing target remains navigable, but it is no longer a file on disk.
+export function referenceCounts(model: Model, node: FileNode) {
+  if (node.kind === 'directory') return folderBoundary(model, node.path);
+  const { incoming, outgoing, missing } = fileTallies(model);
+  return {
+    into: incoming.get(node.id)?.size ?? 0,
+    out: outgoing.get(node.id)?.size ?? 0,
+    missing: missing.get(node.id)?.size ?? 0,
+  };
+}
+
+type Boundary = {
+  path: string;
+  prefix: string;
+  out: Set<string>;
+  into: Set<string>;
+  missing: Set<string>;
+};
+const boundaryCache: Cache<Map<string, Boundary>> = new WeakMap();
 export function folderBoundary(model: Model, folder: string) {
   const index = cached(boundaryCache, model, '', () => {
-    const result = new Map<string, { out: Set<string>; into: Set<string> }>();
-    const entry = (path: string) => {
-      let value = result.get(path);
-      if (!value) result.set(path, (value = { out: new Set(), into: new Set() }));
+    const result = new Map<string, Boundary>();
+    // Many links share the same endpoints. Resolve the parent of each path only once.
+    const parents = new Map<string, Boundary | null>();
+    const parent = (path: string) => {
+      const known = parents.get(path);
+      if (known !== undefined) return known;
+      const dir = dirname(path);
+      let value = result.get(dir) ?? null;
+      if (!value && dir && dir !== '/') {
+        value = {
+          path: dir,
+          prefix: dir + '/',
+          out: new Set(),
+          into: new Set(),
+          missing: new Set(),
+        };
+        result.set(dir, value);
+      }
+      parents.set(path, value);
       return value;
     };
-    const holds = (folder: string, path: string) =>
-      path === folder || path.startsWith(folder + '/');
+    const holds = (folder: Boundary, path: string) =>
+      path === folder.path || path.startsWith(folder.prefix);
+    const missing = new Set(
+      model.nodes.filter((node) => node.status === 'missing').map((node) => node.id),
+    );
     const listed = listedFiles(model);
     for (const edge of model.edges) {
       if (edge.source === edge.target || edge.kind === 'scope') continue;
-      for (
-        let up = dirname(edge.source);
-        up && up !== '/' && !holds(up, edge.target);
-        up = dirname(up)
-      )
-        entry(up).out.add(edge.target);
-      if (listed.has(edge.source)) continue;
-      for (
-        let up = dirname(edge.target);
-        up && up !== '/' && !holds(up, edge.source);
-        up = dirname(up)
-      )
-        entry(up).into.add(edge.source);
+      const absent = missing.has(edge.target);
+      for (let up = parent(edge.source); up && !holds(up, edge.target); up = parent(up.path))
+        up[absent ? 'missing' : 'out'].add(edge.target);
+      // Do not count broken references as incoming links to the former folder.
+      if (listed.has(edge.source) || absent) continue;
+      for (let up = parent(edge.target); up && !holds(up, edge.source); up = parent(up.path))
+        up.into.add(edge.source);
     }
     return result;
   });
   const found = index.get(folder);
-  return { out: found?.out.size ?? 0, into: found?.into.size ?? 0 };
+  return {
+    out: found?.out.size ?? 0,
+    into: found?.into.size ?? 0,
+    missing: found?.missing.size ?? 0,
+  };
 }

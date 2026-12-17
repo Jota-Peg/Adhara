@@ -11,33 +11,26 @@ import {
 } from 'react';
 import {
   Filter,
-  Maximize2,
-  Minimize2,
   MoreHorizontal,
   History,
   Languages,
   Home,
   PanelLeft,
   PanelRight,
-  RotateCcw,
-  Signpost,
   ArrowDownLeft,
   ArrowUpRight,
   ArrowLeft,
   ArrowRight,
   Check,
   ChevronRight,
-  CircleHelp,
   ClipboardList,
   Code2,
-  Copy,
   FileText,
   FolderOpen,
-  FolderPlus,
   GitBranch,
+  GitCommitHorizontal,
   Layers,
   MessageSquare,
-  Plus,
   RefreshCw,
   Route,
   ScanSearch,
@@ -45,13 +38,13 @@ import {
   X,
   Moon,
   Sun,
-  PencilLine,
-  PencilOff,
+  TextCursor,
 } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
   bounds,
+  type Tool,
   defaultBottomHeight,
   defaultBottomHeightCss,
   defaults,
@@ -68,7 +61,7 @@ import {
 import { ApiError, api, connect, editLimits, loadModel, onReconnect, setExpected } from './api';
 import { applyTheme, readTheme } from './theme';
 import type { Theme } from './theme';
-import { LANGUAGES, useI18n } from './i18n';
+import { languageAction, LANGUAGES, useI18n } from './i18n';
 import type { Translator } from './i18n';
 import { serverText } from './serverText';
 import MapWorkspace from './MapWorkspace';
@@ -80,7 +73,12 @@ import AuditPanel, {
 } from './AuditPanel';
 import type { AuditView } from './AuditPanel';
 import ChangesPanel, {
+  projectDelta,
+  changedFileRoot,
+  committedFiles,
   deltaCount,
+  deltaCounts,
+  deltaSummary,
   describeContext,
   describeDelta,
   notCompared,
@@ -92,6 +90,7 @@ import {
   activeMode,
   contextFolder,
   dirname,
+  mappedItem,
   shownView,
   viewFolder,
   viewFor,
@@ -102,21 +101,48 @@ import {
   withMode,
 } from './scopeNavigation';
 import type { ScopeView, ViewMode, Visit } from './scopeNavigation';
-import { hasFolderCard } from './folderMap';
-import { looseShown } from './FolderMap';
+import { folderSums, hasFolderCard } from './folderMap';
+import { FolderContents, looseShown, MemoryFilePath } from './FolderMap';
 import Explorer from './Explorer';
-import { MenuButton } from './MenuButton';
+import { ActionHint, ActionMenu, MenuButton, type MenuAction } from './MenuButton';
 import { BrandMark } from './BrandMark';
 import { CasesDialog, CreateDialog, ForgetDialog, OpenDialog } from './Dialogs';
-import HomeList from './HomeList';
+import HomeList, { shortPath } from './HomeList';
 import { HelpDialog, projectExclusions } from './Help';
 import { Tour, useTour } from './Tour';
-import { notEditable, observationKey, targetRanges } from './editing';
+import {
+  canDelete,
+  CommitDialog,
+  CommitDetails,
+  type CommitDraft,
+  type GitChanges,
+  DeleteDialog,
+  EditLinkButton,
+  GitHelp,
+} from './FileActions';
+import {
+  brokenTargets,
+  documentLines,
+  editRoot,
+  placeName,
+  notEditable,
+  observationKey,
+  targetRanges,
+} from './editing';
 import { codeLanguage, codeSpans, syntaxNodes, tomlLines } from './codeText';
 import { Highlighter, syntaxLanguage } from './syntax';
-import { configFacts, conventionsText, cutLines, shownContext, withheldText } from './context';
+import {
+  configFacts,
+  conventionsText,
+  cutLines,
+  memoryFolders,
+  shownContext,
+  shownPath,
+  withheldText,
+} from './context';
 import {
   EditButton,
+  DiscardButton,
   EditingDialogs,
   EditorSlot,
   ReadBand,
@@ -149,13 +175,14 @@ import { fieldText, namedPath, resolveTracePath, rootRelative } from './tracePat
 import type { TraceTarget } from './tracePath';
 import { InspectorContext, ItemDecorationsContext } from './itemDecorations';
 import type { InspectorAccess } from './itemDecorations';
-import type { ItemDecorations } from './itemDecorations';
+import type { GitDecorations, GitFileStatus, ItemDecorations } from './itemDecorations';
 import {
   codeInfo,
   issueInfo,
   diagnose,
   nodeIndex,
   observationsByNode,
+  inProject,
   projectOf,
   projectPath,
   showsMarker,
@@ -181,31 +208,112 @@ import type { SummaryTab } from './SummaryPanel';
 import type { ClassFilter } from './fileClasses';
 import { markOf, rememberReason, rememberedReason, splitExpected } from './expected';
 
-type Tool = 'trace' | 'audit' | 'changes';
 type FieldProblem = Exclude<TraceTarget, { kind: 'found' }>;
+
+type GitLabels = {
+  checked?: string;
+  refresh?: boolean;
+  projects: ReadonlyMap<string, GitChanges['files']>;
+};
+
+function withGitStatus(previous: GitLabels, root: string, files?: GitChanges['files']): GitLabels {
+  const projects = new Map(previous.projects);
+  if (files) projects.set(root, files);
+  else projects.delete(root);
+  return { checked: files ? root : undefined, projects };
+}
+
+const fileTabs = ['source', 'relations', 'evidence', 'notes'] as const;
+type FileTab = (typeof fileTabs)[number];
+
+function InspectorTabs({
+  active,
+  noted,
+  onSelect,
+}: {
+  active: FileTab;
+  noted: boolean;
+  onSelect: (tab: FileTab) => void;
+}) {
+  const { t } = useI18n();
+  const labels = {
+    source: t('File'),
+    relations: t('Relations'),
+    evidence: t('Evidence'),
+    notes: t('Notes'),
+  };
+  return (
+    <div className="small-tabs inspector-tabs" role="tablist" aria-label={t('File details')}>
+      {fileTabs.map((tab, index) => (
+        <button
+          key={tab}
+          id={'inspector-tab-' + tab}
+          title={
+            tab === 'evidence' ? t('See the lines that connect this file to others') : undefined
+          }
+          role="tab"
+          aria-selected={tab === active}
+          aria-controls="inspector-content"
+          tabIndex={tab === active ? 0 : -1}
+          className={tab === active ? 'active' : ''}
+          onClick={() => onSelect(tab)}
+          onKeyDown={(event) => {
+            if (event.altKey || event.metaKey || event.ctrlKey) return;
+            let next;
+            switch (event.key) {
+              case 'ArrowRight':
+                next = (index + 1) % fileTabs.length;
+                break;
+              case 'ArrowLeft':
+                next = (index + fileTabs.length - 1) % fileTabs.length;
+                break;
+              case 'Home':
+                next = 0;
+                break;
+              case 'End':
+                next = fileTabs.length - 1;
+                break;
+              default:
+                return;
+            }
+            event.preventDefault();
+            onSelect(fileTabs[next]);
+            document.getElementById('inspector-tab-' + fileTabs[next])?.focus();
+          }}
+        >
+          {tab === 'notes' && <MessageSquare size={13} aria-hidden />}
+          {labels[tab]}
+          {tab === 'notes' && noted && <span className="status-dot" />}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function cardless(model: Model, view: ScopeView) {
   const item = model.nodes.find((node) => node.id === view.selected);
+  const folder = typeof view.folderMap === 'string' ? view.folderMap : viewFolder(model, view);
   return (
     !!item &&
     item.kind !== 'directory' &&
-    !hasFolderCard(model, viewFolder(model, view), view.selected, looseShown())
+    !hasFolderCard(model, folder, mappedItem(folder, view.selected), looseShown())
   );
 }
 
 function toolName(tool: Tool, t: Translator['t']) {
-  return tool === 'trace' ? t('Trace') : tool === 'audit' ? t('Audit') : t('Changes');
+  return tool === 'trace' ? t('Trace') : tool === 'audit' ? t('Audit') : t('Compare scans');
 }
 
 function toolTitle(tool: Tool, t: Translator['t']) {
   if (tool === 'trace') return t('Trace between files');
   if (tool === 'audit') return t('Audit of references');
-  return t('Changes between scans');
+  return t('Compare scans');
 }
 
-const STATUS_LEAVING = ['cursor', 'editing', 'unsaved'] as const;
+const STATUS_LEAVING = ['receipt', 'cursor', 'editing', 'unsaved'] as const;
 type StatusLeaving = (typeof STATUS_LEAVING)[number];
 const STATUS_NAME_EM = 5;
+const CONTEXT_FOLDER_WIDTH = 360;
 const PREVIEW_LINES = 400;
 const NO_ISSUES: Issue[] = [];
 const PREVIEW_CONTEXT = 200;
@@ -266,7 +374,8 @@ const SourcePreview = memo(function SourcePreview({
   target = '',
   syntax = '',
   cut = null,
-  tones,
+  truncated,
+  issues,
 }: {
   path: string;
   text: string;
@@ -274,13 +383,23 @@ const SourcePreview = memo(function SourcePreview({
   target?: string;
   syntax?: string;
   cut?: { from: number; to: number } | null;
-  tones?: Map<number, 'problem' | 'warning'>;
+  truncated: boolean;
+  issues: Issue[];
 }) {
   const { t } = useI18n();
   const partialPreview = t(
     'Only the lines shown are on the page: the browser search (Ctrl+F) and copying do not reach the others.',
   );
-  const lines = useMemo(() => text.split('\n'), [text]);
+  const lines = useMemo(() => documentLines(text), [text]);
+  const endsWithNewline = text.endsWith('\n');
+  const tones = useMemo(() => lineTones(issues), [issues]);
+  const broken = useMemo(
+    () => brokenTargets(issues, path, t('Broken reference')),
+    [issues, path, t],
+  );
+  // Reserve the editor's gutter width even when only its typing position
+  // needs another digit (for example after 999 terminated lines).
+  const gutterDigits = String(lines.length + (endsWithNewline ? 1 : 0)).length;
   const language = syntaxLanguage(path);
   const spans = useMemo(
     () => (language ? new Highlighter(language).lines(text) : undefined),
@@ -332,12 +451,14 @@ const SourcePreview = memo(function SourcePreview({
       <pre
         className={language === 'markdown' ? 'source-code is-prose' : 'source-code'}
         ref={code}
-        style={{ '--line-digits': String(lines.length).length } as CSSProperties}
+        style={{ '--line-digits': gutterDigits } as CSSProperties}
       >
         {lines.slice(start, end).map((text, index) => {
           const number = start + index + 1;
           const highlighted = line === number;
+          const finalNewline = number === lines.length && endsWithNewline;
           const ranges = highlighted ? targetRanges(text, target, syntax) : [];
+          const missing = broken(number, text);
           const left = !!cut && number >= cut.from && number <= cut.to;
           return (
             <Fragment key={number}>
@@ -362,19 +483,32 @@ const SourcePreview = memo(function SourcePreview({
                 </span>
                 <code>
                   {!text
-                    ? ' '
+                    ? finalNewline
+                      ? ''
+                      : ' '
                     : spans
-                      ? syntaxNodes(text, spans[number - 1] ?? [], { marks: ranges })
+                      ? syntaxNodes(text, spans[number - 1] ?? [], {
+                          marks: ranges,
+                          missing,
+                        })
                       : ranges.length
                         ? markedText(text, ranges)
                         : toml
                           ? codeSpans(text, toml[number - 1])
                           : text}
+                  {finalNewline && '\n'}
                 </code>
               </div>
             </Fragment>
           );
         })}
+        {endsWithNewline && !truncated && end === lines.length && (
+          <span
+            data-line-end={t('Final newline')}
+            aria-label={t('Final newline')}
+            data-action-hint={t('The file ends with a newline.')}
+          />
+        )}
       </pre>
       {end < lines.length && (
         <button
@@ -502,7 +636,6 @@ function WindowStrip({ notices }: { notices: StripNotice[] }) {
 function ToolCount({ tone, children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span className="tool-count" aria-hidden="true">
-      {' · '}
       <span className={`dock-count${tone ? ` tone-${tone}` : ''}`}>{children}</span>
     </span>
   );
@@ -522,6 +655,9 @@ export default function App() {
   useEffect(() => applyTheme(theme), [theme]);
   const { t, plural: i18nPlural, rich, formatNumber, language, setLanguage } = useI18n();
   const otherLanguage = language === 'en' ? 'pt' : 'en';
+  const themeAction = theme === 'dark' ? t('Switch to light theme') : t('Switch to dark theme');
+  const ThemeIcon = theme === 'dark' ? Sun : Moon;
+  const toggleTheme = () => setTheme(theme === 'dark' ? 'light' : 'dark');
   const [model, setModel] = useState<Model>();
   const shownRoots = useRef<string[]>([]);
   useEffect(() => {
@@ -530,6 +666,40 @@ export default function App() {
   const [home, setHome] = useState('');
   const [parent, setParent] = useState('');
   const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState<FileNode>();
+  const [pausedCommit, setPausedCommit] = useState<CommitDraft>();
+  const [committing, setCommitting] = useState<Model['roots'][number]>();
+  const [fileNotice, setFileNotice] = useState<{
+    project?: string;
+    deleted: string;
+    retained?: string;
+    parent?: string;
+    broken?: Issue;
+    review?: boolean;
+  }>();
+  const deletionBar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // After a successful deletion the control that opened the dialog no longer exists.
+    if (fileNotice)
+      deletionBar.current
+        ?.querySelector<HTMLButtonElement>(':scope > button:not(:disabled)')
+        ?.focus({ preventScroll: true });
+  }, [fileNotice]);
+  const [contextPoint, setContextPoint] = useState<{
+    id: string;
+    trigger: HTMLButtonElement;
+    x: number;
+    y: number;
+  }>();
+  const [gitLabels, setGitLabels] = useState<GitLabels>({ projects: new Map() });
+  const applyReview = useCallback(
+    (files: GitChanges['files'] | undefined) => {
+      if (committing) setGitLabels((labels) => withGitStatus(labels, committing.path, files));
+    },
+    [committing],
+  );
+  const [showReceipt, setShowReceipt] = useState<{ path: string; fromFooter?: boolean }>();
+  const gitControl = useRef<HTMLButtonElement>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [navigation, setNavigation] = useState<{ entries: Visit[]; index: number }>({
@@ -540,11 +710,29 @@ export default function App() {
   const { selected, views, held } = history[historyIndex];
   const onScreen = useRef(navigation.entries[navigation.index]);
   onScreen.current = navigation.entries[navigation.index];
-  const { layout, setLayout, compact, isOpen, show, reset: resetLayout } = useLayout();
+  const windowWidth = useWindowWidth();
+  const node = useMemo(() => model?.nodes.find((n) => n.id === selected), [model, selected]);
+  const {
+    layout,
+    setLayout,
+    compact,
+    isOpen,
+    show,
+    reset: resetLayout,
+  } = useLayout(windowWidth, node && isFile(node) ? node.id : '');
   const inspectorOpen = isOpen('inspector');
+  // A narrow layout or a deletion can hide the reader without the user closing it.
+  const resumeInspector = useRef(false);
+  useLayoutEffect(() => {
+    if (inspectorOpen) resumeInspector.current = true;
+  }, [inspectorOpen]);
   const inspectorAccess = useMemo(
-    () => ({ open: inspectorOpen, show: () => show('inspector', true) }),
-    [inspectorOpen, show],
+    () => ({
+      open: inspectorOpen,
+      show: () => show('inspector', true),
+      shortPath: (path: string) => shortPath(path, home),
+    }),
+    [inspectorOpen, show, home],
   );
   const bottomOpen = layout.bottom;
   const setBottomOpen = (bottom: boolean) => setLayout((previous) => ({ ...previous, bottom }));
@@ -597,7 +785,7 @@ export default function App() {
     if (before.explorer || !before.inspector) showPanel('explorer', true);
     if (before.bottom) setBottomOpen(true);
   };
-  const [bottom, setBottom] = useState<Tool>('trace');
+  const bottom = layout.tool;
   const [edgeId, setEdgeId] = useState('');
   const [sourceLine, setSourceLine] = useState(0);
   const [observation, setObservation] = useState<{
@@ -607,7 +795,7 @@ export default function App() {
     target?: string;
     syntax?: string;
   }>();
-  const [inspectorTab, setInspectorTab] = useState('source');
+  const [inspectorTab, setInspectorTab] = useState<FileTab>('source');
   const [note, setNote] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
@@ -640,12 +828,14 @@ export default function App() {
       (!selected && !(bottomOpen && bottom === 'trace' && trace) && !activeFilter && !openFilter));
   const [homePanels, setHomePanels] = useState<ReadonlySet<'explorer' | 'inspector'>>(new Set());
   const onHome = atHome || !model;
+  const showPreferences = onHome || windowWidth >= 740;
   useEffect(() => {
     if (!onHome) setHomePanels(new Set());
   }, [onHome]);
   const shown = (panel: 'explorer' | 'inspector') =>
     onHome ? homePanels.has(panel) : isOpen(panel);
   const showPanel = (panel: 'explorer' | 'inspector', open: boolean) => {
+    if (panel === 'inspector') resumeInspector.current = open;
     if (!onHome) return show(panel, open);
     setHomePanels((previous) => {
       const next = new Set(previous);
@@ -654,10 +844,18 @@ export default function App() {
       return next;
     });
   };
+  const dismissInspector = () => {
+    // Carry an explicit close back to the wider window. Opening the explorer only
+    // borrows this space in split view, so it must not change the preference.
+    if (compact && !onHome && layout.inspector)
+      setLayout((previous) => ({ ...previous, inspector: false }));
+    showPanel('inspector', false);
+  };
   const explorerShown = shown('explorer');
+  const replacesInspector = compact && !onHome && inspectorOpen;
+  const replacesExplorer = compact && !onHome && explorerShown;
   const inspectorPanel = usePresence(!!model?.roots.length && shown('inspector'));
   const explorerPanel = usePresence(!!model?.roots.length && explorerShown);
-  const windowWidth = useWindowWidth();
   const inspectorLimit = inspectorMax(
     windowWidth,
     model?.roots.length && explorerShown
@@ -665,12 +863,14 @@ export default function App() {
       : 0,
     compact,
   );
-  const inspectorWidth = Math.min(layout.inspectorWidth, inspectorLimit);
+  const singlePane = windowWidth < 600;
+  const [contextFolderWidth, setContextFolderWidth] = useState(() =>
+    Math.min(CONTEXT_FOLDER_WIDTH, layout.inspectorWidth),
+  );
   const mainRef = useRef<HTMLElement>(null);
   const mainHeight = useHeight(mainRef);
   const windowHeight = useWindowHeight();
   const leastPane = paneMinHeight(windowHeight <= 550);
-  const bottomRoom = mainHeight && !atHome ? mainHeight - leastPane : null;
   const [forgetting, setForgetting] = useState('');
   const closeForget = useCallback(() => setForgetting(''), []);
   const viewShown = !!model?.roots.length && !atHome;
@@ -735,11 +935,22 @@ export default function App() {
   const editing = useEditing({
     model,
     setEditing: (next) => setModel((previous) => previous && { ...previous, editing: next }),
-    reread: () => updateModel('refresh', {}, { quiet: true, keepView: true }),
+    reread: (savedPath) => updateModel('refresh', {}, { quiet: true, keepView: true, savedPath }),
     lastReading: () => lastReading.current,
     readingsAsked: () => readingsAsked.current,
     readingOf: (of) => readingOf.current.get(of),
-    changed: (path) => {
+    changed: (path, openedHash) => {
+      if (!openedHash || !model || nodeIndex(model).get(path)?.sha256 !== openedHash) {
+        setGitLabels((labels) => {
+          const projects = new Map(labels.projects);
+          for (const [root, files] of projects)
+            projects.set(
+              root,
+              files.filter((file) => file.path !== path),
+            );
+          return { ...labels, projects };
+        });
+      }
       if (path === sourcePath) setContentVersion((version) => version + 1);
     },
     reveal: (path) => {
@@ -766,16 +977,30 @@ export default function App() {
     return stop;
   }, []);
   const select = useCallback(
-    (id: string, currentModel = model, inherit?: ViewMode, fileContext = false) => {
+    (
+      id: string,
+      currentModel = model,
+      inherit?: ViewMode,
+      {
+        fileContext = false,
+        keepFolder,
+        tab = 'source',
+      }: {
+        fileContext?: boolean;
+        keepFolder?: string;
+        tab?: FileTab;
+      } = {},
+    ) => {
       setEdgeId('');
       setSourceLine(0);
-      setInspectorTab('source');
+      setInspectorTab(tab);
       setNavigation((previous) => {
         const current = previous.entries[previous.index];
         if (current.selected === id && !fileContext) return previous;
         let next = visit(currentModel, current, id, inherit);
-        const view = fileContext && viewFor(id, next.views);
-        if (view) next = withFileContext(next, view.path);
+        const view = (fileContext || keepFolder) && viewFor(id, next.views);
+        if (view && keepFolder) next = withMode(next, view.path, 'map', keepFolder);
+        else if (view) next = withFileContext(next, view.path);
         const entries = [...previous.entries.slice(0, previous.index + 1), next];
         return { entries, index: entries.length - 1 };
       });
@@ -783,7 +1008,27 @@ export default function App() {
     [model],
   );
   const currentMode = activeMode(model, history[historyIndex]);
-  function pick(id: string, inherit = currentMode) {
+  function visibleFolderFor(id: string, view = mapView) {
+    if (
+      !model ||
+      !view ||
+      viewMode(model, view) !== 'map' ||
+      viewFor(id, history[historyIndex].views)?.path !== view.path
+    )
+      return undefined;
+    const folder =
+      typeof view.folderMap === 'string'
+        ? view.folderMap
+        : view.folderMap
+          ? viewFolder(model, view)
+          : view.selected;
+    return id !== folder &&
+      within(id, folder) &&
+      hasFolderCard(model, folder, mappedItem(folder, id), looseShown())
+      ? folder
+      : undefined;
+  }
+  function pick(id: string, inherit = currentMode, fromTree = false) {
     const item = model?.nodes.find((node) => node.id === id);
     if (item?.kind === 'directory') return overview(id, inherit);
     const view = viewFor(id, visit(model, history[historyIndex], id, inherit).views);
@@ -793,10 +1038,68 @@ export default function App() {
     const fileContext =
       !!model && !!view?.folderMap && !structure && view.selected === id && cardless(model, view);
     const again = id === selected;
-    select(id, model, inherit, fileContext);
-    if (item && !fileContext && (again || structure)) show('inspector', true);
+    const targetProject = model && projectOf(model.roots, id);
+    const switching =
+      targetProject && previousProject.current && targetProject.path !== previousProject.current;
+    let keepFolder: string | undefined;
+    if (
+      fromTree &&
+      (switching || inspectorOpen || (replacesExplorer && resumeInspector.current)) &&
+      !structure &&
+      !again &&
+      !overlaid &&
+      !item?.listRoot
+    ) {
+      // Inspect the file against the destination project's map, before visit replaces its selection.
+      const previous = viewFor(id, history[historyIndex].views);
+      if (previous) keepFolder = visibleFolderFor(id, previous);
+    }
+    // A single file without links has no additional neighbours to reveal.
+    if (
+      !keepFolder &&
+      model &&
+      mapView &&
+      !structure &&
+      !switching &&
+      !search &&
+      !overlaid &&
+      !again &&
+      inherit === 'map' &&
+      currentMode === 'map' &&
+      mapView.selected === dirname(id)
+    ) {
+      const { items, totals } = folderSums(model, mapView.selected);
+      if (items.length === 1 && items[0].id === id && !totals.written && !totals.inbound)
+        keepFolder = mapView.selected;
+    }
+    const compareRelations =
+      fromTree &&
+      !switching &&
+      !again &&
+      inspectorTab === 'relations' &&
+      (inspectorOpen || (replacesExplorer && resumeInspector.current)) &&
+      item &&
+      isFile(item) &&
+      !item.listRoot &&
+      !editing.isOpen(id);
+    select(id, model, inherit, {
+      fileContext,
+      keepFolder,
+      tab: compareRelations ? 'relations' : 'source',
+    });
+    if (
+      item &&
+      !inspectorOpen &&
+      (switching || resumeInspector.current || (!fileContext && (again || structure)))
+    )
+      show('inspector', true);
   }
+  const fileMenu = useCallback((id: string, trigger: HTMLButtonElement, x: number, y: number) => {
+    setContextPoint((open) => (open?.trigger === trigger ? undefined : { id, trigger, x, y }));
+  }, []);
+  const closeFileMenu = useCallback(() => setContextPoint(undefined), []);
   function setViewMode(path: string, mode: ViewMode) {
+    if (singlePane && shown('inspector')) showPanel('inspector', false);
     setNavigation((previous) => ({
       ...previous,
       entries: previous.entries.map((entry, index) => {
@@ -824,6 +1127,13 @@ export default function App() {
     }));
   }
   function overview(path = '', inherit = currentMode) {
+    const switching =
+      path !== activeProject?.path && model?.roots.some((root) => root.path === path);
+    if (shown('inspector') && (singlePane || switching)) {
+      showPanel('inspector', false);
+      // Leave the project overview wide without changing how the next file opens.
+      resumeInspector.current = !!switching;
+    }
     setHighlight('');
     select(path, model, inherit);
     if (path) setBottomOpen(false);
@@ -846,7 +1156,6 @@ export default function App() {
     setTrace(null);
     setSearch('');
   }
-  const node = useMemo(() => model?.nodes.find((n) => n.id === selected), [model, selected]);
   const summaryFolder =
     !node || atHome || isUnresolved(node)
       ? ''
@@ -863,10 +1172,100 @@ export default function App() {
         : (projectOf(summaryRoots, summaryFolder || selected)?.path ??
           summaryRoots[0]?.path ??
           allProjects);
-  const changes = deltaCount(model?.delta);
-  const skipped = model?.delta ? notCompared(model.delta).length > 0 : false;
+  const activeProject = model && projectOf(model.roots, held || selected);
+  // A manual close applies to this map. Home can intervene between two projects.
+  const previousProject = useRef('');
+  useLayoutEffect(() => {
+    if (!activeProject) return;
+    if (previousProject.current && previousProject.current !== activeProject.path)
+      resumeInspector.current = true;
+    previousProject.current = activeProject.path;
+  }, [activeProject?.path]);
+  // On a narrow map the memory card stacks above the project. Reserve room
+  // for both groups without overriding a height the user chose for the tool.
+  const mapView = shownView(history[historyIndex]);
+  const projectMap =
+    currentMode === 'map' &&
+    layout.bottomHeight === null &&
+    !!activeProject &&
+    (mapView?.selected === activeProject.path ||
+      (typeof mapView?.folderMap === 'string'
+        ? mapView.folderMap === activeProject.path
+        : mapView?.folderMap && dirname(mapView.selected) === activeProject.path));
+  const stackedMap = (shown('inspector') && explorerShown) || windowWidth < 560;
+  const reviewingDeletion = projectMap && !!fileNotice && bottom === 'audit';
+  // The notice sits above the status bar. Let the Audit panel use its compact
+  // heading so that both the missing target and its source line stay visible.
+  const compactReview = compact && (bottom === 'audit' || bottom === 'changes');
+  const toolMin = reviewingDeletion
+    ? stackedMap
+      ? 156
+      : 124
+    : compactReview && !stackedMap
+      ? 144
+      : singlePane
+        ? 184
+        : 220;
+  // A short split desktop window can show more of both columns side by side.
+  const shortReview =
+    compact && windowWidth >= 740 && windowHeight < 476 && layout.bottomHeight === null;
+  const sideReview =
+    shortReview &&
+    (currentMode === 'map' || currentMode === 'context') &&
+    !!activeProject &&
+    compactReview &&
+    bottomOpen &&
+    !explorerShown &&
+    !inspectorOpen;
+  // A focused map stacks its cards between two sidebars. Keep four cards
+  // visible above the review without shrinking the list below its useful height.
+  const stackedReview =
+    currentMode === 'map' &&
+    layout.bottomHeight === null &&
+    !compact &&
+    stackedMap &&
+    (bottom === 'changes' || bottom === 'audit');
+  const mapRoom = stackedMap ? 420 : 284;
+  const retainedHeight =
+    projectMap && (stackedMap || reviewingDeletion || compactReview)
+      ? Math.max(leastPane, Math.min(mapRoom, mainHeight - toolMin))
+      : stackedReview
+        ? Math.max(leastPane, Math.min(380, mainHeight - 260))
+        : leastPane;
+  const bottomRoom = mainHeight && !atHome ? mainHeight - retainedHeight : null;
+  const memoryBases = useMemo(() => memoryFolders(model?.external), [model?.external]);
+  const pathLabel = (path: string) =>
+    memoryBases.some((base) => within(path, base))
+      ? shownPath(path, activeProject?.path ?? model?.roots[0]?.path ?? home, home, memoryBases)
+      : shortPath(path, home);
+  const countProject =
+    !atHome && model && model.roots.length > 1 ? (activeProject ?? undefined) : undefined;
+  // The audit can stay on screen through Home and history navigation. A
+  // project filter belongs to the view where the user selected it.
+  const auditOwner = atHome ? undefined : activeProject?.path;
+  const previousAuditOwner = useRef(auditOwner);
+  useLayoutEffect(() => {
+    const previous = previousAuditOwner.current;
+    previousAuditOwner.current = auditOwner;
+    if (bottomOpen && bottom === 'audit' && previous !== auditOwner)
+      setAuditProject((scope) =>
+        scope === allProjects && previous ? scope : (countProject?.path ?? allProjects),
+      );
+  }, [auditOwner, bottomOpen, bottom, countProject?.path]);
+  const totals = useMemo(
+    () => (model ? projectDelta(model, countProject) : undefined),
+    [model, countProject],
+  );
+  const changes = deltaCount(totals);
+  const changedDocuments = totals ? deltaCounts(totals).documents : 0;
+  const skipped = totals ? notCompared(totals).length > 0 : false;
   const partial = useMemo(() => partialReading(model), [model]);
   const isDirectory = node?.kind === 'directory';
+  // A folder only has a few actions. Keep the reader's preferred width for documents.
+  const contextFolderSelected = isDirectory && currentMode === 'context';
+  const inspectorWidth = singlePane
+    ? windowWidth
+    : Math.min(contextFolderSelected ? contextFolderWidth : layout.inspectorWidth, inspectorLimit);
   const directoryEmpty = useMemo(
     () =>
       !model?.nodes.some(
@@ -888,11 +1287,19 @@ export default function App() {
   );
   const auditCount = useMemo(() => {
     const counts = { problem: 0, warning: 0 };
+    let singleRoot: string | undefined;
     for (const item of split?.issues ?? []) {
       const tone = issueInfo(item).tone;
-      if (tone !== 'info') counts[tone]++;
+      if (tone === 'info' || !model || !inProject(model, countProject, item.node)) continue;
+      if (atHome && model.roots.length > 1) {
+        const owner = item.node && projectOf(model.roots, item.node)?.path;
+        if (!counts.problem && !counts.warning) singleRoot = owner || undefined;
+        else if (owner !== singleRoot) singleRoot = undefined;
+      }
+      counts[tone]++;
     }
     return {
+      singleRoot,
       count: counts.problem + counts.warning,
       tone: (counts.problem ? 'problem' : 'warning') as Tone,
       title: (['problem', 'warning'] as const)
@@ -900,7 +1307,15 @@ export default function App() {
         .map((tone) => countTone(tone, counts[tone]))
         .join(', '),
     };
-  }, [split, t]);
+  }, [model, split, countProject, atHome, t]);
+  // Home still opens the full lists. Only name one project if it accounts for both totals.
+  const footerProject = useMemo(() => {
+    if (!atHome || !model || model.roots.length < 2) return countProject;
+    if (skipped) return;
+    const owner = auditCount.count ? auditCount.singleRoot : totals && changedFileRoot(totals);
+    const root = owner && model.roots.find((item) => item.path === owner);
+    if (root && deltaCount(projectDelta(model, root)) === changes) return root;
+  }, [atHome, model, countProject, skipped, auditCount, totals, changes]);
   async function markExpected(root: string, key: string, expected: boolean, reason = '') {
     const previous = model?.expected[root]?.[key];
     if (!expected && previous) rememberReason(root, key, previous.reason);
@@ -922,7 +1337,7 @@ export default function App() {
   }, [model?.issues]);
   const referenceIssue = (edge: Relation) =>
     referenceIssues.get(`${edge.origin}\n${edge.line}\n${edge.raw}`);
-  const openDiagnosisRef = useRef<(id: string) => void>(() => {});
+  const openDiagnosisRef = useRef<(id: string, folder?: string) => void>(() => {});
   const inside = useMemo(() => {
     const map = new Map<string, Issue[]>();
     if (!model) return map;
@@ -942,8 +1357,52 @@ export default function App() {
     }
     return map;
   }, [model, observations]);
-  const decorations = useMemo<ItemDecorations>(
-    () => ({
+  const decorations = useMemo<ItemDecorations>(() => {
+    const git = new Map<string, GitDecorations>();
+    for (const [root, files] of gitLabels.projects) {
+      const gitFiles = new Map<string, GitFileStatus>();
+      // Pending Git deletions are annotations only. Both lists use the same
+      // parent, even when an entire folder vanished or a broken link kept a node.
+      const byFolder = new Map<string, string[]>();
+      for (const file of files) {
+        if (file.status === 'deleted') {
+          const present = nodeMap.get(file.path);
+          if (
+            filterActive(classFilter) ||
+            (present && isFile(present) && !outsideInventory.has(present.status))
+          )
+            continue;
+          const parent = dirname(file.path);
+          const folder = nodeMap.get(parent);
+          const key = folder?.kind === 'directory' && folder.roots.includes(root) ? parent : root;
+          const removed = byFolder.get(key);
+          if (removed) removed.push(file.path);
+          else byFolder.set(key, [file.path]);
+          continue;
+        }
+        const label = file.partial
+          ? t('Partially staged')
+          : file.staged
+            ? t('Staged')
+            : file.status === 'added'
+              ? t('Added file')
+              : t('Modified');
+        gitFiles.set(file.path, {
+          label,
+          description:
+            file.staged && !file.partial
+              ? t(
+                  'Staged means Git has set this change aside. Leave the file unchecked to keep it for another commit.',
+                )
+              : t('Status at the last Git review'),
+        });
+      }
+      git.set(root, { files: gitFiles, deletions: byFolder });
+    }
+    return {
+      git,
+      unsaved: new Set(editing.pending.map((draft) => draft.path)),
+      savedFiles: editing.savedFiles,
       marker: (item) => {
         const items = observations.get(item.id);
         return items && showsMarker(items) ? (
@@ -954,10 +1413,13 @@ export default function App() {
         const items = inside.get(item.path);
         return items ? <FolderObservations items={items} /> : null;
       },
-      badge: (item) => {
+      badge: (item, folder) => {
         const items = observations.get(item.id);
         return items && showsMarker(items) ? (
-          <ObservationBadge items={items} onOpen={() => openDiagnosisRef.current(item.id)} />
+          <ObservationBadge
+            items={items}
+            onOpen={() => openDiagnosisRef.current(item.id, folder)}
+          />
         ) : null;
       },
       include: filterActive(classFilter)
@@ -966,9 +1428,17 @@ export default function App() {
             (!classFilter.only || classOf(item) === classFilter.only) &&
             (!classFilter.observed || showsMarker(observations.get(item.id) ?? []))
         : undefined,
-    }),
-    [observations, inside, classFilter, t],
-  );
+    };
+  }, [
+    observations,
+    inside,
+    classFilter,
+    editing.pending,
+    editing.savedFiles,
+    gitLabels,
+    nodeMap,
+    t,
+  ]);
   const relevantEdges = useMemo(
     () => model?.edges.filter((e) => e.source === selected || e.target === selected) || [],
     [model, selected],
@@ -1000,6 +1470,10 @@ export default function App() {
       : undefined;
   const sourcePath = activeEdge ? activeEdge.origin : isDirectory ? '' : selected;
   const sessionShown = useSyncExternalStore(shownContext.subscribe, shownContext.get);
+  const conventions =
+    sessionShown === undefined && inspectorTab === 'relations'
+      ? conventionsText(model, selected)
+      : undefined;
   const cutEntry = sessionShown?.start.find((entry) => entry.node === sourcePath && entry.cut);
   const sourceCut = useMemo(
     () => (cutEntry && content?.path === sourcePath ? cutLines(cutEntry, content.text) : null),
@@ -1052,13 +1526,19 @@ export default function App() {
     if (!id || !name || !count || !full) return setCountShort(false);
     const room = id.clientWidth + count.offsetWidth;
     const facts = meta && !meta.hidden && meta.scrollWidth > 0 ? meta.scrollWidth + 8 : 0;
-    setCountShort(name.scrollWidth + facts + full.offsetWidth > room + 0.5);
+    // A stacked heading shares the same width between the filename and its metadata.
+    const text =
+      name.querySelector('.inspector-title')?.getBoundingClientRect().width ?? name.scrollWidth;
+    const needed = head?.hasAttribute('data-stack') ? Math.max(text, facts) : text + facts;
+    setCountShort(needed + full.offsetWidth > room + 0.5);
   }, [head]);
   useLayoutEffect(fitCount, [fitCount, selected, observations, inspectorWidth, content, copied]);
   useEffect(() => {
     if (!head) return;
     const observer = new ResizeObserver(() => fitCount());
     observer.observe(head);
+    const identity = head.querySelector('.inspector-head-id');
+    if (identity) observer.observe(identity);
     void document.fonts?.ready.then(() => fitCount());
     return () => observer.disconnect();
   }, [head, fitCount]);
@@ -1078,6 +1558,8 @@ export default function App() {
       if (
         listRef.current?.contains(target) ||
         countRef.current?.contains(target) ||
+        // Closing the inline list on pointerdown would move the text under the pointer.
+        contentRef.current?.contains(target) ||
         target.closest?.('.dock-menu, .modal-shade, [role="dialog"]')
       )
         return;
@@ -1120,13 +1602,19 @@ export default function App() {
     () => band && { what: band.evidence, out: band.out, onOut: clearHighlight },
     [!!band, band?.evidence, band?.out, clearHighlight],
   );
-  const sourceTones = useMemo(
-    () => lineTones(observations.get(sourcePath) ?? NO_ISSUES),
-    [observations, sourcePath],
+  const displayedLines = useMemo(
+    () => (content && !content.truncated ? documentLines(content.text).length : undefined),
+    [content],
   );
   function fileFacts(file: FileNode) {
     const kind = file.kind !== 'file' ? kinds[file.kind] : '';
-    const lines = file.lines ? i18nPlural(file.lines, '{count} line', '{count} lines') : '';
+    const count =
+      editingFile && editing.cursor
+        ? editing.cursor.lines
+        : content?.path === file.path && displayedLines !== undefined
+          ? displayedLines
+          : file.lines;
+    const lines = count != null ? i18nPlural(count, '{count} line', '{count} lines') : '';
     const status =
       file.status !== 'resolved' && file.kind !== 'symlink' ? statuses[file.status] : '';
     const read =
@@ -1139,16 +1627,25 @@ export default function App() {
           : '';
     const preview =
       content?.path === file.path && content.truncated ? t('preview limited to 1 MiB') : '';
-    const withClass = inspectorWidth >= 430;
-    const withLines = inspectorWidth >= 520;
+    const stacked = compact && inspectorWidth < 520;
+    const withClass = inspectorWidth >= 430 || stacked;
+    const withLines = inspectorWidth >= 520 || stacked;
     const parts = [
-      withClass && kind && <span className={`type-label ${file.kind}`}>{kind}</span>,
+      withClass &&
+        kind &&
+        (file.kind === 'memory' &&
+        file.listRoot &&
+        memoryBases.includes(file.listRoot) &&
+        !editingFile ? (
+          <MemoryFilePath key={file.path} file={file} project={activeProject?.name} />
+        ) : (
+          <span className={`type-label ${file.kind}`}>{kind}</span>
+        )),
       withLines && lines && <span className="file-lines">{lines}</span>,
       status && <span className="file-status">{status}</span>,
       read && <span className="inspector-read tone-warning">{read}</span>,
       preview && <span className="inspector-read">{preview}</span>,
     ].filter(Boolean);
-    const conventions = sessionShown === undefined ? conventionsText(model, file.id) : '';
     const declared =
       file.declaredName &&
       file.declaredName !== file.name &&
@@ -1167,7 +1664,6 @@ export default function App() {
         left && { label: left },
         read && { label: read, tone: 'warning' as const },
         preview && { label: preview },
-        conventions && { label: conventions },
         declared && {
           label: `${t('Declared name:')} ${declared}`,
           title: t(
@@ -1260,7 +1756,15 @@ export default function App() {
   }, [sourceCut, highlightedLine, content, inspectorTab, isOpen('inspector'), editingFile]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (dialog) return;
+      if (
+        dialog ||
+        deleting ||
+        committing ||
+        showReceipt ||
+        editing.dialogs.permission ||
+        editing.dialogs.question
+      )
+        return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         setDialog('open');
@@ -1297,27 +1801,77 @@ export default function App() {
   async function updateModel(
     operation: string,
     body: unknown,
-    { quiet = false, keepView = false } = {},
+    { quiet = false, keepView = false, deleted = '', savedPath = '' } = {},
   ) {
     setBusy(true);
     if (!quiet) setError('');
     const noteVersionAtRequest = savedNoteVersion.current;
     const started = performance.now();
     const traced = keepView && trace ? { start: trace.nodes[0], end: trace.nodes.at(-1)! } : null;
-    const reading = ['open', 'close', 'refresh', 'reorder'].includes(operation)
+    const reading = ['open', 'close', 'refresh', 'reorder', 'edit/delete'].includes(operation)
       ? ++readingsAsked.current
       : undefined;
     try {
       const next = await loadModel(operation, body);
       if (reading) readingOf.current.set(next, reading);
-      if (['open', 'close', 'refresh', 'reorder'].includes(operation))
+      if (reading)
         requestAnimationFrame(() =>
           requestAnimationFrame(() => (lastReading.current = performance.now() - started)),
         );
       // A late workspace snapshot must never erase a save acknowledged after the request began.
       for (const [id, saved] of confirmedNotes.current)
         if (saved.version > noteVersionAtRequest) next.notes[id] = saved.value;
+      // Only Git can say whether removing the file left a pending deletion.
+      const changedRoot = model && (savedPath || deleted) && editRoot(model, savedPath || deleted);
+      setGitLabels((labels) => {
+        const projects = new Map<string, GitChanges['files']>();
+        if (
+          !model ||
+          operation === 'workspace' ||
+          (operation === 'refresh' && !savedPath && !deleted)
+        )
+          return { projects };
+        const before = nodeIndex(model);
+        const after = nodeIndex(next);
+        for (const [root, files] of labels.projects) {
+          if (!next.gitRoots?.includes(root)) continue;
+          projects.set(
+            root,
+            files.filter(({ path, status }) => {
+              if (path === savedPath || path === deleted) return false;
+              const node = after.get(path);
+              if (status === 'deleted') return !node || outsideInventory.has(node.status);
+              const hash = before.get(path)?.sha256;
+              return !!hash && hash === node?.sha256;
+            }),
+          );
+        }
+        const checked = labels.checked && projects.has(labels.checked) ? labels.checked : undefined;
+        return { projects, checked, refresh: !!checked && checked === changedRoot };
+      });
       setModel(next);
+      // The shortcut points at a line in this scan. Reviewing a tool keeps it,
+      // while a new scan can change the line or restore the deleted file.
+      if (reading) setFileNotice(undefined);
+      // A tree action can remove a sibling without disturbing the open editor.
+      // A different project still needs its own view for the Git and Audit actions.
+      const retainFile =
+        deleted &&
+        selected !== deleted &&
+        changedRoot === activeProject?.path &&
+        next.nodes.some(
+          (item) => item.id === selected && isFile(item) && !outsideInventory.has(item.status),
+        );
+      if (deleted && !retainFile) {
+        if (deleted !== selected) select(deleted, model);
+        setHighlight('');
+        setFilterView('');
+        setSearch('');
+        setInspectorTab('source');
+        setObservation(undefined);
+        setFrozen(undefined);
+        show('inspector', false);
+      }
       if (!traced) setTrace(null);
       else if (
         next.nodes.some((n) => n.id === traced.start) &&
@@ -1337,18 +1891,23 @@ export default function App() {
       const rewritten = (which: 'start' | 'end') => {
         const choice = chosen.current[which];
         if (!choice) return undefined;
-        const text = next.nodes.some((n) => n.id === choice.id && isFile(n))
-          ? fieldText(next, choice.id)
-          : '';
+        const text =
+          choice.id !== deleted && next.nodes.some((n) => n.id === choice.id && isFile(n))
+            ? fieldText(next, choice.id)
+            : '';
         chosen.current[which] = text ? { text, id: choice.id } : undefined;
         return { from: choice.text, text };
       };
-      const keep = (change?: { from: string; text: string }) => (previous: string) =>
-        change && previous === change.from
-          ? change.text
-          : previous && resolveTracePath(next, previous, home).kind !== 'missing'
-            ? previous
-            : '';
+      const keep = (change?: { from: string; text: string }) => (previous: string) => {
+        if (!previous) return '';
+        if (change && previous === change.from) return change.text;
+        if (deleted && model) {
+          // A broken link can keep the deleted path in the new graph as a missing target.
+          const original = resolveTracePath(model, previous, home);
+          if (original.kind === 'found' && original.id === deleted) return '';
+        }
+        return resolveTracePath(next, previous, home).kind === 'missing' ? '' : previous;
+      };
       setStart(keep(rewritten('start')));
       setEnd(keep(rewritten('end')));
       setStartProblem(undefined);
@@ -1363,29 +1922,77 @@ export default function App() {
         return left.has(owner);
       };
       setNavigation((previous) => {
-        const exists = (id: string) => next.nodes.some((n) => n.id === id);
+        const exists = (id: string) => id !== deleted && next.nodes.some((n) => n.id === id);
         const valid = (entry: Visit) =>
           !entry.selected || (exists(entry.selected) && !ownerLeft(entry.selected));
+        // Inspecting a file in Context does not move the session to the file's parent.
+        const afterDeletion = (view: ScopeView) =>
+          view.mode === 'context'
+            ? contextFolder(next, view)
+            : typeof view.folderMap === 'string' && exists(view.folderMap)
+              ? view.folderMap
+              : exists(dirname(deleted))
+                ? dirname(deleted)
+                : view.path;
         const remaining = (entry: Visit) => ({
           ...entry,
-          views: entry.views.filter(
-            (view) =>
-              next.roots.some((root) => within(view.path, root.path)) && !ownerLeft(view.path),
-          ),
+          views: entry.views
+            .filter(
+              (view) =>
+                next.roots.some((root) => within(view.path, root.path)) && !ownerLeft(view.path),
+            )
+            .map((view) =>
+              view.selected === deleted ? { ...view, selected: afterDeletion(view) } : view,
+            ),
         });
         const current = previous.entries[previous.index];
+        const active = shownView(current);
         const opened = (path: string) => next.roots.some((root) => within(path, root.path));
         let replacement = '';
         if (current.selected && ownerLeft(current.selected))
           replacement =
             remaining(current).views.find((view) => exists(view.selected))?.selected ?? '';
-        else if (!valid(current)) {
+        else if (deleted && current.selected === deleted && active?.mode === 'context')
+          replacement = afterDeletion(active);
+        else if (
+          deleted &&
+          current.selected === deleted &&
+          activeMode(model, current) === 'map' &&
+          active &&
+          exists(active.path)
+        ) {
+          const parent = typeof active.folderMap === 'string' ? active.folderMap : dirname(deleted);
+          // Follow a run of sibling files back to the folder map it started on.
+          let fromParent = false;
+          for (let i = previous.index - 1; i >= 0; i--) {
+            const view = shownView(previous.entries[i]);
+            if (!view || view.path !== active.path) break;
+            if (view.selected === parent) {
+              fromParent = true;
+              break;
+            }
+            if (dirname(view.selected) !== parent || view.mode !== 'map') break;
+            if (view.folderMap) {
+              fromParent = view.folderMap === true || view.folderMap === parent;
+              break;
+            }
+          }
+          replacement =
+            (active?.folderMap || fromParent) && opened(parent) && exists(parent)
+              ? parent
+              : active.path;
+        } else if (!valid(current)) {
           let folder = dirname(current.selected);
           while (folder && opened(folder) && !exists(folder)) folder = dirname(folder);
           replacement =
             folder && opened(folder) && exists(folder)
               ? folder
-              : (remaining(current).views.find((view) => exists(view.selected))?.selected ?? '');
+              : (current.held &&
+                  remaining(current).views.find(
+                    (view) => view.path === current.held && exists(view.selected),
+                  )?.selected) ||
+                remaining(current).views.find((view) => exists(view.selected))?.selected ||
+                '';
         }
         const source = replacement
           ? previous.entries.map((entry) =>
@@ -1418,15 +2025,273 @@ export default function App() {
       setBusy(false);
     }
   }
-  const [removedNotice, setRemovedNotice] = useState<{ path: string; name: string }>();
+  const gitProject =
+    activeProject && model?.gitRoots?.includes(activeProject.path) ? activeProject : undefined;
+  // Keep earlier labels in the tree, but only check the project the user enters.
+  const statusRoot = !atHome && gitProject ? gitProject.path : undefined;
+  const entering = gitLabels.checked !== statusRoot;
+  const needsStatus = !committing && (entering || !!gitLabels.refresh);
+  useEffect(() => {
+    if (!needsStatus) return;
+    if (entering)
+      setGitLabels((labels) => (labels.checked ? { projects: labels.projects } : labels));
+    if (!statusRoot) return;
+    let current = true;
+    api<Pick<GitChanges, 'files'>>('git/status', { root: statusRoot }).then(
+      ({ files }) => {
+        if (current) setGitLabels((labels) => withGitStatus(labels, statusRoot, files));
+      },
+      // A failed recheck must not leave an old staging state on the newly active project.
+      () => {
+        if (current && entering) setGitLabels((labels) => withGitStatus(labels, statusRoot));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [statusRoot, needsStatus, entering, model?.nodes]);
+  const receipts = model?.gitReceipts;
+  const lastCommit = gitProject && receipts?.[gitProject.path];
+  const comparisonCommit = useMemo(() => {
+    if (!atHome || !totals || !receipts) return lastCommit;
+    const root = changedFileRoot(totals);
+    return root && model?.gitRoots?.includes(root) ? receipts[root] : undefined;
+  }, [atHome, totals, receipts, lastCommit, model]);
+  const allFilesCommitted = useMemo(() => {
+    if (!model || !totals || !comparisonCommit || skipped) return false;
+    const { recorded, documents, completeList } = committedFiles(model, totals, comparisonCommit);
+    return completeList && documents > 0 && recorded.size === documents;
+  }, [model, totals, comparisonCommit, skipped]);
+  const gitUnavailable =
+    activeProject &&
+    (model?.stats.probe?.ancestors.some(
+      (entry) => entry.root === activeProject.path && entry.repository,
+    )
+      ? t('Git unavailable in {project}', { project: activeProject.name })
+      : t('No Git repository found for {project}', { project: activeProject.name }));
+  const reviewingBrokenLine =
+    bottomOpen &&
+    (bottom === 'audit' || bottom === 'changes') &&
+    inspectorOpen &&
+    inspectorTab === 'source' &&
+    !!fileNotice?.broken?.line &&
+    fileNotice.broken.node === selected &&
+    fileNotice.broken.line === highlightedLine;
+  useEffect(() => {
+    if (pausedCommit && pausedCommit.root !== activeProject?.path) setPausedCommit(undefined);
+    if (
+      fileNotice &&
+      (committing ||
+        reviewingBrokenLine ||
+        fileNotice.project !== activeProject?.path ||
+        (node &&
+          isFile(node) &&
+          fileNotice.broken?.node !== node.id &&
+          fileNotice.retained !== node.id))
+    ) {
+      setFileNotice(undefined);
+    }
+    if (showReceipt && showReceipt.path !== activeProject?.path) setShowReceipt(undefined);
+  }, [
+    committing,
+    reviewingBrokenLine,
+    fileNotice,
+    pausedCommit,
+    activeProject?.path,
+    showReceipt,
+    node,
+  ]);
+  function fileActions(node: FileNode, fromTree = false): MenuAction[] {
+    const owner = model && !node.listRoot && projectOf(model.roots, node.path);
+    const gitRoot = owner && model?.gitRoots?.includes(owner.path) ? owner : undefined;
+    const limits = fromTree && editLimits();
+    return [
+      ...(limits && !notEditable(node, limits)
+        ? [
+            {
+              label: t('Edit'),
+              disabled: busy,
+              onSelect: () => {
+                if (compact) setBottomOpen(false);
+                select(node.id, model, currentMode, { keepFolder: visibleFolderFor(node.id) });
+                show('inspector', true);
+                if (!editing.isOpen(node.path)) void editing.start(node.path);
+              },
+            },
+          ]
+        : []),
+      {
+        label: t('Copy path'),
+        detail: pathLabel(node.path),
+        title: t('Copy absolute path: {path}', { path: node.path }),
+        onSelect: () =>
+          void navigator.clipboard
+            .writeText(node.path)
+            .then(() => setCopied(true))
+            .catch(() => setCopyFailed(true)),
+      },
+      {
+        label: t('Trace from here'),
+        hint: 'A',
+        title: t('Use this file as source A of the Trace'),
+        onSelect: () => {
+          fillField('start', node.id);
+          setStartProblem(undefined);
+          setTrace(null);
+          openTool('trace');
+        },
+      },
+      {
+        label: t('Trace to here'),
+        hint: 'B',
+        title: t('Use this file as target B of the Trace'),
+        onSelect: () => {
+          fillField('end', node.id);
+          setEndProblem(undefined);
+          setTrace(null);
+          openTool('trace');
+        },
+      },
+      ...(gitRoot
+        ? [
+            {
+              label: t('Git commit…'),
+              disabled: busy,
+              onSelect: () => {
+                if (gitRoot.path !== activeProject?.path) overview(gitRoot.path);
+                setCommitting(gitRoot);
+              },
+            },
+          ]
+        : []),
+      ...(model && canDelete(node)
+        ? [
+            {
+              label: t('Delete file…'),
+              tone: 'problem' as const,
+              separator: true,
+              disabled: busy || noteSaves[node.path]?.pending,
+              onSelect: () => {
+                if (editRoot(model, node.path)) setDeleting(node);
+              },
+            },
+          ]
+        : []),
+      ...(fromTree ? [] : fileFacts(node).menu).map((fact, index) => ({
+        ...fact,
+        info: true,
+        separator: index === 0,
+        onSelect: () => {},
+      })),
+    ];
+  }
+  function treeMenu() {
+    if (!model || !contextPoint || !explorerShown) return null;
+    const { id, trigger, x, y } = contextPoint;
+    const file = nodeIndex(model).get(id);
+    if (!file || !isFile(file)) return null;
+    const top = Math.max(6, Math.min(innerHeight - 248, y));
+    return (
+      <ActionMenu
+        id="tree-file-menu"
+        label={t('File actions for {name}', { name: file.name })}
+        actions={fileActions(file, true)}
+        trigger={trigger}
+        onDismiss={closeFileMenu}
+        place={{
+          position: 'fixed',
+          top,
+          left: Math.max(6, Math.min(innerWidth - 320, x)),
+          maxHeight: innerHeight - top - 8,
+        }}
+      />
+    );
+  }
+  async function deleteFile(file: FileNode, baseSha256: string, permit?: string) {
+    const { path, name } = file;
+    let next: Model | undefined;
+    let confirmed = true;
+    try {
+      next = await updateModel(
+        'edit/delete',
+        { path, baseSha256, permit },
+        { quiet: true, deleted: path },
+      );
+    } catch (e) {
+      if (
+        e instanceof ApiError &&
+        e.status < 500 &&
+        e.code !== 'unconfirmed' &&
+        e.code !== 'deleted-scan-failed'
+      )
+        throw e;
+      confirmed = e instanceof ApiError && e.code === 'deleted-scan-failed';
+      try {
+        next = await updateModel('refresh', {}, { quiet: true, deleted: path });
+      } catch {
+        setError(
+          confirmed
+            ? t('The file was deleted. Rescan to update the view.')
+            : t('Deletion unconfirmed. Rescan before trying again.'),
+        );
+      }
+      if (!confirmed) {
+        setError(t('Deletion unconfirmed. Rescan before trying again.'));
+        setDeleting(undefined);
+        return;
+      }
+    }
+    const owner = file.listRoot ? activeProject : model && projectOf(model.roots, path);
+    const review = !!owner && !file.listRoot && !!model?.gitRoots?.includes(owner.path);
+    if (owner && review) editing.rememberChange(path, owner.path, baseSha256, null);
+    editing.discard(path);
+    setDrafts(({ [path]: _, ...rest }) => rest);
+    setNoteSaves(({ [path]: _, ...rest }) => rest);
+    setDeleting(undefined);
+    if (next?.deletion?.durable === false)
+      setError(t('File deleted, but the disk could not confirm the change.'));
+    const sources = new Set(
+      model?.edges.filter((edge) => edge.target === path).map((edge) => edge.origin),
+    );
+    const broken = next?.issues.find(
+      (issue) =>
+        issue.code === 'broken' &&
+        issue.node &&
+        sources.has(issue.node) &&
+        observationEdge(next, issue)?.target === path,
+    );
+    setFileNotice({
+      deleted: name,
+      retained: selected !== path ? selected : undefined,
+      parent: !file.listRoot && currentMode === 'map' ? dirname(path) : undefined,
+      broken,
+      project: owner?.path,
+      review,
+    });
+  }
+  const [removedNotice, setRemovedNotice] = useState<{
+    path: string;
+    name: string;
+    before?: string;
+    view?: ScopeView;
+    linkedFile?: string;
+    inspector: boolean;
+    edits: ReturnType<typeof editing.gitSuggestions>;
+  }>();
   function removeProject(path: string) {
     const name = model?.roots.find((root) => root.path === path)?.name ?? path.split('/').at(-1)!;
     void editing
       .confirmLeaving([path], 'remove')
       .then(async (yes) => {
         if (!yes) return;
+        const index = model?.roots.findIndex((root) => root.path === path) ?? -1;
+        const before = index < 0 ? undefined : model?.roots[index + 1]?.path;
+        const { views, held, selected } = onScreen.current;
+        const view = views.find((item) => item.path === path);
+        const linkedFile = held === path ? selected : undefined;
+        const edits = editing.gitSuggestions(path);
         await updateModel('close', { path });
-        setRemovedNotice({ path, name });
+        setRemovedNotice({ path, name, before, view, linkedFile, inspector: inspectorOpen, edits });
       })
       .catch(() => {});
   }
@@ -1457,13 +2322,13 @@ export default function App() {
     setRemovedNotice(undefined);
     await updateModel('reorder', { order }, { quiet: true });
   }
-  async function openCase(path: string, replace = false) {
+  async function openCase(path: string, replace = false, reopen?: typeof removedNotice) {
     const leaving = replace
       ? (model?.roots ?? []).map((root) => root.path).filter((root) => root !== path)
       : [];
     if (leaving.length && !(await editing.confirmLeaving(leaving, 'switch'))) return;
     const from = onScreen.current;
-    const next = await updateModel('open', { path, replace });
+    const next = await updateModel('open', { path, replace, before: reopen?.before });
     setRemovedNotice(undefined);
     setSearch('');
     setEdgeId('');
@@ -1475,7 +2340,40 @@ export default function App() {
     }
     setDialog(null);
     const root = next.roots.find((item) => item.path === path) || next.roots.at(-1);
-    if (root && (replace || onScreen.current.selected === from.selected)) select(root.path, next);
+    if (reopen && next.gitRoots?.includes(path)) editing.restoreSuggestions(path, reopen.edits);
+    if (!root || (!replace && onScreen.current.selected !== from.selected)) return;
+    if (!reopen?.view || root.path !== path) {
+      select(root.path, next);
+      return;
+    }
+    // Restore only this project's view. Other projects may have been navigated since Close.
+    const view = reopen.view;
+    const nodes = nodeIndex(next);
+    const item = nodes.get(view.selected);
+    const restored =
+      item && !isUnresolved(item) && projectOf(next.roots, item.path)?.path === path
+        ? view
+        : { path, selected: path, mode: view.mode };
+    const linked = reopen.linkedFile && nodes.get(reopen.linkedFile);
+    const external =
+      linked &&
+      linked.listRoot &&
+      next.external?.some((base) => base.path === linked.listRoot && base.linkedTo.includes(path))
+        ? linked.id
+        : undefined;
+    setNavigation((previous) => {
+      const current = previous.entries[previous.index];
+      const entries = previous.entries.slice(0, previous.index + 1);
+      const views = [...current.views.filter((item) => item.path !== path), restored];
+      const back = visit(next, { selected: restored.selected, views }, restored.selected);
+      entries.push(external ? visit(next, back, external) : back);
+      return { entries, index: entries.length - 1 };
+    });
+    setInspectorTab('source');
+    show(
+      'inspector',
+      reopen.inspector && !!(external || (item && isFile(item) && restored === view)),
+    );
   }
   function reread() {
     void updateModel('refresh', {}).catch(() => {});
@@ -1500,8 +2398,7 @@ export default function App() {
           direction,
         }),
       );
-      setBottom('trace');
-      setBottomOpen(true);
+      setLayout((previous) => ({ ...previous, tool: 'trace', bottom: true }));
     } catch (e) {
       setTraceError((e as Error).message);
     } finally {
@@ -1516,9 +2413,7 @@ export default function App() {
       onClick={() => {
         setBottomOpen(false);
         document
-          .querySelector<HTMLButtonElement>(
-            `.dock-tools button[aria-label="${toolName(bottom, t)}"]`,
-          )
+          .querySelector<HTMLButtonElement>(`.dock-tools button[data-tool="${bottom}"]`)
           ?.focus();
       }}
     >
@@ -1598,18 +2493,20 @@ export default function App() {
       </div>
     );
   }
-  function openDiagnosis(id: string) {
+  function openDiagnosis(id: string, folder?: string) {
     if (nodeMap.get(id)?.kind === 'directory') overview(id);
-    else select(id);
+    else select(id, model, undefined, { keepFolder: folder });
     setObservationsHidden(false);
     setObservationsFor(id);
     setInspectorTab('source');
     show('inspector', true);
   }
   openDiagnosisRef.current = openDiagnosis;
-  function openObservation(issue: Issue) {
+  function openObservation(issue: Issue, keepMap = false) {
     if (!model || !issue.node) return;
-    select(issue.node);
+    select(issue.node, model, undefined, {
+      keepFolder: keepMap ? visibleFolderFor(issue.node) : undefined,
+    });
     const e = observationEdge(model, issue);
     setEdgeId(e ? e.id : '');
     setSourceLine(issue.line || 0);
@@ -1782,15 +2679,30 @@ export default function App() {
     setAuditProject(allProjects);
     openTool('audit');
   }
+  const compactMap = compact && currentMode === 'map';
+  const reviewReplacesPanel = compactMap || (shortReview && currentMode === 'context');
   function openTool(value: Tool) {
-    setBottom(value);
-    setBottomOpen(true);
+    if (reviewReplacesPanel && (value === 'audit' || value === 'changes')) {
+      if (inspectorOpen) show('inspector', false);
+      if (explorerShown) showPanel('explorer', false);
+    } else if (singlePane && shown('inspector')) showPanel('inspector', false);
+    setLayout((previous) => ({ ...previous, tool: value, bottom: true }));
   }
-  async function adoptReference() {
+  // Give the reader the space back when a link in the tool opens a file.
+  useLayoutEffect(() => {
+    if (
+      reviewReplacesPanel &&
+      inspectorOpen &&
+      bottomOpen &&
+      (bottom === 'audit' || bottom === 'changes')
+    )
+      setLayout((previous) => ({ ...previous, bottom: false }));
+  }, [reviewReplacesPanel, inspectorOpen, bottomOpen, bottom, setLayout]);
+  async function adoptReference(root?: string) {
     setBusy(true);
     setError('');
     try {
-      const next = await loadModel('reference', {});
+      const next = await loadModel('reference', root === undefined ? {} : { root });
       setModel((previous) => (previous ? { ...previous, delta: next.delta } : next));
       return true;
     } catch (e) {
@@ -2057,42 +2969,82 @@ export default function App() {
     }
   }
   function footerEditing(): ReactNode[] {
-    const { on, pending } = editingStatus(editing, model);
+    const { on: grants, pending: total } = editingStatus(editing, model);
+    const local =
+      activeProject && model
+        ? grants.filter(
+            (base) =>
+              base.path === activeProject.path ||
+              model.external?.some(
+                (item) => item.path === base.path && item.linkedTo.includes(activeProject.path),
+              ),
+          )
+        : grants;
     const at = editing.cursor ? cursorText(editing.cursor, t) : '';
+    const atEnd =
+      editing.cursor && editing.cursor.lines > 0 && editing.cursor.line > editing.cursor.lines;
     const cursor = at ? (
       <span
         key="cursor"
         className="status-cursor"
         {...statusSlot('cursor')}
-        title={compact ? at : undefined}
+        title={
+          atEnd
+            ? t('Cursor at end of file · {position}', { position: at })
+            : compact
+              ? at
+              : undefined
+        }
       >
-        {compact
-          ? t('{line}:{column}', {
-              line: String(editing.cursor!.line),
-              column: String(editing.cursor!.column),
-            })
-          : at}
+        {atEnd && <TextCursor size={13} aria-hidden="true" />}
+        {atEnd
+          ? compact
+            ? t('End of file')
+            : cursorText(editing.cursor!, t, true)
+          : compact
+            ? t('L{line}, C{column}', {
+                line: String(editing.cursor!.line),
+                column: String(editing.cursor!.column),
+              })
+            : at}
       </span>
     ) : null;
-    const unsaved = pending ? i18nPlural(pending, '{count} unsaved', '{count} unsaved') : '';
-    if (!on.length)
-      return [
-        cursor,
-        pending ? (
-          <button
-            key="unsaved"
-            className="status-link status-unsaved"
-            {...statusSlot('unsaved')}
-            onClick={editing.showList}
-          >
-            {unsaved}
-          </button>
-        ) : null,
-      ];
-    const named = !compact && on.length === 1;
+    // A count next to a single editing permission must belong to that location.
+    const roots = [...new Set(editing.pending.map((draft) => draft.root))];
+    const separate =
+      total > 0 && (roots.length > 1 || local.length !== 1 || local[0].path !== roots[0]);
+    const on = separate ? grants : local;
+    const pending = separate ? 0 : total;
+    const count = total ? i18nPlural(total, '{count} unsaved', '{count} unsaved') : '';
+    const unsaved = pending ? count : '';
+    let notice = count;
+    if (separate && (grants.length || roots.length > 1)) {
+      const place =
+        roots.length === 1
+          ? placeName(model, roots[0])
+          : roots.every((path) => model?.roots.some((root) => root.path === path))
+            ? i18nPlural(roots.length, '{count} project', '{count} projects')
+            : i18nPlural(roots.length, '{count} folder', '{count} folders');
+      notice = t('{unsaved} in {place}', { unsaved: count, place });
+    }
+    const standalone = separate ? (
+      <button
+        key="unsaved"
+        className="status-link status-unsaved"
+        {...statusSlot('unsaved')}
+        onClick={editing.showList}
+        title={notice}
+      >
+        <span>{notice}</span>
+      </button>
+    ) : null;
+    if (!on.length) return [cursor, standalone];
+    const named =
+      on.length === 1 &&
+      (!compact || !pending || !!model?.gitRoots?.length || (model?.roots.length ?? 0) > 1);
     const bases = on.some((item) => !model?.roots.some((root) => root.path === item.path));
     const label = [
-      compact
+      compact && !named && !(onHome && on.length > 1 && !pending && windowWidth >= 700)
         ? t('Editing on')
         : named
           ? t('Editing on: {project}', { project: on[0].name })
@@ -2106,9 +3058,16 @@ export default function App() {
       .join(' · ');
     const shown = named ? (
       <>
-        {rich('Editing on: {project}', {
-          project: <span className="status-editing-name">{on[0].name}</span>,
-        })}
+        {windowWidth >= 540 && windowWidth < 960 && pending ? (
+          <>
+            <span className="visually-hidden">{t('Editing on')} </span>
+            <span className="status-editing-name">{on[0].name}</span>
+          </>
+        ) : (
+          rich('Editing on: {project}', {
+            project: <span className="status-editing-name">{on[0].name}</span>,
+          })
+        )}
         {unsaved && ` · ${unsaved}`}
       </>
     ) : undefined;
@@ -2118,14 +3077,12 @@ export default function App() {
     const actions = [
       ...on.map((root) => ({
         label: t('Turn off editing in {project}', { project: root.name }),
-        icon: PencilOff,
         onSelect: () => void editing.disable(root.path),
       })),
       ...(pending
         ? [
             {
               label: i18nPlural(pending, '{count} unsaved document', '{count} unsaved documents'),
-              icon: FileText,
               onSelect: editing.showList,
             },
           ]
@@ -2139,12 +3096,12 @@ export default function App() {
           label={label}
           content={shown}
           title={nameCut && named ? `${label}\n${explained}` : explained}
-          icon={PencilLine}
           above
           className="status-editing"
           actions={actions}
         />
       </span>,
+      standalone,
     ];
   }
   const statusRef = useRef<HTMLDivElement>(null);
@@ -2208,19 +3165,43 @@ export default function App() {
     const folder = contextFolder(model, view);
     return model.nodes.find((item) => item.id === folder) ?? node;
   }, [model, node, selected, views, held, overlaid]);
-  const crumbParts = useMemo(
-    () =>
-      crumbNode
-        ? (model?.nodes ?? [])
-            .filter(
-              (part) =>
-                (part.kind === 'directory' && within(crumbNode.path, part.path)) ||
-                part.id === crumbNode.id,
-            )
-            .sort((a, b) => a.path.length - b.path.length)
-        : [],
-    [model, crumbNode],
-  );
+  type Crumb = Pick<FileNode, 'id' | 'path' | 'name'>;
+  const crumbParts = useMemo<Crumb[]>(() => {
+    if (!crumbNode || !model) return [];
+    const memory =
+      crumbNode.listRoot &&
+      model.external?.find(
+        (base) =>
+          base.role === 'memory' &&
+          base.path === crumbNode.listRoot &&
+          base.harness.includes('claude-code'),
+      );
+    if (memory) {
+      const project =
+        memory.linkedTo.find((path) => path === activeProject?.path) ??
+        (memory.linkedTo.length === 1 ? memory.linkedTo[0] : undefined);
+      const root = project && model.nodes.find((part) => part.id === project);
+      if (root)
+        return [
+          root,
+          { id: memory.path, name: t('Claude Code memory'), path: memory.path },
+          crumbNode,
+        ];
+    }
+    return model.nodes
+      .filter(
+        (part) =>
+          (part.kind === 'directory' && within(crumbNode.path, part.path)) ||
+          part.id === crumbNode.id,
+      )
+      .sort((a, b) => a.path.length - b.path.length);
+  }, [model, crumbNode, activeProject, t]);
+  const visitCrumb = (part: Crumb) => {
+    if (part.id === crumbNode?.listRoot) {
+      overview(crumbParts[0].id, 'map');
+      show('inspector', false);
+    } else pick(part.id);
+  };
   const headerRef = useRef<HTMLElement>(null);
   const crumbsRef = useRef<HTMLElement>(null);
   const [crumbLevel, setCrumbLevel] = useState<0 | 1 | 2>(0);
@@ -2239,11 +3220,13 @@ export default function App() {
     }
     const home = (nav.firstElementChild as HTMLElement | null)?.getBoundingClientRect().width ?? 28;
     const room =
-      header.clientWidth -
-      parseFloat(style.paddingLeft) -
-      parseFloat(style.paddingRight) -
-      others -
-      gap -
+      (getComputedStyle(nav).order === '1'
+        ? nav.clientWidth
+        : header.clientWidth -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight) -
+          others -
+          gap) -
       8 -
       home;
     const font = getComputedStyle(nav);
@@ -2254,7 +3237,7 @@ export default function App() {
       context.font = `${bold ? 600 : 400} ${getComputedStyle(nav.querySelector('button.breadcrumb-root') ?? nav).fontSize} ${font.fontFamily}`;
       return context.measureText(name).width;
     };
-    const segment = (part: FileNode, bold = false) => 13 + 2 + 12 + text(part.name, bold);
+    const segment = (part: Crumb, bold = false) => 13 + 2 + 12 + text(part.name, bold);
     const project = segment(crumbParts[0]);
     const current = segment(crumbParts.at(-1)!, true);
     const parent = segment(crumbParts.at(-2)!);
@@ -2314,6 +3297,78 @@ export default function App() {
       document.fonts?.removeEventListener('loadingdone', fonts);
     };
   }, [fitCrumbs]);
+  const deletedParent =
+    fileNotice?.parent &&
+    fileNotice.parent !== selected &&
+    fileNotice.parent !== activeProject?.path
+      ? nodeMap.get(fileNotice.parent)
+      : undefined;
+  const deletionNotice = fileNotice && (
+    <div ref={deletionBar} className="change-notice removed-notice action-notice" role="status">
+      <span>
+        {deletedParent?.kind === 'directory' && (
+          <>
+            <button
+              className="text-button deleted-parent"
+              title={deletedParent.path}
+              aria-label={t('Open folder {name}', { name: deletedParent.name })}
+              onClick={() => overview(deletedParent.path, 'map')}
+            >
+              {deletedParent.name}
+            </button>
+            {' / '}
+          </>
+        )}
+        {t('{name} deleted', { name: fileNotice.deleted })}
+      </span>
+      {fileNotice.broken?.node && fileNotice.broken.line && (
+        <button
+          className="open-broken"
+          title={fileNotice.broken.node}
+          onClick={() => {
+            openObservation(fileNotice.broken!, true);
+          }}
+        >
+          {t('Open {name} at line {line}', {
+            name: fileNotice.broken.node.split('/').at(-1)!,
+            line: fileNotice.broken.line,
+          })}
+        </button>
+      )}
+      {model && fileNotice.broken && (
+        <EditLinkButton
+          issue={fileNotice.broken}
+          model={model}
+          project={fileNotice.project}
+          editing={editing}
+          disabled={busy}
+          onOpen={() => openObservation(fileNotice.broken!, true)}
+        />
+      )}
+      {gitProject && fileNotice.review && gitProject.path === fileNotice.project && (
+        <button
+          disabled={busy}
+          onClick={() => {
+            gitControl.current?.focus({ preventScroll: true });
+            setCommitting(gitProject);
+          }}
+          title={t('Review Git changes')}
+          aria-label={t('Review Git changes')}
+        >
+          {windowWidth < 470 ? 'Git' : t('Review Git changes')}
+        </button>
+      )}
+      <button
+        className="icon-button"
+        aria-label={t('Dismiss notice')}
+        onClick={() => {
+          setFileNotice(undefined);
+        }}
+      >
+        <X size={12} />
+      </button>
+    </div>
+  );
   return (
     <WindowContexts inspector={inspectorAccess}>
       <div
@@ -2338,10 +3393,13 @@ export default function App() {
                 aria-label={t('Explorer')}
                 aria-pressed={explorerShown}
                 aria-keyshortcuts="Control+B"
-                title={
-                  explorerShown
-                    ? t('Explorer shown · Ctrl+B hides it')
-                    : t('Explorer hidden · Ctrl+B shows it')
+                aria-description={replacesInspector ? t('Hides the inspector') : undefined}
+                data-action-hint={
+                  replacesInspector
+                    ? t('Show explorer and hide inspector · Ctrl+B')
+                    : explorerShown
+                      ? t('Explorer shown · Ctrl+B hides it')
+                      : t('Explorer hidden · Ctrl+B shows it')
                 }
                 onClick={() => showPanel('explorer', !explorerShown)}
               >
@@ -2351,7 +3409,7 @@ export default function App() {
             <button
               className="icon-button"
               aria-label={t('Back', { context: 'selection' })}
-              title={t('Back (Alt+←)')}
+              data-action-hint={t('Back (Alt+←)')}
               disabled={historyIndex <= 0}
               onClick={() => travel(-1)}
             >
@@ -2360,7 +3418,7 @@ export default function App() {
             <button
               className="icon-button"
               aria-label={t('Forward', { context: 'selection' })}
-              title={t('Forward (Alt+→)')}
+              data-action-hint={t('Forward (Alt+→)')}
               disabled={historyIndex >= history.length - 1}
               onClick={() => travel(1)}
             >
@@ -2376,26 +3434,42 @@ export default function App() {
             <button
               className="icon-button"
               aria-label={t('Home')}
-              title={t('Home')}
+              data-action-hint={crumbNode ? t('Home') : undefined}
               aria-current={atHome ? 'page' : undefined}
               onClick={goHome}
             >
-              <Home size={16} />
+              {crumbNode ? <Home size={16} /> : <strong>{t('Home')}</strong>}
             </button>
             {crumbNode && (
               <div className="breadcrumb-segments">
                 {(() => {
                   const parts = crumbParts;
-                  const segment = (part: FileNode) => (
+                  const filename = crumbNode.name;
+                  const extension =
+                    crumbNode.kind !== 'directory' && filename.match(/\.[a-z0-9]{1,6}$/i)?.[0];
+                  const segment = (part: Crumb) => (
                     <span className="breadcrumb-segments" key={part.id}>
                       <ChevronRight size={13} />
                       <button
-                        className={part.path === crumbNode.root ? 'breadcrumb-root' : undefined}
+                        className={
+                          part.path === crumbNode.root ||
+                          (crumbNode.listRoot && part === parts[0] && part !== crumbNode)
+                            ? 'breadcrumb-root'
+                            : undefined
+                        }
                         title={part.path}
+                        aria-label={part.name}
                         aria-current={part.id === crumbNode.id ? 'location' : undefined}
-                        onClick={() => pick(part.id)}
+                        onClick={() => visitCrumb(part)}
                       >
-                        {part.name}
+                        {part === crumbNode && extension && filename.length > extension.length ? (
+                          <span className="crumb-file" aria-hidden="true">
+                            <span>{filename.slice(0, -extension.length)}</span>
+                            {extension}
+                          </span>
+                        ) : (
+                          part.name
+                        )}
                       </button>
                     </span>
                   );
@@ -2419,9 +3493,8 @@ export default function App() {
                         className="breadcrumb-more"
                         actions={hidden.map((part) => ({
                           label: part.name,
-                          icon: FolderOpen,
                           title: part.path,
-                          onSelect: () => overview(part.id),
+                          onSelect: () => visitCrumb(part),
                         }))}
                       />
                     </span>,
@@ -2430,24 +3503,61 @@ export default function App() {
                 })()}
               </div>
             )}
-            {!crumbNode && <strong>{t('Home')}</strong>}
           </nav>
+          {replacesExplorer && crumbNode && isFile(crumbNode) && (
+            <button
+              className="text-button crumb-inspect"
+              aria-label={t('Open {name} in the inspector', { name: crumbNode.name })}
+              aria-description={t('Hides the explorer')}
+              data-action-hint={t('Open {name} in the inspector', { name: crumbNode.name })}
+              onClick={() => {
+                crumbsRef.current
+                  ?.querySelector<HTMLButtonElement>('[aria-current="location"]')
+                  ?.focus({ preventScroll: true });
+                showPanel('inspector', true);
+              }}
+            >
+              <PanelRight size={14} aria-hidden />
+            </button>
+          )}
           <div id="top-view-mode" className="top-view-mode" />
           <span className="bar-space" />
+          {showPreferences && (
+            <button
+              className="icon-button home-theme"
+              data-action-hint={themeAction}
+              aria-label={themeAction}
+              onClick={toggleTheme}
+            >
+              <ThemeIcon size={15} aria-hidden />
+            </button>
+          )}
+          {showPreferences && (
+            <button
+              className="icon-button home-language"
+              lang={LANGUAGES[otherLanguage].tag}
+              data-action-hint={
+                otherLanguage === 'pt' ? t('Switch to Portuguese') : t('Switch to English')
+              }
+              aria-label={languageAction(otherLanguage)}
+              onClick={() => setLanguage(otherLanguage)}
+            >
+              <Languages size={15} />
+            </button>
+          )}
           {!!model?.roots.length && (
             <button
               ref={summaryButton}
               className={`icon-button summary-button${summaryBox ? ' active' : ''}`}
               data-tour="status"
               aria-label={t('Summary')}
-              title={compact ? t('Summary') : undefined}
+              data-action-hint={t('Summary')}
               aria-haspopup="dialog"
               aria-expanded={summaryBox}
               aria-controls={summaryBox ? 'summary-popover' : undefined}
               onClick={() => (summaryBox ? closeSummaryBox(false) : openSummary())}
             >
               <ClipboardList size={16} aria-hidden="true" />
-              <span>{t('Summary')}</span>
             </button>
           )}
           {summaryBox && model && model.roots.length > 0 && (
@@ -2489,73 +3599,92 @@ export default function App() {
           <button
             className="icon-button reread-button"
             aria-label={t('Rescan projects')}
-            title={t('Reads the files on disk again')}
+            data-action-hint={t('Rescan projects')}
+            aria-description={t('Reads the files on disk again')}
             disabled={busy || !model?.roots.length}
             onClick={reread}
           >
             <RefreshCw className={busy ? 'spin' : ''} size={16} />
-            <span>{t('Rescan')}</span>
           </button>
           <MenuButton
             id="projects-menu"
             label={t('Projects')}
             icon={FolderOpen}
-            arrow
+            hideLabel
             actions={[
               {
                 label: t('Open project'),
-                icon: FolderOpen,
                 shortcut: 'Ctrl+O',
                 disabled: !home || busy || !model?.savedCases.length,
                 onSelect: () => setDialog('open'),
               },
               {
                 label: t('Add folder'),
-                icon: FolderPlus,
                 disabled: !home || busy,
                 onSelect: () => setDialog('add'),
               },
               {
                 label: t('New architecture'),
-                icon: Plus,
                 disabled: !home || busy,
                 onSelect: () => setDialog('create'),
               },
+              ...(model && model.roots.length > 1
+                ? model.roots.map((project, index) => ({
+                    key: project.path,
+                    label: project.name,
+                    detail: model.roots.some(
+                      (other) => other.path !== project.path && other.name === project.name,
+                    )
+                      ? project.path
+                      : undefined,
+                    title: project.path,
+                    separator: index === 0,
+                    hint: project.path === activeProject?.path ? t('Current project') : undefined,
+                    disabled: busy,
+                    onSelect: () => overview(project.path),
+                  }))
+                : []),
             ]}
           />
           <MenuButton
             id="more-menu"
             label={t('More')}
             icon={MoreHorizontal}
+            hideLabel
             tour="more"
             actions={[
               ...(model?.roots.length
                 ? [
                     {
                       label: shown('inspector') ? t('Hide inspector') : t('Show inspector'),
-                      icon: PanelRight,
-                      onSelect: () => showPanel('inspector', !shown('inspector')),
+                      description: replacesExplorer ? t('Hides the explorer') : undefined,
+                      onSelect: () =>
+                        shown('inspector') ? dismissInspector() : showPanel('inspector', true),
                     },
                     {
                       label: explorerShown ? t('Hide explorer') : t('Show explorer'),
-                      icon: PanelLeft,
+                      description: replacesInspector ? t('Hides the inspector') : undefined,
                       shortcut: 'Ctrl+B',
                       onSelect: () => showPanel('explorer', !explorerShown),
                     },
                     !explorerShown && !shown('inspector') && !bottomOpen
-                      ? { label: t('Show panels'), icon: Minimize2, onSelect: showPanels }
+                      ? { label: t('Show panels'), onSelect: showPanels }
                       : {
                           label: t('Hide panels'),
-                          icon: Maximize2,
                           onSelect: hidePanels,
                         },
-                    { label: t('Reset layout'), icon: RotateCcw, onSelect: resetLayout },
+                    {
+                      label: t('Reset layout'),
+                      onSelect: () => {
+                        resumeInspector.current = false;
+                        resetLayout();
+                      },
+                    },
                   ]
                 : []),
               {
-                label: theme === 'dark' ? t('Switch to light theme') : t('Switch to dark theme'),
-                icon: theme === 'dark' ? Sun : Moon,
-                onSelect: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+                label: themeAction,
+                onSelect: toggleTheme,
               },
               {
                 label: LANGUAGES[otherLanguage].name,
@@ -2564,17 +3693,15 @@ export default function App() {
                   otherLanguage === 'pt'
                     ? t('Show the interface in Portuguese')
                     : t('Show the interface in English'),
-                icon: Languages,
                 onSelect: () => setLanguage(otherLanguage),
               },
               {
                 label: t('Quick tour'),
-                icon: Signpost,
                 disabled: !viewShown,
                 title: viewShown ? undefined : t('Available with a project on screen'),
                 onSelect: tour.start,
               },
-              { label: t('Help'), icon: CircleHelp, onSelect: () => setDialog('help') },
+              { label: t('Help'), onSelect: () => setDialog('help') },
             ]}
           />
         </header>
@@ -2617,7 +3744,9 @@ export default function App() {
                 <span>{t('{name} closed', { name: removedNotice.name })}</span>
                 <button
                   disabled={busy}
-                  onClick={() => void openCase(removedNotice.path).catch(() => {})}
+                  onClick={() =>
+                    void openCase(removedNotice.path, false, removedNotice).catch(() => {})
+                  }
                 >
                   {t('Reopen')}
                 </button>
@@ -2641,7 +3770,19 @@ export default function App() {
                 onLeft={explorerPanel.done}
                 model={model}
                 selected={selected}
-                select={pick}
+                inspect={!inspectorOpen && !atHome ? () => show('inspector', true) : undefined}
+                select={(id) => {
+                  if (
+                    bottomOpen &&
+                    bottom !== 'trace' &&
+                    (compact ||
+                      (activeProject && projectOf(model.roots, id)?.path !== activeProject.path))
+                  )
+                    setBottomOpen(false);
+                  if (compact && editing.store.get(id)?.open) resumeInspector.current = true;
+                  pick(id, currentMode, !search);
+                }}
+                contextMenu={fileMenu}
                 overview={overview}
                 busy={busy}
                 remove={removeProject}
@@ -2650,6 +3791,7 @@ export default function App() {
                 setSearch={setSearch}
                 observations={observations}
                 classFilter={classFilter}
+                shortFilters={compact && windowWidth >= 700 && windowHeight <= 570}
                 setClassFilter={setClassFilter}
               />
             ) : !model ? (
@@ -2669,7 +3811,12 @@ export default function App() {
                 }
               />
             )}
-            <main className="main-pane" ref={mainRef}>
+            <main
+              className="main-pane"
+              data-side-review={sideReview || undefined}
+              ref={mainRef}
+              inert={singlePane && shown('inspector')}
+            >
               {model && !atHome ? (
                 <MapWorkspace
                   model={model}
@@ -2695,7 +3842,13 @@ export default function App() {
                   home={home}
                   busy={busy}
                   dialogOpen={!!dialog}
-                  onShow={(path) => select(path, model, 'structure')}
+                  onShow={(path) => {
+                    if (compact && inspectorOpen) {
+                      show('inspector', false);
+                      resumeInspector.current = true;
+                    }
+                    select(path, model, 'structure');
+                  }}
                   onOpen={(path) => void openCase(path).catch(() => {})}
                   onForget={setForgetting}
                   onAudit={(path, level) => {
@@ -2722,10 +3875,10 @@ export default function App() {
                         onClick={() => setDialog('add')}
                         disabled={!home || !model}
                       >
-                        <FolderOpen size={16} /> {t('Add folder')}
+                        {t('Add folder')}
                       </button>
                       <button onClick={() => setDialog('create')} disabled={!home}>
-                        <Plus size={16} /> {t('New architecture')}
+                        {t('New architecture')}
                       </button>
                     </div>
                   </div>
@@ -2736,12 +3889,14 @@ export default function App() {
                 <section
                   className={`bottom-panel tool-panel tool-${bottom}`}
                   aria-label={toolTitle(bottom, t)}
+                  data-reviewing-deletion={reviewingDeletion || undefined}
                   style={
                     bottomRoom === null
                       ? undefined
                       : ({ '--bottom-room': `${bottomRoom}px` } as CSSProperties)
                   }
                 >
+                  {sideReview && deletionNotice}
                   <ResizeHandle
                     label={t('Bottom panel height')}
                     horizontal
@@ -2853,9 +4008,14 @@ export default function App() {
                     )}
                     {bottom === 'changes' && (
                       <ChangesPanel
+                        key={countProject?.path}
                         model={model}
+                        project={countProject}
+                        scoped={totals}
                         busy={busy}
                         onAdopt={adoptReference}
+                        onReviewGit={gitProject ? () => setCommitting(gitProject) : undefined}
+                        lastCommit={comparisonCommit}
                         onOpenFile={openChange}
                         onOpenEdge={openChangedEdge}
                         close={hideBottom}
@@ -2867,21 +4027,26 @@ export default function App() {
             </main>
             {inspectorPanel.mounted && (
               <>
-                {!inspectorPanel.leaving && (
+                {!singlePane && !inspectorPanel.leaving && (
                   <ResizeHandle
                     label={t('Inspector width')}
                     reverse
                     value={inspectorWidth}
                     min={bounds.inspectorWidth[0]}
                     max={inspectorLimit}
-                    reset={Math.min(defaults.inspectorWidth, inspectorLimit)}
-                    onChange={(inspectorWidth) =>
-                      setLayout((previous) => ({ ...previous, inspectorWidth }))
-                    }
+                    reset={Math.min(
+                      contextFolderSelected ? CONTEXT_FOLDER_WIDTH : defaults.inspectorWidth,
+                      inspectorLimit,
+                    )}
+                    onChange={(inspectorWidth) => {
+                      if (contextFolderSelected) setContextFolderWidth(inspectorWidth);
+                      else setLayout((previous) => ({ ...previous, inspectorWidth }));
+                    }}
                   />
                 )}
                 <aside
                   className={`inspector${inspectorPanel.leaving ? ' is-leaving' : ''}`}
+                  aria-label={t('Inspector')}
                   inert={inspectorPanel.leaving}
                   aria-hidden={inspectorPanel.leaving || undefined}
                   onAnimationEnd={(event) => {
@@ -2894,20 +4059,53 @@ export default function App() {
                       className="icon-button inspector-close"
                       aria-label={t('Hide inspector', { context: 'close' })}
                       title={t('Hide inspector')}
-                      onClick={() => showPanel('inspector', false)}
+                      onClick={dismissInspector}
                     >
                       <X size={14} />
                     </button>
                   )}
                   {isDirectory ? (
                     <div className="directory-overview">
-                      <FolderOpen size={24} />
                       <h2 title={node.name}>
+                        <FolderOpen size={18} aria-hidden />
                         <span className="inspector-title">{breakableName(node.name)}</span>
                       </h2>
                       <p className="path-tail" title={node.path}>
-                        <bdi>{node.path}</bdi>
+                        <bdi>{pathLabel(node.path)}</bdi>
                       </p>
+                      {activeProject && (
+                        <div className="project-overview">
+                          <button
+                            className="project-summary"
+                            onClick={() => {
+                              openSummary('scan');
+                              setSummaryChoice(activeProject.path);
+                            }}
+                          >
+                            <ClipboardList size={14} />
+                            {activeProject.path === node.path
+                              ? t('Project summary')
+                              : t('Summary of {project}', { project: activeProject.name })}
+                          </button>
+                          <div className="project-git">
+                            {gitProject ? (
+                              <button disabled={busy} onClick={() => setCommitting(gitProject)}>
+                                <GitBranch size={14} aria-hidden />
+                                {activeProject.path === node.path
+                                  ? t('Review Git changes')
+                                  : t('Review Git changes in {project}', {
+                                      project: activeProject.name,
+                                    })}
+                              </button>
+                            ) : (
+                              <>
+                                <GitBranch size={14} aria-hidden />
+                                <span>{gitUnavailable}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       {node.listing === 'unread' && (
                         <p className="directory-listing">
                           {node.omitted
@@ -2936,6 +4134,15 @@ export default function App() {
                         </p>
                       )}
                       {observationBlock(node.id)}
+                      {model && activeProject && !node.listRoot && (
+                        <FolderContents
+                          key={node.id}
+                          model={model}
+                          folder={node}
+                          onSelect={selectAny}
+                          onReference={openChangedEdge}
+                        />
+                      )}
                       {directoryEmpty &&
                         node.listing !== 'unread' &&
                         node.listing !== 'partial' && <p>{t('Empty folder.')}</p>}
@@ -2944,11 +4151,26 @@ export default function App() {
                     <>
                       <div
                         className="inspector-head"
+                        data-stack={(compact && inspectorWidth < 520) || undefined}
                         data-fresh={freshRow || undefined}
                         ref={setHead}
                       >
                         <div className="inspector-head-id">
-                          <h2 title={node.path}>
+                          <h2
+                            title={node.path}
+                            aria-description={
+                              decorations.unsaved?.has(node.path)
+                                ? t('Unsaved draft in this window')
+                                : undefined
+                            }
+                          >
+                            {decorations.unsaved?.has(node.path) && (
+                              <i
+                                aria-hidden
+                                className="draft-dot"
+                                title={t('Unsaved draft in this window')}
+                              />
+                            )}
                             <span className="inspector-title">{node.name}</span>
                           </h2>
                           <span className="inspector-meta" hidden={copied}>
@@ -2958,6 +4180,13 @@ export default function App() {
                             {copied ? t('Path copied') : ''}
                           </span>
                         </div>
+                        {editingFile && (
+                          <DiscardButton
+                            editing={editing}
+                            path={sourcePath}
+                            compact={inspectorWidth < 310}
+                          />
+                        )}
                         {(() => {
                           const { items, marked, resolved } = observationView(node.id);
                           if (!items.length && !marked.length) return null;
@@ -2973,7 +4202,13 @@ export default function App() {
                                   <Fragment key={tone}>
                                     {index > 0 && ' · '}
                                     <span className={`tone-${tone}`}>
-                                      {short ? counted(tone) : countTone(tone, counted(tone))}
+                                      {!short
+                                        ? countTone(tone, counted(tone))
+                                        : tones.length === 1 &&
+                                            tone === 'info' &&
+                                            inspectorWidth >= 310
+                                          ? t('{count} info', { count: counted(tone) })
+                                          : counted(tone)}
                                     </span>
                                   </Fragment>
                                 ))
@@ -2993,7 +4228,9 @@ export default function App() {
                                 title={
                                   listOpen
                                     ? t('Hide file observations')
-                                    : t('Show file observations')
+                                    : short
+                                      ? words + ' · ' + t('Show file observations')
+                                      : t('Show file observations')
                                 }
                                 onClick={() =>
                                   listOpen ? closeObservations() : setObservationsFor(node.id)
@@ -3011,22 +4248,6 @@ export default function App() {
                               <span className="observations-open-measure" aria-hidden="true">
                                 <span data-form="full">{form(false)}</span>
                               </span>
-                              {listOpen && (
-                                <div
-                                  id="inspector-observations"
-                                  className="observations-popover"
-                                  ref={listRef}
-                                  onKeyDown={(event) => {
-                                    if (event.key === 'Escape') {
-                                      event.preventDefault();
-                                      event.stopPropagation();
-                                      closeObservations('now');
-                                    }
-                                  }}
-                                >
-                                  {observationBlock(node.id, true)}
-                                </div>
-                              )}
                             </>
                           );
                         })()}
@@ -3056,56 +4277,60 @@ export default function App() {
                           title={t('More actions for {name}', { name: node.name })}
                           icon={MoreHorizontal}
                           hideLabel
-                          actions={[
-                            {
-                              label: t('Copy path'),
-                              icon: Copy,
-                              detail: node.path,
-                              title: t('Copy absolute path: {path}', { path: node.path }),
-                              onSelect: () =>
-                                void navigator.clipboard
-                                  .writeText(node.path)
-                                  .then(() => setCopied(true))
-                                  .catch(() => setCopyFailed(true)),
-                            },
-                            {
-                              label: t('Set as <b>A</b>'),
-                              title: t('Use this file as source A of the Trace'),
-                              onSelect: () => {
-                                fillField('start', selected);
-                                setStartProblem(undefined);
-                                setTrace(null);
-                                openTool('trace');
-                              },
-                            },
-                            {
-                              label: t('Set as <b>B</b>'),
-                              title: t('Use this file as target B of the Trace'),
-                              onSelect: () => {
-                                fillField('end', selected);
-                                setEndProblem(undefined);
-                                setTrace(null);
-                                openTool('trace');
-                              },
-                            },
-                            ...fileFacts(node).menu.map((fact, index) => ({
-                              ...fact,
-                              info: true,
-                              separator: index === 0,
-                              onSelect: () => {},
-                            })),
-                          ]}
+                          actions={fileActions(node)}
                         />
                         <button
                           className="icon-button inspector-close"
                           aria-label={t('Hide inspector', { context: 'close' })}
                           title={t('Hide inspector')}
-                          onClick={() => showPanel('inspector', false)}
+                          onClick={dismissInspector}
                         >
                           <X size={14} />
                         </button>
                       </div>
-                      <div className="inspector-scroll" ref={contentRef}>
+                      {listOpen && (
+                        <div
+                          id="inspector-observations"
+                          className="observations-popover"
+                          ref={listRef}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape') {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              closeObservations('now');
+                            }
+                          }}
+                        >
+                          {observationBlock(node.id, true)}
+                        </div>
+                      )}
+                      {inspectorTab === 'source' &&
+                        !editingFile &&
+                        editing.store.get(sourcePath)?.dirty && (
+                          <div className="edit-note draft-actions">
+                            <span role="status">{t('Unsaved draft in this window')}</span>
+                            <button
+                              className="text-button"
+                              onClick={() => void editing.start(sourcePath)}
+                            >
+                              {t('Resume')}
+                            </button>
+                            <button
+                              className="text-button"
+                              onClick={() => void editing.confirmDiscard(sourcePath)}
+                            >
+                              {t('Discard…')}
+                            </button>
+                          </div>
+                        )}
+                      <div
+                        className="inspector-scroll"
+                        ref={contentRef}
+                        id="inspector-content"
+                        role="tabpanel"
+                        aria-labelledby={'inspector-tab-' + inspectorTab}
+                        tabIndex={0}
+                      >
                         {inspectorTab === 'source' ? (
                           <>
                             {sourcePath !== node.path && (
@@ -3127,8 +4352,8 @@ export default function App() {
                               menu={(items) => (
                                 <MenuButton
                                   id="editor-status-menu"
-                                  label={t('More')}
-                                  title={t('What does not fit in the state line')}
+                                  label={t('More editor actions')}
+                                  title={t('More editor actions')}
                                   icon={MoreHorizontal}
                                   hideLabel
                                   above
@@ -3142,11 +4367,12 @@ export default function App() {
                                   key={content.path}
                                   path={content.path}
                                   text={content.text}
+                                  truncated={content.truncated}
                                   line={highlightedLine}
                                   target={lineTarget?.text}
                                   syntax={lineTarget?.syntax}
                                   cut={sourceCut}
-                                  tones={sourceTones}
+                                  issues={observations.get(sourcePath) ?? NO_ISSUES}
                                 />
                               ) : model &&
                                 (contentWithheld || withheldText(nodeMap.get(sourcePath))) ? (
@@ -3199,6 +4425,7 @@ export default function App() {
                                     <code>{edge.evidence}</code>
                                     <button
                                       className="evidence-origin"
+                                      title={edge.origin}
                                       aria-label={t('Read the evidence in {name}', {
                                         name: edge.origin.split('/').at(-1)!,
                                       })}
@@ -3207,8 +4434,9 @@ export default function App() {
                                       <FileText size={13} />
                                       <span>
                                         {edge.origin === selected
-                                          ? edge.line > 0 && `:${edge.line}`
-                                          : `${edge.origin}${edge.line > 0 ? `:${edge.line}` : ''}`}
+                                          ? edge.origin.split('/').at(-1)
+                                          : pathLabel(edge.origin)}
+                                        {edge.line > 0 && `:${edge.line}`}
                                       </span>
                                       <ChevronRight size={13} />
                                     </button>
@@ -3273,6 +4501,7 @@ export default function App() {
                           </div>
                         ) : inspectorTab === 'relations' ? (
                           <>
+                            {conventions && <p className="relation-conventions">{conventions}</p>}
                             {relationHeading(outgoing, true)}
                             {relationList(outgoing, true)}
                             {relationHeading(incoming, false)}
@@ -3343,33 +4572,11 @@ export default function App() {
                           )}
                         </div>
                       )}
-                      <div className="small-tabs inspector-tabs" aria-label={t('File details')}>
-                        <button
-                          className={inspectorTab === 'source' ? 'active' : ''}
-                          onClick={() => setInspectorTab('source')}
-                        >
-                          {t('File')}
-                        </button>
-                        <button
-                          className={inspectorTab === 'relations' ? 'active' : ''}
-                          onClick={() => setInspectorTab('relations')}
-                        >
-                          {t('Relations')}
-                        </button>
-                        <button
-                          className={inspectorTab === 'evidence' ? 'active' : ''}
-                          onClick={() => setInspectorTab('evidence')}
-                        >
-                          {t('Evidence')}
-                        </button>
-                        <button
-                          className={inspectorTab === 'notes' ? 'active' : ''}
-                          onClick={() => setInspectorTab('notes')}
-                        >
-                          <MessageSquare size={13} /> {t('Notes')}
-                          {model?.notes[selected] && <span className="status-dot" />}
-                        </button>
-                      </div>
+                      <InspectorTabs
+                        active={inspectorTab}
+                        onSelect={setInspectorTab}
+                        noted={!!model?.notes[selected]}
+                      />
                     </>
                   ) : (
                     <div className="inspector-empty">
@@ -3382,59 +4589,120 @@ export default function App() {
             )}
           </div>
         </ItemDecorationsContext.Provider>
+        {fileNotice && !sideReview && (
+          <div className="bar-notices deletion-notice">{deletionNotice}</div>
+        )}
         <footer className="app-footer">
           {!!model?.roots.length && (
             <nav className="dock-tools" data-tour="tools" aria-label={t('Tools')}>
+              {model.roots.length > 1 && (!atHome || auditCount.count > 0 || changes > 0) && (
+                <span className="tool-scope" title={footerProject?.path ?? t('All projects')}>
+                  {footerProject?.name ?? t('All projects')}
+                </span>
+              )}
               {(
                 [
                   { key: 'trace', icon: Route },
                   { key: 'audit', icon: ShieldCheck },
                   { key: 'changes', icon: History },
                 ] as const
-              ).map(({ key, icon: Icon }) => (
-                <button
-                  key={key}
-                  aria-label={toolName(key, t)}
-                  title={
-                    key === 'changes' && model?.delta
-                      ? [
-                          changes || !skipped
-                            ? changes
-                              ? t('{changes} since the saved scan', {
-                                  changes: describeDelta(model.delta),
-                                })
-                              : t('No change since the saved scan')
-                            : '',
-                          ...describeContext(model.delta),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
-                      : key === 'audit' && auditCount.count
-                        ? auditCount.title
-                        : undefined
-                  }
-                  className={bottomOpen && bottom === key ? 'active' : ''}
-                  aria-expanded={bottomOpen && bottom === key}
-                  onClick={() =>
-                    bottomOpen && bottom === key ? setBottomOpen(false) : openTool(key)
-                  }
-                >
-                  <Icon size={15} />
-                  <span>
-                    {toolName(key, t)}
-                    {key === 'changes' && changes > 0 && (
-                      <ToolCount>
-                        {skipped ? `${formatNumber(changes)}+` : formatNumber(changes)}
+              ).map(({ key, icon: Icon }) => {
+                const scope = key !== 'trace' ? footerProject?.name : undefined;
+                const detail =
+                  key === 'audit'
+                    ? auditCount.title
+                    : key === 'changes' && totals
+                      ? describeDelta(totals)
+                      : '';
+                const count = key === 'changes' ? changes : key === 'audit' ? auditCount.count : 0;
+                const summary =
+                  key === 'changes' && totals && count && model.gitRoots?.length
+                    ? deltaSummary(totals, allFilesCommitted)
+                    : '';
+                const label = toolName(key, t);
+                return (
+                  <button
+                    key={key}
+                    data-tool={key}
+                    aria-label={
+                      count && model.gitRoots?.length
+                        ? [label, summary || formatNumber(count), scope].filter(Boolean).join(' · ')
+                        : label
+                    }
+                    aria-description={
+                      [scope || (model.roots.length > 1 ? t('All projects') : ''), detail]
+                        .filter(Boolean)
+                        .join(' · ') || undefined
+                    }
+                    data-action-hint={[
+                      label,
+                      scope,
+                      key === 'changes' && model.delta && totals
+                        ? changes
+                          ? t('{changes} since the saved scan', {
+                              changes: model.gitRoots?.length ? summary || detail : detail,
+                            })
+                          : !skipped
+                            ? t('No change since the saved scan')
+                            : ''
+                        : detail,
+                      key === 'changes' && totals && skipped ? t('partial comparison') : '',
+                      ...(key === 'changes' && totals ? describeContext(totals) : []),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    className={bottomOpen && bottom === key ? 'active' : ''}
+                    aria-expanded={bottomOpen && bottom === key}
+                    onClick={() => {
+                      if (bottomOpen && bottom === key) return setBottomOpen(false);
+                      if (key === 'audit') {
+                        setAuditProject(countProject?.path ?? allProjects);
+                        if (
+                          auditCount.count &&
+                          (auditView.level === 'info' || auditView.level === 'signals')
+                        )
+                          chooseAuditView(defaultAuditView);
+                      }
+                      openTool(key);
+                    }}
+                  >
+                    <Icon size={16} aria-hidden />
+                    {key === 'changes' &&
+                    changes > 0 &&
+                    !skipped &&
+                    (allFilesCommitted || !changedDocuments) ? (
+                      <span className="scan-difference" aria-hidden />
+                    ) : count > 0 ? (
+                      <ToolCount tone={key === 'audit' ? auditCount.tone : undefined}>
+                        {key === 'changes'
+                          ? changedDocuments
+                            ? formatNumber(changedDocuments)
+                            : ''
+                          : formatNumber(count)}
+                        {key === 'changes' && skipped ? '+' : ''}
                       </ToolCount>
-                    )}
-                    {key === 'audit' && auditCount.count > 0 && (
-                      <ToolCount tone={auditCount.tone}>{formatNumber(auditCount.count)}</ToolCount>
-                    )}
-                  </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+              {gitProject ? (
+                <button
+                  ref={gitControl}
+                  aria-label={t('Git commit in {project}', { project: gitProject.name })}
+                  className="git-review"
+                  data-action-hint={t('Git commit in {project}', { project: gitProject.name })}
+                  onClick={() => setCommitting(gitProject)}
+                  disabled={busy}
+                >
+                  <span>Git</span>
                 </button>
-              ))}
+              ) : (
+                activeProject &&
+                gitUnavailable && <GitHelp key={activeProject.path} reason={gitUnavailable} />
+              )}
               <button
                 className="map-filter-button"
+                data-action-hint={t('Map filters')}
                 aria-label={
                   filters.length
                     ? t('Map filters · {count}', { count: filters.length })
@@ -3442,15 +4710,25 @@ export default function App() {
                 }
                 onClick={() => setDialog('filters')}
               >
-                <Filter size={15} />
-                <span>
-                  {t('Filters')}
-                  {filters.length > 0 && <ToolCount>{formatNumber(filters.length)}</ToolCount>}
-                </span>
+                <Filter size={16} aria-hidden />
+                {filters.length > 0 && <ToolCount>{formatNumber(filters.length)}</ToolCount>}
               </button>
             </nav>
           )}
           <div className="status-bar" ref={statusRef}>
+            {lastCommit && gitProject && !committing && (
+              <button
+                type="button"
+                className="status-link status-receipt"
+                {...statusSlot('receipt')}
+                aria-label={t('Last commit') + ' · ' + lastCommit.hash.slice(0, 8)}
+                title={t('Last commit made in this Adhara session') + ' · ' + lastCommit.message}
+                onClick={() => setShowReceipt({ path: gitProject.path, fromFooter: true })}
+              >
+                <GitCommitHorizontal size={14} aria-hidden="true" />
+                {lastCommit.hash.slice(0, 8)}
+              </button>
+            )}
             {footerEditing()}
             {model?.roots.length ? (
               <ScanStatus busy={busy} reading={partial} onOpen={openPartial} />
@@ -3459,7 +4737,80 @@ export default function App() {
             )}
           </div>
         </footer>
-        <Tour tour={tour} />
+        {treeMenu()}
+        <ActionHint />
+        <Tour tour={tour} git={!!gitProject} />
+        {deleting && model && (
+          <DeleteDialog
+            file={deleting}
+            editing={editing}
+            model={model}
+            noteDraft={
+              drafts[deleting.path] !== undefined &&
+              drafts[deleting.path] !== (model.notes[deleting.path] || '')
+            }
+            onDelete={(base, permit) => deleteFile(deleting, base, permit)}
+            onClose={() => setDeleting(undefined)}
+            onRescan={reread}
+          />
+        )}
+        {model && activeProject && showReceipt?.path === activeProject.path && lastCommit && (
+          <CommitDetails
+            model={model}
+            project={activeProject}
+            receipt={lastCommit}
+            onCompare={
+              changes > 0 && !(bottomOpen && bottom === 'changes')
+                ? () => {
+                    setShowReceipt(undefined);
+                    openTool('changes');
+                  }
+                : undefined
+            }
+            onClose={() => {
+              setShowReceipt(undefined);
+              if (!showReceipt.fromFooter) gitControl.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+        {committing && model && (
+          <CommitDialog
+            project={committing}
+            model={model}
+            resume={pausedCommit?.root === committing.path ? pausedCommit : undefined}
+            onInspect={(target, draft) => {
+              setPausedCommit(draft);
+              setCommitting(undefined);
+              setFileNotice(undefined);
+              if (typeof target !== 'string') openObservation(target, true);
+              else if (model.nodes.some((node) => node.id === target)) editing.reveal(target);
+              else editing.showList();
+            }}
+            canCommit={!!model?.editing[committing.path]}
+            lastCommit={receipts?.[committing.path]}
+            onReviewed={applyReview}
+            editing={editing}
+            onClose={() => {
+              setCommitting(undefined);
+              setPausedCommit(undefined);
+            }}
+            onCommitted={(receipt) => {
+              setModel(
+                (previous) =>
+                  previous && {
+                    ...previous,
+                    gitReceipts: { ...previous.gitReceipts, [committing.path]: receipt },
+                  },
+              );
+              setShowReceipt({ path: committing.path });
+              setPausedCommit(undefined);
+              for (const file of receipt.files)
+                editing.committed(file.path, receipt.versions[file.path]);
+              setCommitting(undefined);
+              setFileNotice(undefined);
+            }}
+          />
+        )}
         {dialog === 'filters' && model && (
           <FilterDialog
             model={model}
@@ -3507,6 +4858,7 @@ export default function App() {
             parent={parent}
             onClose={closeDialog}
             onCreated={(next) => {
+              setGitLabels({ projects: new Map() });
               setModel(next);
               setTrace(null);
               setDialog(null);

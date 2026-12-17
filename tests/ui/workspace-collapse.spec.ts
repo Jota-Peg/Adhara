@@ -69,9 +69,18 @@ test('the bottom bar is one line that keeps the tools reachable in both themes a
       await page.setViewportSize(size);
       expect((await footer.boundingBox())!.height).toBeLessThanOrEqual(36);
       await expect(footer).toBeInViewport({ ratio: 1 });
-      await expect(
-        footer.getByRole('navigation', { name: 'Ferramentas' }).getByRole('button'),
-      ).toHaveText(['Caminho', 'Auditoria', 'Alterações', 'Filtros']);
+      const dock = footer.getByRole('navigation', { name: 'Ferramentas' });
+      const tools = dock.getByRole('button');
+      await expect(tools).toHaveCount(5);
+      for (const [index, name] of [
+        'Caminho',
+        'Auditoria',
+        'Comparar leituras',
+        'Sem Git',
+        'Filtros do mapa',
+      ].entries())
+        await expect(tools.nth(index)).toHaveAccessibleName(name);
+      await expect(footer.locator('.git-unavailable')).toHaveAttribute('aria-expanded', 'false');
       await expect(page.getByRole('button', { name: /barra de ferramentas/ })).toHaveCount(0);
       await noPageOverflow(page);
       await expect(page.locator('.map-workspace > *')).toHaveCount(1);

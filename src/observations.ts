@@ -150,9 +150,9 @@ function codeWords(code: string): { title: string; meaning: string } | undefined
       };
     case 'unreachable':
       return {
-        title: t('No path by explicit reference'),
+        title: t('File not reached by following links'),
         meaning: t(
-          'No sequence of explicit references leads from the project instructions to this file.',
+          'Adhara followed the links from the project’s starting files and did not reach this file.',
         ),
       };
     case 'symlink':
@@ -402,6 +402,15 @@ export function projectOf(roots: Root[], path: string | null | undefined) {
   for (const root of roots)
     if (within(path, root.path) && (!best || root.path.length > best.path.length)) best = root;
   return best;
+}
+
+export function inProject(model: Model, root: Root | undefined, path: string | null | undefined) {
+  if (!root || !path || projectOf(model.roots, path) === root) return true;
+  const base = nodeIndex(model).get(path)?.listRoot;
+  return (
+    !!base &&
+    !!model.external?.some((entry) => entry.path === base && entry.linkedTo.includes(root.path))
+  );
 }
 
 export function projectPath(roots: Root[], path: string, base?: Root) {
@@ -740,7 +749,7 @@ export function shortText(
           'only {count} file without a path references it',
           'only {count} files without a path reference it',
         )
-      : t('orphan');
+      : t('orphan · no incoming links');
   if (
     (item.code === 'scope-unused-pattern' ||
       item.code === 'scope-kept-folder' ||

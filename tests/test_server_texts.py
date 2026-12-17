@@ -29,13 +29,21 @@ from tests.server_pack import english, portuguese  # noqa: E402
 PLACEHOLDER = re.compile(r'\{([A-Za-z]\w*)\}')
 BEFORE = REPO / 'tests' / 'server_phrases_before_english.json'
 REWORDED = {
+    'Could not confirm whether the file was replaced ({cause}). Read the file again before saving again. The temporary file of this save was named {temporary}; if it is still in the folder, it was not deleted.',
+    'Could not {action} ({cause}). Nothing was saved.',
     'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
     'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
     'Project forgotten, but its saved scan was not deleted from the state directory of the app ({directory}: {reason}): {path}',
 }
 BORN_IN_ENGLISH = {
+    'The commit {hash} was created, but the staging area of the repository could not be updated ({cause}). Run git status before the next commit.':
+        'O commit «hash» foi criado, mas não foi possível atualizar a área de preparação («cause»). Execute git status antes do próximo commit.',
+    'Git took more than {seconds} seconds to {action} and was stopped. Nothing was committed.':
+        'O Git levou mais de «seconds» segundos para «action» e foi interrompido. Nenhum commit foi criado.',
+    'Git could not {action}: {detail}':
+        'O Git não conseguiu «action»: «detail»',
     'The text is not valid JSON: line {line}, column {column}. Nothing was saved.':
-        'O texto não é JSON válido: linha «line», coluna «column». Nada foi gravado.',
+        'O texto não é JSON válido: linha «line», coluna «column». Nada foi salvo.',
     'The scan of {path} failed ({kind}); the project was not opened.':
         'A leitura de «path» falhou («kind»); o projeto não foi aberto.',
     'Limit of {max} observations on references without a relation reached: observations beyond it left out of the scan: {omitted}.':

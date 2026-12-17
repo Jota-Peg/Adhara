@@ -22,12 +22,14 @@ import {
   useNodesInitialized,
   useReactFlow,
   useStore,
+  useUpdateNodeInternals,
 } from '@xyflow/react';
 import type {
   FocusEvent,
   KeyboardEvent,
   MouseEvent as ReactMouseEvent,
   MutableRefObject,
+  ReactNode,
 } from 'react';
 import type { Edge, EdgeProps, Node, NodeProps, ReactFlowInstance, Viewport } from '@xyflow/react';
 import { FileText, Folder, NotebookPen, PanelRight, X } from 'lucide-react';
@@ -38,12 +40,12 @@ import { contextualGraph, pathLayers, positionFiles, TILE_HEIGHT } from './graph
 import type { RelationBundle } from './graphLayout';
 import type { FilterResult } from './mapFilters';
 import {
-  fileTallies,
+  referenceCounts,
   folderArrowFocus,
-  folderBoundary,
   folderFocus,
   folderLayout,
   folderSums,
+  projectMemory,
   FOLDER_MAP_LIMIT,
   loosePlace,
   NARROW,
@@ -64,10 +66,13 @@ import {
   InboundBox,
   InboundCard,
   inboundWord,
+  CardName,
   ItemCard,
   LaneRoom,
   LaneTitle,
   LooseRule,
+  MemoryBox,
+  ReferenceCounts,
   OutsideBox,
   outsideWord,
   SummedEdge,
@@ -79,7 +84,7 @@ import type { Translator } from './i18n';
 import { writtenPath } from './tracePath';
 import { InspectorContext, ItemDecorationsContext } from './itemDecorations';
 import { CORNER_ROOM, MapCorners, zoomStore } from './MapCorners';
-import type { MapItems, MapNote, ZoomStore } from './MapCorners';
+import type { FileFocus, MapItems, MapNote, ZoomStore } from './MapCorners';
 import { MAP_GLIDE_MS, reducedMotion } from './theme';
 import '@xyflow/react/dist/style.css';
 import './canvas.css';
@@ -87,9 +92,11 @@ import './canvas.css';
 type Port = { id: string; type: 'source' | 'target'; side: Position; offset: number };
 type FileData = {
   file: FileNode;
+  badge?: ReactNode;
   note: boolean;
   incoming: number;
   outgoing: number;
+  missingTargets?: number;
   focused: boolean;
   inTrace: boolean;
   ports: Port[];
@@ -100,7 +107,11 @@ type FileData = {
   dimmed: boolean;
   matched: boolean;
   item?: FolderItem;
+  childPath?: string;
+  focusHint?: string;
   grid?: boolean;
+  stacked?: boolean;
+  focusMap?: boolean;
 };
 type BundleData = { bundle: RelationBundle; inspect: () => void };
 
@@ -108,14 +119,44 @@ function skillName(node: FileNode) {
   if (node.kind !== 'skill' || node.name !== 'SKILL.md') return node.name;
   return node.declaredName || node.relative.split('/').at(-2) || node.name;
 }
+// A diagnosis or inspector button needs a group parent to remain independently accessible.
+function cardAccess(file: FileNode, withControls: boolean, hint?: string) {
+  return {
+    ariaRole: withControls ? ('group' as const) : ('button' as const),
+    ariaLabel: skillName(file),
+    focusable: !withControls,
+    domAttributes: withControls
+      ? undefined
+      : { 'aria-keyshortcuts': 'Enter Space', 'aria-description': hint },
+  };
+}
+
 function FileTile({ data }: NodeProps<Node<FileData>>) {
   const n = data.file;
-  const badge = useContext(ItemDecorationsContext).badge?.(n);
+  const refreshHandles = useUpdateNodeInternals();
+  // Recalculate handle positions when switching between columns and the stacked layout.
+  const ports = data.ports.map(({ id, side, offset }) => JSON.stringify([id, side, offset])).join();
+  const measuredPorts = useRef(ports);
+  useLayoutEffect(() => {
+    if (measuredPorts.current === ports) return;
+    measuredPorts.current = ports;
+    refreshHandles(n.id);
+  }, [n.id, ports, refreshHandles]);
+  const { badge, focusMap } = data;
   const inspector = useContext(InspectorContext);
   const offer = data.focused && !!inspector && !inspector.open && n.kind !== 'directory';
-  const { t, plural, formatNumber } = useI18n();
+  const { t } = useI18n();
   if (data.item)
-    return <ItemCard item={data.item} badge={badge} between={!data.grid} marked={data.focused} />;
+    return (
+      <ItemCard
+        item={data.item}
+        badge={badge}
+        between={!data.grid || !data.item.folder}
+        marked={data.focused}
+        childPath={data.childPath}
+        focusHint={data.focusHint}
+      />
+    );
   const kind = data.currentDirectory
     ? t('Reference to the current folder')
     : data.rootReference
@@ -123,9 +164,10 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
       : data.outside || n.kind === 'file'
         ? ''
         : kinds[n.kind] || n.kind;
+  const kindBelow = focusMap && !offer && n.status === 'resolved' && n.kind !== 'directory';
   return (
     <div
-      className={`file-tile ${n.kind} ${n.status} ${data.focused ? 'focused' : ''} ${data.inTrace ? 'traced' : ''} ${data.dimmed ? 'filter-dimmed' : ''} ${data.matched ? 'filter-matched' : ''}`}
+      className={`file-tile ${focusMap ? 'focus-card' : ''} ${data.stacked ? 'stacked' : ''} ${n.kind} ${n.status} ${data.focused ? 'focused' : ''} ${data.inTrace ? 'traced' : ''} ${data.dimmed ? 'filter-dimmed' : ''} ${data.matched ? 'filter-matched' : ''}`}
     >
       {data.ports.map((port) => (
         <Handle
@@ -138,25 +180,31 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
           }
         />
       ))}
-      <div className="tile-kind">
-        {kind && (
-          <>
-            <span className="kind-dot" />
-            {kind}
-          </>
-        )}
-        {data.note && <NotebookPen size={12} />}
-        {badge}
-      </div>
+      {(!kindBelow || data.note || badge) && (
+        <div className="tile-kind">
+          {!kindBelow && kind && (
+            <>
+              <span className="kind-dot" />
+              {kind}
+            </>
+          )}
+          {data.note && <NotebookPen size={12} />}
+          {badge}
+        </div>
+      )}
       <div className="tile-name">
         {n.kind === 'directory' ? <Folder size={16} /> : <FileText size={16} />}
-        <strong title={n.path}>
-          {data.currentDirectory
-            ? t('This folder (.)')
-            : data.rootReference
-              ? t('{name} (project)', { name: n.name })
-              : skillName(n)}
-        </strong>
+        <CardName
+          path={n.path}
+          grouped={!!badge || data.focused}
+          name={
+            data.currentDirectory
+              ? t('This folder (.)')
+              : data.rootReference
+                ? t('{name} (project)', { name: n.name })
+                : skillName(n)
+          }
+        />
       </div>
       {(data.currentDirectory || data.outside || n.relative !== skillName(n)) && (
         <div className="tile-path path-tail" title={n.path}>
@@ -166,15 +214,17 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
         </div>
       )}
       <div className="tile-foot">
+        {kindBelow && kind && <span className="tile-kind">{kind}</span>}
         {offer && (
           <button
             className="tile-inspect nodrag"
-            title={t(
+            aria-label={t('Open inspector')}
+            data-action-hint={t('Open inspector')}
+            aria-description={t(
               'Text, relations and evidence of this file in the inspector (Enter on the card)',
             )}
           >
-            <PanelRight size={12} aria-hidden="true" />
-            {t('Open inspector')}
+            <PanelRight size={15} aria-hidden="true" />
           </button>
         )}
         {n.status === 'missing' ||
@@ -197,11 +247,12 @@ function FileTile({ data }: NodeProps<Node<FileData>>) {
                       : t('Referenced folder')}
           </span>
         ) : null}
-        <span
-          aria-label={`${plural(data.incoming, 'referenced by {count} file', 'referenced by {count} files')} · ${plural(data.outgoing, 'points to {count} file', 'points to {count} files')}`}
-        >
-          ↙ {formatNumber(data.incoming)} <i /> ↗ {formatNumber(data.outgoing)}
-        </span>
+        <ReferenceCounts
+          incoming={data.incoming}
+          outgoing={data.outgoing}
+          folder={n.kind === 'directory'}
+          missingTargets={data.missingTargets}
+        />
       </div>
     </div>
   );
@@ -225,12 +276,17 @@ function RootTile({ data }: NodeProps) {
     </div>
   );
 }
+const SELF_LINK_REACH = 100;
 function RelationEdge(props: EdgeProps<Edge<BundleData>>) {
   const { t, plural } = useI18n();
   const { sourceX, sourceY, targetX, targetY, data } = props;
   const sameSide = props.sourcePosition === props.targetPosition;
   const [normalPath, labelX, labelY] = getBezierPath(props);
-  const detour = props.sourcePosition === Position.Left ? -100 : 100;
+  const reach =
+    props.source === props.target
+      ? SELF_LINK_REACH
+      : Math.min(88, 32 + Math.abs(sourceY - targetY) * 0.17);
+  const detour = props.sourcePosition === Position.Left ? -reach : reach;
   const path = sameSide
     ? `M ${sourceX},${sourceY} C ${sourceX + detour},${sourceY} ${targetX + detour},${targetY} ${targetX},${targetY}`
     : normalPath;
@@ -299,6 +355,7 @@ const nodeTypes = {
   rule: LooseRule,
   outside: OutsideBox,
   inbound: InboundBox,
+  memory: MemoryBox,
 };
 const edgeTypes = { relation: RelationEdge, summed: SummedEdge };
 const NO_GRAPH: ReturnType<typeof contextualGraph> = {
@@ -315,9 +372,15 @@ const FIT_PADDING = 0.2;
 
 function noArrowsSentence(t: Translator['t'], sums: FolderSums) {
   if (!sums.items.length) return t('This folder has no items in this scan.');
-  return t('No references between the items of this folder.');
+  if (sums.items.length === 1) return t('One item in this folder.');
+  return t('No links between items.');
 }
 
+// Leave room for both ends of a relation beside the inspector, without shrinking type.
+const TIGHT = { ...NARROW, cardWidth: 146, corridor: 26, gap: 10 };
+// Keep two cards and the return paths legible in a 320px center.
+const SLIM = { ...TIGHT, cardWidth: 117 };
+const SMALL = { ...NARROW, cardWidth: 174, corridor: 46, gap: 10 };
 const FOLDER_FIT_PADDING = 0.08;
 const CARD_SMALLEST_TEXT = 11;
 const LEAST_TEXT = 11;
@@ -336,16 +399,20 @@ function fitReadable(
   least = READABLE_ZOOM,
 ) {
   const height = Math.max(1, fullHeight - CORNER_ROOM);
-  const boxes = ids
-    .map((id) => flow.getInternalNode(id))
-    .filter((node) => !!node)
-    .map((node) => ({
-      id: node.id,
-      x: node.internals.positionAbsolute.x,
-      y: node.internals.positionAbsolute.y,
-      width: node.measured.width || 274,
-      height: node.measured.height || 125,
-    }));
+  const nodes = ids.map((id) => flow.getInternalNode(id)).filter((node) => !!node);
+  // Stacked links bend to the left. A cubic with both controls at the
+  // same offset reaches three quarters of that offset at its midpoint.
+  const arc = nodes.some(
+    ({ data }) => data.stacked && Array.isArray(data.ports) && data.ports.length,
+  )
+    ? SELF_LINK_REACH * 0.75 + 4
+    : 0;
+  const boxes = nodes.map((node) => ({
+    x: node.internals.positionAbsolute.x - arc,
+    y: node.internals.positionAbsolute.y,
+    width: (node.measured.width || 274) + arc,
+    height: node.measured.height || 125,
+  }));
   if (!boxes.length) {
     const nodes = flow.getNodes().filter((node) => !node.hidden);
     if (nodes.length)
@@ -361,11 +428,40 @@ function fitReadable(
       );
     return;
   }
-  const usableWidth = width / (1 + padding),
-    usableHeight = height / (1 + padding);
+  const cards = flow
+    .getNodes()
+    .filter((node) => !node.hidden && CARDS.has(node.type ?? ''))
+    .map((node) => flow.getInternalNode(node.id))
+    .filter((node) => !!node)
+    .map((node) => ({
+      x: node.internals.positionAbsolute.x,
+      y: node.internals.positionAbsolute.y,
+      width: node.measured.width || 274,
+      height: node.measured.height || 125,
+    }));
   const left = Math.min(...boxes.map((box) => box.x));
   const right = Math.max(...boxes.map((box) => box.x + box.width));
-  const zoom = Math.max(least, Math.min(1, usableWidth / (right - left)));
+  const fileMap = !everyColumn && least === READABLE_ZOOM;
+  const stacked = boxes.every((box) => box.x === boxes[0].x);
+  const stackHeight =
+    Math.max(...boxes.map((box) => box.y + box.height)) - Math.min(...boxes.map((box) => box.y));
+  // Trade margin for height only if the whole file map can fit. A partial view
+  // of a larger graph should keep the selected file at its usual size.
+  const minStackZoom = 0.65;
+  const spare = height / (stackHeight * (stacked ? minStackZoom : 0.8)) - 1;
+  const fitAll = fileMap && boxes.length === cards.length && spare >= 0.02;
+  if (fitAll) padding = Math.min(padding, spare);
+  const usableWidth = width / (1 + padding),
+    usableHeight = height / (1 + padding);
+  const zoom = Math.max(
+    least,
+    Math.min(
+      1,
+      usableWidth / (right - left),
+      fileMap && stacked ? Math.max(minStackZoom, usableHeight / stackHeight) : 1,
+      fitAll ? usableHeight / stackHeight : 1,
+    ),
+  );
   const lastRight = left + usableWidth / zoom,
     viewHeight = usableHeight / zoom;
   const [first, ...others] = boxes;
@@ -376,7 +472,7 @@ function fitReadable(
     if (box.x + box.width > lastRight + 1) continue;
     const nextTop = Math.min(top, box.y),
       nextBottom = Math.max(bottom, box.y + box.height);
-    if (nextBottom - nextTop > viewHeight) continue;
+    if (nextBottom - nextTop > viewHeight + 0.5) continue;
     framed.push(box);
     top = nextTop;
     bottom = nextBottom;
@@ -391,24 +487,13 @@ function fitReadable(
         : Math.max(...framed.map((box) => box.x + box.width))) - x,
     height: bottom - top,
   };
-  const cards = flow
-    .getNodes()
-    .filter((node) => !node.hidden && CARDS.has(node.type ?? ''))
-    .map((node) => flow.getInternalNode(node.id))
-    .filter((node) => !!node)
-    .map((node) => ({
-      x: node.internals.positionAbsolute.x,
-      y: node.internals.positionAbsolute.y,
-      width: node.measured.width || 274,
-      height: node.measured.height || 125,
-    }));
   frameBounds(flow, bounds, width, fullHeight, least, Math.max(1, least), padding, duration, {
     cards,
     framed,
   });
 }
 
-const CARDS = new Set(['file', 'outside', 'inbound']);
+const CARDS = new Set(['file', 'outside', 'inbound', 'memory']);
 type Box = { x: number; y: number; width: number; height: number };
 
 function clearShift(
@@ -532,6 +617,7 @@ const MIN_ZOOM = 0.02,
 export default function Canvas({
   model,
   fullModel,
+  inspected,
   selected,
   marked,
   trace,
@@ -540,12 +626,15 @@ export default function Canvas({
   theme,
   overviewPath,
   contextPath = '',
+  fileFocus,
   filter,
   isolate = false,
   pathsOnly = false,
 }: {
   contextPath?: string;
+  fileFocus?: FileFocus;
   fullModel?: Model;
+  inspected?: string;
   filter?: FilterResult;
   isolate?: boolean;
   pathsOnly?: boolean;
@@ -560,6 +649,7 @@ export default function Canvas({
 }) {
   const instanceRef = useRef<ReactFlowInstance<Node, Edge> | null>(null);
   const inspector = useContext(InspectorContext);
+  const { badge: badgeFor } = useContext(ItemDecorationsContext);
   const manualViewport = useRef(false);
   const lastViewport = useRef<Viewport | null>(null);
   const lastSelection = useRef<{ id: string; at: number } | null>(null);
@@ -567,12 +657,13 @@ export default function Canvas({
     const last = lastSelection.current;
     return last && event.detail >= 2 && event.timeStamp - last.at <= DOUBLE_CLICK_MS ? last : null;
   };
-  const refocus = useRef(false);
+  const refocus = useRef('');
   const inspectTile = (id: string) => {
     onSelect(id);
     inspector?.show();
   };
-  const viewportContext = `${model.roots.map((root) => root.path).join('|')}|${selected}|${overviewPath}|${trace?.nodes.join('|')}`;
+  const [compact, setCompact] = useState(false);
+  const viewportContext = `${model.roots.map((root) => root.path).join('|')}|${selected}|${overviewPath}|${trace?.nodes.join('|')}|${compact}`;
   const lastViewportContext = useRef(viewportContext);
   if (lastViewportContext.current !== viewportContext) {
     manualViewport.current = false;
@@ -583,16 +674,21 @@ export default function Canvas({
   const [zoom] = useState(zoomStore);
   const containerRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [mapWidth, setMapWidth] = useState(0);
+  const [mapHeight, setMapHeight] = useState(0);
   useLayoutEffect(() => {
     const element = containerRef.current;
     if (!element) return;
+    let lastSize = '';
     const measure = (width: number) => {
+      const size = Math.round(width) + '/' + element.clientHeight;
+      if (lastSize && size !== lastSize) manualViewport.current = false;
+      lastSize = size;
       setCompact(width < 650);
       setNarrow(width < 1000);
       setMapWidth(Math.round(width));
+      setMapHeight(element.clientHeight);
     };
     measure(element.getBoundingClientRect().width);
     const observer = new ResizeObserver((entries) => measure(entries[0].contentRect.width));
@@ -602,16 +698,149 @@ export default function Canvas({
   const [looseShown, setLooseShown] = useLooseShown();
   const { t, plural: pluralOf } = useI18n();
   const sumsModel = fullModel ?? model;
+  const memory = useMemo(
+    () =>
+      overviewPath && !selected && !trace && !filter
+        ? projectMemory(sumsModel, overviewPath)
+        : undefined,
+    [sumsModel, overviewPath, selected, trace, filter],
+  );
+  const memorySelection = memory ? inspected : undefined;
+  const sums = useMemo(
+    () =>
+      overviewPath && !selected && !trace && !filter
+        ? folderSums(sumsModel, overviewPath)
+        : undefined,
+    [sumsModel, overviewPath, selected, trace, filter],
+  );
+  const missingOnly =
+    !!sums &&
+    !sums.arrows.length &&
+    sums.outside.length === 1 &&
+    sums.outside[0].kind === 'missing' &&
+    sums.outside[0].sources.length === 1;
+  const geometry =
+    (memory || missingOnly) && mapWidth < 880
+      ? mapWidth < 480 || (mapHeight < 420 && mapWidth < 750)
+        ? mapWidth < 376
+          ? SLIM
+          : TIGHT
+        : SMALL
+      : narrow
+        ? NARROW
+        : WIDE;
   const folder = useMemo(() => {
-    if (!overviewPath || selected || trace || filter) return null;
+    if (!sums) return null;
+    const layout = folderLayout(sumsModel, overviewPath, geometry);
+    // When deletion removed the last link, keep its target beside the source if space allows.
+    if (missingOnly && layout.grid && layout.outsideBox && layout.columns.length === 1) {
+      const { cardWidth, corridor } = geometry;
+      const width = 2 * cardWidth + corridor;
+      const source = layout.cards.find((card) => card.id === sums.outside[0].sources[0]);
+      if (source && width + 8 <= mapWidth) {
+        const box = { ...layout.outsideBox, x: cardWidth + corridor, y: source.y };
+        const height =
+          Math.max(box.y + box.height, ...layout.cards.map((card) => card.y + card.height)) -
+          layout.top;
+        return { sums, layout: { ...layout, width, height, outsideBox: box } };
+      }
+    }
+    return { sums, layout };
+  }, [sumsModel, overviewPath, sums, geometry, missingOnly, mapWidth]);
+  const [memoryChoice, setMemoryChoice] = useState<{ path: string; open: boolean }>();
+  const tight = geometry === TIGHT || geometry === SLIM;
+  const memoryRowHeight = memory?.links.length && tight ? 22 : 26;
+  const expandedHeight = memory
+    ? (memory.links.length ? 70 : 56) +
+      memoryRowHeight * Math.min(4, Math.max(1, memory.files.length + Number(!!memory.truncated))) +
+      6
+    : 0;
+  const selectRef = useRef(onSelect);
+  selectRef.current = onSelect;
+  // Keep a single unrelated card with the memory when opening the inspector.
+  const place = !folder?.layout.blocks
+    ? null
+    : memory && folder.layout.blocks.below.cards.length === 1
+      ? 'below'
+      : loosePlace(folder.layout, mapWidth, folderReadableZoom());
+  const placement = folder?.layout;
+  // Choose the side column by width, so a change in tool height never moves
+  // the memory and unrelated cards to the opposite side of the graph.
+  const sideGap = tight || geometry === SMALL ? 12 : 24;
+  const availableWidth = geometry === SMALL ? mapWidth - 22 : Math.floor(mapWidth * 0.985);
+  const sideRoom = availableWidth - (placement?.width ?? 0) - sideGap;
+  const preferredWidth = tight ? Math.min(224, Math.max(178, mapWidth - 190)) : WIDE.cardWidth;
+  const sideFits =
+    placement &&
+    !placement.grid &&
+    sideRoom >= (tight ? 166 : geometry === SMALL ? 204 : preferredWidth) &&
+    (!placement.blocks || placement.blocks.below.cards.length === 1);
+  const headroom = mapHeight - CORNER_ROOM - (placement?.height ?? 0) - 10;
+  // Fold the memory only if doing so fits the graph below it. The user
+  // can still expand it to browse every file.
+  const foldedHeight = 58;
+  const useHeading = tight && !sideFits && headroom >= foldedHeight && headroom < expandedHeight;
+  const memoryOpen =
+    memory && (memoryChoice?.path === memory.path ? memoryChoice.open : !useHeading);
+  const memoryHeight = memoryOpen ? expandedHeight : memory ? foldedHeight : 0;
+  const memoryBeside = !!(memory && sideFits);
+  const memoryWidth = memoryBeside ? Math.min(preferredWidth, sideRoom) : preferredWidth;
+  const memoryX =
+    memoryBeside && placement
+      ? placement.left - memoryWidth - sideGap
+      : mapWidth < 540
+        ? (placement?.left ?? 0)
+        : (placement?.columns[0]?.x ?? 0);
+  const memoryY =
+    memoryBeside && placement
+      ? placement.top
+      : Math.min(placement?.grid ? -32 : 0, placement?.inboundBox?.y ?? 0) -
+        memoryHeight -
+        (tight || geometry === SMALL ? 10 : 24);
+  // A short group of unrelated cards can use the space beside the memory directory.
+  // Keep this out of the routing area, including the return paths at the left.
+  const looseBlock = useMemo(() => {
+    const block = place && placement?.blocks?.[place];
+    if (!block || !placement || place !== 'below' || !memoryHeight) return block;
+    if (memoryBeside) {
+      const labelHeight = 32;
+      const y = memoryY + memoryHeight + labelHeight;
+      return {
+        rule: { x: memoryX, y: y - labelHeight, width: memoryWidth, height: labelHeight },
+        cards: block.cards.map((card) => ({ ...card, x: memoryX, y })),
+      };
+    }
+    const gap = tight ? 12 : 24;
+    const x = memoryX + memoryWidth + gap;
+    const width = Math.max(...block.cards.map((card) => card.x + geometry.cardWidth));
+    const top = block.cards[0].y;
+    const height = Math.max(...block.cards.map((card) => card.y + card.height)) - top;
+    if (height > memoryHeight || x + width - placement.left > mapWidth / 1.02) return block;
+    const labelHeight = 24;
+    if (height + labelHeight <= memoryHeight)
+      return {
+        rule: { x, y: memoryY, width, height: labelHeight },
+        cards: block.cards.map((card) => ({
+          ...card,
+          x: card.x + x,
+          y: card.y - top + memoryY + labelHeight,
+        })),
+      };
     return {
-      sums: folderSums(sumsModel, overviewPath),
-      layout: folderLayout(sumsModel, overviewPath, narrow ? NARROW : WIDE),
+      rule: { x: x - gap / 2, y: memoryY, width: 1, height: memoryHeight },
+      cards: block.cards.map((card) => ({ ...card, x: card.x + x, y: card.y - top + memoryY })),
     };
-  }, [sumsModel, overviewPath, selected, trace, filter, narrow]);
-  const place = folder?.layout.blocks
-    ? loosePlace(folder.layout, mapWidth, folderReadableZoom())
-    : null;
+  }, [
+    placement,
+    place,
+    memoryHeight,
+    memoryX,
+    memoryY,
+    memoryWidth,
+    memoryBeside,
+    geometry,
+    mapWidth,
+  ]);
   const [evidence, setEvidence] = useState<FolderEvidence | null>(null);
   const [lit, setLit] = useState({ card: '', arrow: '' });
   const [keyed, setKeyed] = useState('');
@@ -623,6 +852,18 @@ export default function Canvas({
       folder ? NO_GRAPH : contextualGraph(model, graphFocus, trace, overviewPath, filter, isolate),
     [folder, model, graphFocus, trace, overviewPath, filter, isolate],
   );
+  // When three columns would halve the type size, use the spare height
+  // beside the inspector for the sources, selection and targets instead.
+  const stackFiles =
+    compact ||
+    (mapWidth < 960 &&
+      mapHeight >= 420 &&
+      !trace?.found &&
+      !filter &&
+      !!selected &&
+      graph.files.length <= 5 &&
+      graph.bundles.some((edge) => edge.source === selected) &&
+      graph.bundles.some((edge) => edge.target === selected));
   const activeBundle = graph.bundles.find((bundle) => bundle.id === bundleId);
   useEffect(() => {
     setBundleId('');
@@ -680,6 +921,15 @@ export default function Canvas({
     },
     [t, pluralOf, overviewPath, sumsModel],
   );
+  // A grid has no arrows crossing its caption. On short maps reduce the
+  // whitespace around the caption before letting the last row fall below it.
+  const shortGrid = !!(
+    folder?.layout.grid &&
+    folder.layout.inboundBox &&
+    !memory &&
+    mapHeight < 420 &&
+    headroom < 0
+  );
   const folderNodes = useMemo(() => {
     if (!folder) return null;
     const { sums, layout: placed } = folder;
@@ -706,15 +956,23 @@ export default function Canvas({
       nodes.push({
         id: 'lane:0',
         type: 'lane',
-        position: { x: 0, y: -32 },
-        data: { text: noArrowsSentence(t, sums) },
+        position: { x: 0, y: shortGrid ? -25 : -32 },
+        style: { maxWidth: Math.max(cardWidth, placed.width) },
+        data: { text: missingOnly ? t('Broken reference') : noArrowsSentence(t, sums) },
         ...fixed,
       });
     const cardNode = (card: CardPlace, hidden = false): Node => {
       const item = items.get(card.id)!;
+      const badge = badgeFor?.(item.node, overviewPath);
+      const focusHint = item.folder
+        ? t('Open folder {name}', { name: item.node.name })
+        : card.id === marked || sums.items.length > 1 || sums.totals.written || sums.totals.inbound
+          ? t('Focus on this file’s links. Choose “Folder map” to go back.')
+          : undefined;
       return {
         id: card.id,
         type: 'file',
+        ...cardAccess(item.node, !!badge || card.id === marked, focusHint),
         position: { x: card.x, y: card.y },
         style: { width: cardWidth, height: card.height },
         draggable: false,
@@ -722,11 +980,17 @@ export default function Canvas({
         className: card.group === 'loose' ? 'folder-loose' : undefined,
         data: {
           file: item.node,
+          badge,
           item,
           note: false,
           incoming: item.incoming,
           outgoing: item.outgoing,
           focused: card.id === marked,
+          focusHint,
+          childPath:
+            item.folder && card.id === marked && inspected?.startsWith(card.id + '/')
+              ? inspected.slice(card.id.length + 1)
+              : undefined,
           inTrace: false,
           ports: [],
           currentDirectory: false,
@@ -739,12 +1003,33 @@ export default function Canvas({
         },
       };
     };
+    if (memory) {
+      nodes.push({
+        id: 'memory',
+        type: 'memory',
+        position: { x: memoryX, y: memoryY },
+        style: { width: memoryWidth, height: memoryHeight },
+        ...fixed,
+        data: {
+          ...memory,
+          projectName: overviewPath.split('/').at(-1) || overviewPath,
+          open: memoryOpen,
+          selected: memorySelection,
+          select: (id: string) => {
+            // Once a document opens, let the panel layout fit the map again.
+            setMemoryChoice(undefined);
+            selectRef.current(id);
+          },
+          toggle: () => setMemoryChoice({ path: memory.path, open: !memoryOpen }),
+        },
+      });
+    }
     for (const card of placed.cards) nodes.push(cardNode(card));
     if (placed.inboundBox)
       nodes.push({
         id: 'inbound',
         type: 'inbound',
-        position: { x: placed.inboundBox.x, y: placed.inboundBox.y },
+        position: { x: placed.inboundBox.x, y: placed.inboundBox.y + (shortGrid ? 14 : 0) },
         style: { width: placed.inboundBox.width, height: placed.inboundBox.height },
         ...fixed,
         data: {
@@ -766,7 +1051,7 @@ export default function Canvas({
           open: openGroup,
         },
       });
-    const block = place && placed.blocks?.[place];
+    const block = looseBlock;
     if (block) {
       nodes.push({
         id: 'rule:loose',
@@ -774,13 +1059,33 @@ export default function Canvas({
         position: { x: block.rule.x, y: block.rule.y },
         style: { width: block.rule.width, height: block.rule.height },
         hidden: !looseShown,
-        data: {},
+        data: { count: block.rule.width > 1 && block.rule.height > 1 ? block.cards.length : 0 },
         ...fixed,
       });
       for (const card of block.cards) nodes.push(cardNode(card, !looseShown));
     }
     return nodes;
-  }, [folder, t, openGroup, openInbound, marked, place, looseShown]);
+  }, [
+    folder,
+    overviewPath,
+    shortGrid,
+    missingOnly,
+    badgeFor,
+    t,
+    openGroup,
+    openInbound,
+    marked,
+    inspected,
+    looseBlock,
+    memoryX,
+    memoryY,
+    memoryWidth,
+    looseShown,
+    memory,
+    memoryOpen,
+    memoryHeight,
+    memorySelection,
+  ]);
   const folderEdges = useMemo(() => {
     if (!folder) return null;
     const { sums, layout: placed } = folder;
@@ -793,7 +1098,7 @@ export default function Canvas({
         : [];
     const ids = new Set(inFocus.map((route) => route.arrow.id));
     const routes = [...placed.routes.filter((route) => !ids.has(route.arrow.id)), ...inFocus];
-    return routes.map((route): Edge => {
+    const edges = routes.map((route): Edge => {
       const source = items.get(route.arrow.source)!.node,
         target = items.get(route.arrow.target)!.node;
       const count = route.arrow.relations.length;
@@ -815,23 +1120,44 @@ export default function Canvas({
           head: `url(#${head})`,
         },
         style: {
-          stroke: color,
-          strokeWidth: route.stroke,
+          stroke: state === 'lit' ? 'var(--accent)' : color,
+          strokeWidth: route.stroke + (state === 'lit' ? 0.6 : 0),
         },
         ariaLabel: arrowSentence(pluralOf, count, source, target),
         animated: false,
       };
     });
-  }, [folder, pluralOf, openArrow, active.card, active.arrow, head]);
+    // Connect a missing group only when there is one origin and an empty corridor.
+    const box = placed.outsideBox;
+    const group = sums.outside.length === 1 && sums.outside[0];
+    if (box && group && group.kind === 'missing' && group.sources.length === 1) {
+      const source = placed.cards.find((card) => card.id === group.sources[0]);
+      const width = placed.geometry.cardWidth;
+      if (
+        source &&
+        source.x + width < box.x &&
+        placed.cards.every((card) => card.x <= source.x || card.x >= box.x)
+      ) {
+        const stroke = 'var(--tone-problem)';
+        edges.push({
+          id: 'missing-link',
+          className: 'missing-link',
+          source: source.id,
+          sourceHandle: 'out',
+          target: 'outside',
+          targetHandle: 'missing',
+          style: { stroke, strokeDasharray: '4 3', strokeWidth: 1.4 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
+          ariaLabel: t('Missing targets from {name}', { name: items.get(source.id)!.node.name }),
+          selectable: false,
+          focusable: false,
+        });
+      }
+    }
+    return edges;
+  }, [folder, pluralOf, openArrow, active.card, active.arrow, head, t]);
+  const focusMap = !!fileFocus;
   const fileLayout = useMemo(() => {
-    const tallies = fileTallies(sumsModel);
-    const ends = (file: FileNode) =>
-      file.kind === 'directory'
-        ? folderBoundary(sumsModel, file.path)
-        : {
-            into: tallies.incoming.get(file.id)?.size ?? 0,
-            out: tallies.outgoing.get(file.id)?.size ?? 0,
-          };
     const flowNodes: Node[] = [];
     const absolute = new Map<string, { x: number; y: number }>();
     let y = 0;
@@ -859,11 +1185,11 @@ export default function Canvas({
       if (!files.length) continue;
       const groupId = `root:${group.key}`;
       rootGroupIds.set(group.key, groupId);
-      const placed = positionFiles(files, graphFocus, graph.allowed, trace, compact, layers);
+      const placed = positionFiles(files, graphFocus, graph.allowed, trace, stackFiles, layers);
       const lanes =
         pathsOnly || (!trace?.found && !selected) || !group.key
           ? []
-          : compact
+          : stackFiles
             ? [trace?.found ? t('Files of the trace ↓') : t('Sources ↑ · selection · targets ↓')]
             : trace?.found
               ? []
@@ -886,24 +1212,31 @@ export default function Canvas({
         });
       for (const file of files) {
         const position = placed.positions.get(file.id)!;
+        const counts = referenceCounts(sumsModel, file);
+        const badge = badgeFor?.(file);
         absolute.set(file.id, { x: position.x, y: position.y + y });
         flowNodes.push({
           id: file.id,
           type: 'file',
+          ...cardAccess(file, !!badge || file.id === selected),
           parentId: flat ? undefined : groupId,
           extent: flat ? undefined : 'parent',
           position: flat ? { x: position.x, y: position.y + y } : position,
           data: {
             file,
+            badge,
             note: !!model.notes[file.id],
-            incoming: ends(file).into,
-            outgoing: ends(file).out,
+            incoming: counts.into,
+            outgoing: counts.out,
+            missingTargets: counts.missing,
             focused: file.id === selected,
             inTrace: !!trace?.found && trace.nodes.includes(file.id),
             ports: [],
             filtered: !!filter,
             rootReference:
               file.kind === 'directory' && model.roots.some((root) => root.path === file.path),
+            stacked: stackFiles,
+            focusMap,
             currentDirectory:
               file.kind === 'directory' && file.path === (overviewPath || contextPath),
             outside: !!contextPath && file.root === null && !file.listRoot,
@@ -922,6 +1255,15 @@ export default function Canvas({
       id: string,
       port: { id: string; type: 'source' | 'target'; side: Position; order: number },
     ) => ports.set(id, [...(ports.get(id) || []), port]);
+    const names = new Map(
+      graph.files.map((file) => {
+        const label = writtenPath(sumsModel, file.id);
+        return [file.id, label.startsWith('/') ? file.name : label];
+      }),
+    );
+    const missing = new Set(
+      graph.files.filter((file) => file.status === 'missing').map((file) => file.id),
+    );
     const flowEdges: Edge<BundleData>[] = graph.bundles.map((bundle) => {
       const source = absolute.get(bundle.source)!,
         target = absolute.get(bundle.target)!;
@@ -932,22 +1274,30 @@ export default function Canvas({
         id: `${bundle.id}:source`,
         type: 'source',
         side: sameColumn ? commonSide : forward ? Position.Right : Position.Left,
-        order: target.y + (forward ? 0 : -TILE_HEIGHT / 3),
+        // Nest the long arcs outside shorter ones in the stacked view.
+        order: sameColumn
+          ? source.y + 1 / (target.y - source.y || 1)
+          : target.y + (forward ? 0 : -TILE_HEIGHT / 3),
       });
       addPort(bundle.target, {
         id: `${bundle.id}:target`,
         type: 'target',
         side: sameColumn ? commonSide : forward ? Position.Left : Position.Right,
-        order: source.y + (forward ? 0 : TILE_HEIGHT / 3),
+        order: sameColumn
+          ? target.y + 1 / (source.y - target.y || 1)
+          : source.y + (forward ? 0 : TILE_HEIGHT / 3),
       });
       const traced = bundle.steps.length > 0;
       const matched = !!filter && bundle.relations.some((edge) => filter.edges.has(edge.id));
       const dimmed = !!filter && !matched;
-      const color = matched
-        ? 'var(--accent, #014a94)'
-        : traced
-          ? 'var(--purple, #8988f5)'
-          : 'var(--edge-color, #648ca7)';
+      const broken = missing.has(bundle.target);
+      const color = broken
+        ? 'var(--tone-problem)'
+        : matched
+          ? 'var(--accent, #014a94)'
+          : traced
+            ? 'var(--purple, #8988f5)'
+            : 'var(--edge-color, #648ca7)';
       return {
         className: dimmed ? 'filter-dimmed' : matched ? 'filter-matched' : '',
         id: bundle.id,
@@ -961,13 +1311,14 @@ export default function Canvas({
         style: {
           opacity: dimmed ? 0.14 : 1,
           stroke: color,
+          strokeDasharray: broken ? '4 3' : undefined,
           strokeWidth: matched ? 3 : traced ? 2.8 : bundle.relations.length > 1 ? 2 : 1.4,
         },
         ariaLabel: pluralOf(
           bundle.relations.length,
           '{count} relation: {source} → {target}',
           '{count} relations: {source} → {target}',
-          { source: bundle.source, target: bundle.target },
+          { source: names.get(bundle.source)!, target: names.get(bundle.target)! },
         ),
         animated: false,
       };
@@ -1007,12 +1358,14 @@ export default function Canvas({
   }, [
     model,
     sumsModel,
+    badgeFor,
     graph,
     selected,
     graphFocus,
     trace,
     inspect,
-    compact,
+    focusMap,
+    stackFiles,
     contextPath,
     overviewPath,
     filter,
@@ -1025,20 +1378,22 @@ export default function Canvas({
     [folderNodes, folderEdges, fileLayout],
   );
   const [nodes, setNodes, onNodesChange] = useNodesState(layout.nodes);
-  useEffect(
-    () =>
-      setNodes((previous) => {
-        if (!manualViewport.current || folderNodes) return layout.nodes;
-        const positions = new Map(previous.map((node) => [node.id, node]));
-        return layout.nodes.map((node) => {
-          const existing = positions.get(node.id);
-          return existing && node.type === 'file' && existing.parentId === node.parentId
-            ? { ...node, position: existing.position }
-            : node;
-        });
-      }),
-    [layout.nodes, folderNodes, setNodes],
-  );
+  const fileShape = folder ? '' : graph.files.map((file) => file.id + ':' + file.status).join('\0');
+  const previousShape = useRef(fileShape);
+  useLayoutEffect(() => {
+    if (previousShape.current !== fileShape) manualViewport.current = false;
+    previousShape.current = fileShape;
+    setNodes((previous) => {
+      if (!manualViewport.current || folderNodes) return layout.nodes;
+      const positions = new Map(previous.map((node) => [node.id, node]));
+      return layout.nodes.map((node) => {
+        const existing = positions.get(node.id);
+        return existing && node.type === 'file' && existing.parentId === node.parentId
+          ? { ...node, position: existing.position }
+          : node;
+      });
+    });
+  }, [layout.nodes, folderNodes, setNodes, fileShape]);
   const focusIds = trace?.found
     ? trace.nodes.filter((id) => graph.files.some((file) => file.id === id))
     : selected
@@ -1050,6 +1405,14 @@ export default function Canvas({
             .flatMap((bundle) => [bundle.source, bundle.target]),
         ].filter((id, i, ids) => ids.indexOf(id) === i)
       : [];
+  // An entry file can be connected to a neighbor without touching the focus.
+  // Frame the complete small network, keeping the selected card first.
+  if (selected && !trace?.found && !filter && graph.files.length <= 5) {
+    for (const { source, target } of graph.bundles) {
+      if (!focusIds.includes(source)) focusIds.push(source);
+      if (!focusIds.includes(target)) focusIds.push(target);
+    }
+  }
   const compactAnchor =
     selected ||
     (trace?.found ? trace.nodes[0] : '') ||
@@ -1057,10 +1420,10 @@ export default function Canvas({
     graph.files[0]?.id;
   const rows = folder ? [...folder.layout.cards].sort((a, b) => a.y - b.y || a.x - b.x) : [];
   const firstRow = rows.filter((card) => card.y < (rows[0]?.y ?? 0) + (rows[0]?.height ?? 0));
-  const looseFramed =
-    folder && place && looseShown ? (folder.layout.blocks?.[place].cards ?? []) : [];
+  const looseFramed = looseBlock && looseShown ? looseBlock.cards : [];
   const framedIds = folder
     ? [
+        ...(memory ? ['memory'] : []),
         'lane:0',
         'room:left',
         'room:right',
@@ -1070,7 +1433,7 @@ export default function Canvas({
         ...(folder.layout.outsideBox ? ['outside'] : []),
         ...looseFramed.map((card) => card.id),
       ]
-    : compact
+    : compact && (!focusIds.length || trace?.found)
       ? compactAnchor
         ? [compactAnchor]
         : []
@@ -1078,14 +1441,17 @@ export default function Canvas({
         ? focusIds
         : graph.files.map((file) => file.id);
   const looseRight = folder && place === 'right' && looseShown ? folder.layout.blocks!.right : null;
-  const fitPadding = looseRight
-    ? Math.min(
-        FOLDER_FIT_PADDING,
-        Math.max(0, mapWidth / (looseRight.width * folderReadableZoom()) - 1),
-      )
-    : folder
-      ? FOLDER_FIT_PADDING
-      : FIT_PADDING;
+  const fitPadding =
+    shortGrid || ((memory || missingOnly) && mapWidth < 880 && !looseRight)
+      ? 0.005
+      : looseRight
+        ? Math.min(
+            FOLDER_FIT_PADDING,
+            Math.max(0, mapWidth / (looseRight.width * folderReadableZoom()) - 1),
+          )
+        : folder || (stackFiles && !trace?.found)
+          ? FOLDER_FIT_PADDING
+          : FIT_PADDING;
   function focus(instance: ReactFlowInstance<Node, Edge> | null) {
     if (!instance) return;
     fitReadable(
@@ -1099,14 +1465,19 @@ export default function Canvas({
     );
   }
   useEffect(() => {
-    if (!refocus.current) return;
-    const tile = [
-      ...(containerRef.current?.querySelectorAll<HTMLElement>('.react-flow__node-file') ?? []),
-    ].find((element) => element.dataset.id === selected);
-    if (tile && getComputedStyle(tile).visibility !== 'hidden') {
-      refocus.current = false;
-      tile.focus({ preventScroll: true });
-    }
+    if (refocus.current !== selected || !selected) return;
+    // React Flow replaces the plain card with a group when its actions appear.
+    // Focus the new name button after that update, before the next paint.
+    const frame = requestAnimationFrame(() => {
+      const tile = [
+        ...(containerRef.current?.querySelectorAll<HTMLElement>('.react-flow__node-file') ?? []),
+      ].find((element) => element.dataset.id === selected);
+      if (tile && getComputedStyle(tile).visibility !== 'hidden') {
+        refocus.current = '';
+        (tile.querySelector<HTMLElement>('.card-action') ?? tile).focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [selected, nodes]);
   const cardOf = (target: EventTarget) => {
     const tile = (target as HTMLElement).closest?.<HTMLElement>('.react-flow__node-file');
@@ -1134,13 +1505,17 @@ export default function Canvas({
     },
     onKeyDown: (event: KeyboardEvent) => {
       const tile = event.target as HTMLElement;
-      if (event.key !== 'Enter' || !tile.classList.contains('react-flow__node-file')) return;
+      if (
+        (event.key !== 'Enter' && event.key !== ' ') ||
+        !tile.classList.contains('react-flow__node-file')
+      )
+        return;
       const id = tile.dataset.id;
       if (!id) return;
       event.preventDefault();
       if (id === selected) inspectTile(id);
       else {
-        refocus.current = true;
+        refocus.current = id;
         onSelect(id);
       }
     },
@@ -1164,7 +1539,8 @@ export default function Canvas({
       onNodeClick={(event, n) => {
         if (n.type !== 'file') return;
         if (n.id === selected) return inspectTile(n.id);
-        lastSelection.current = { id: n.id, at: event.timeStamp };
+        if (event.detail === 0) refocus.current = n.id;
+        else lastSelection.current = { id: n.id, at: event.timeStamp };
         onSelect(n.id);
       }}
       zoomOnDoubleClick={false}
@@ -1173,14 +1549,15 @@ export default function Canvas({
           openArrow((e.data as { route: { arrow: FolderArrow } }).route.arrow);
         else if (e.data) inspect((e.data as BundleData).bundle);
       }}
-      onNodeMouseEnter={(_, n) => {
-        if (folder && n.type === 'file') setLit({ card: n.id, arrow: '' });
+      // Reflow can move a different card under a stationary pointer.
+      onNodeMouseMove={(_, n) => {
+        if (folder && n.type === 'file' && lit.card !== n.id) setLit({ card: n.id, arrow: '' });
       }}
       onNodeMouseLeave={() => {
         if (folder) setLit((now) => (now.card ? { card: '', arrow: '' } : now));
       }}
-      onEdgeMouseEnter={(_, e) => {
-        if (e.type === 'summed') setLit({ card: '', arrow: e.id });
+      onEdgeMouseMove={(_, e) => {
+        if (e.type === 'summed' && lit.arrow !== e.id) setLit({ card: '', arrow: e.id });
       }}
       onEdgeMouseLeave={() => {
         if (folder) setLit((now) => (now.arrow ? { card: '', arrow: '' } : now));
@@ -1200,7 +1577,7 @@ export default function Canvas({
       <Background color={theme === 'dark' ? '#25394f' : '#d7e2ed'} gap={22} size={1} />
       <AutoFocus
         ids={framedIds}
-        compact={compact}
+        compact={folder ? compact : stackFiles}
         manualViewport={manualViewport}
         glide={lastViewport.current !== null}
         padding={fitPadding}
@@ -1208,8 +1585,8 @@ export default function Canvas({
         least={folder || trace?.found ? folderReadableZoom : fileReadableZoom}
         shape={
           folder
-            ? `${folder.layout.geometry.cardWidth}:${folder.layout.left}:${folder.layout.width}:${place}`
-            : ''
+            ? `${folder.layout.geometry.cardWidth}:${folder.layout.left}:${folder.layout.width}:${place}:${memoryBeside}:${memoryHeight}:${looseBlock?.rule.x}`
+            : fileShape
         }
       />
       <ZoomWatch zoom={zoom} />
@@ -1232,7 +1609,7 @@ export default function Canvas({
       areaRef.current?.clientHeight || 400,
       MIN_ZOOM,
       1,
-      0.1,
+      memory && mapWidth < 880 ? 0.02 : 0.1,
       glideDuration(),
     );
   };
@@ -1254,6 +1631,7 @@ export default function Canvas({
   ) => (
     <MapCorners
       notes={notes}
+      fileFocus={fileFocus}
       drawn={drawn}
       items={items}
       summed={!!folder}
@@ -1266,7 +1644,14 @@ export default function Canvas({
       onZoomIn={() => zoomBy(true)}
       onZoomOut={() => zoomBy(false)}
       onFit={fitAll}
-      onFocus={selected ? () => focus(instanceRef.current) : undefined}
+      focusPath={marked ? inspected : undefined}
+      onFocus={
+        selected
+          ? () => focus(instanceRef.current)
+          : marked && inspected
+            ? () => onSelect(inspected)
+            : undefined
+      }
     />
   );
   if (folder) {
@@ -1279,7 +1664,20 @@ export default function Canvas({
       { limit: FOLDER_MAP_LIMIT },
     );
     const notes: MapNote[] = out ? [{ key: 'omitted', text: omitted, title: omitted }] : [];
-    const block = place ? placed.blocks?.[place] : null;
+    if (marked && !out) {
+      notes.push({
+        key: 'folder',
+        text: (
+          <>
+            <Folder aria-hidden size={13} className="map-folder-icon" />
+            <span className="visually-hidden">{t('Folder')} · </span>
+            <bdi className="map-folder-name">{overviewPath.split('/').pop() || '/'}</bdi>
+          </>
+        ),
+        title: overviewPath,
+      });
+    }
+    const block = looseBlock;
     const blockInView = () => {
       const flow = instanceRef.current,
         area = areaRef.current;
@@ -1294,11 +1692,18 @@ export default function Canvas({
           y + (card.y + card.height) * zoom <= area.clientHeight + 0.5,
       );
     };
+    const missing =
+      placed.outsideBox && sums.outside.length === 1 && sums.outside[0].kind === 'missing'
+        ? sums.outside[0].targets.length
+        : 0;
+    const extraCards = Number(!!placed.inboundBox) + Number(!!placed.outsideBox && !missing);
     const items: MapItems | undefined =
       !placed.grid && placed.linked.length && placed.unlinked.length
         ? {
-            all: sums.items.length,
-            linked: placed.linked.length,
+            all: sums.items.length + extraCards,
+            linked: placed.linked.length + extraCards,
+            memory: !!memory,
+            missing,
             shown: looseShown,
             onShow: (shown) => {
               if (shown === looseShown) return;
@@ -1311,19 +1716,23 @@ export default function Canvas({
       <div
         ref={containerRef}
         className={`canvas-wrap contextual-canvas folder-map ${compact ? 'compact-context' : ''}`}
+        onPointerLeave={() => {
+          if (lit.card || lit.arrow) setLit({ card: '', arrow: '' });
+        }}
+        data-pointing={!!lit.card || undefined}
         data-crossings={placed.crossings}
         data-hidden={placed.hidden}
         {...tileEvents}
       >
         <div className="map-area folder-map-area" ref={areaRef}>
           {corners(notes, {
-            drawn: placed.cards.length > 0,
+            drawn: placed.cards.length > 0 || !!memory,
             items,
             unnumbered: placed.routes.length > 0 && !placed.quiet,
             hiddenArrows: placed.undrawn.length > 0,
             hiddenNumbers: placed.quiet > 0,
           })}
-          {placed.cards.length ? (
+          {placed.cards.length || memory ? (
             <>
               <ArrowHead id={head} />
               {flow}

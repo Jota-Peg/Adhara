@@ -2,7 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { RefObject } from 'react';
 import { reducedMotion } from './theme';
 
+export type Tool = 'trace' | 'audit' | 'changes';
+
 type Layout = {
+  tool: Tool;
   explorer: boolean;
   inspector: boolean;
   bottom: boolean;
@@ -11,6 +14,7 @@ type Layout = {
   bottomHeight: number | null;
 };
 export const defaults: Layout = {
+  tool: 'trace',
   explorer: true,
   inspector: false,
   bottom: false,
@@ -46,6 +50,7 @@ export function useWindowWidth() {
   useEffect(() => {
     const resize = () => setWidth(innerWidth);
     addEventListener('resize', resize);
+    resize();
     return () => removeEventListener('resize', resize);
   }, []);
   return width;
@@ -73,13 +78,16 @@ export function useHeight(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
   return height;
 }
-export function useLayout() {
+export function useLayout(width: number, fileSelected: string) {
   const [layout, setLayout] = useState<Layout>(() => {
     const initial = { ...defaults };
     try {
       const saved = JSON.parse(localStorage.getItem('aae-layout') || '{}');
       for (const key of ['explorer', 'inspector', 'bottom'] as const)
         if (typeof saved?.[key] === 'boolean') initial[key] = saved[key];
+      if (saved?.tool === 'audit' || saved?.tool === 'changes' || saved?.tool === 'trace')
+        initial.tool = saved.tool;
+      else initial.bottom = false;
       for (const key of Object.keys(bounds) as (keyof typeof bounds)[])
         if (typeof saved?.[key] === 'number' && Number.isFinite(saved[key]))
           initial[key] = Math.max(bounds[key][0], Math.min(bounds[key][1], saved[key]));
@@ -95,23 +103,45 @@ export function useLayout() {
       // Keep the current layout in memory if storage is full.
     }
   }, [layout]);
-  const [compact, setCompact] = useState(() => matchMedia('(max-width: 1023px)').matches);
+  // One width drives both panel visibility and the room for the editor buttons.
+  // A separate media listener could miss a resize while a deletion changed the selection.
+  const compact = width < 1024;
+  const narrow = width < 540;
+  const wasCompact = useRef(compact);
+  const splitReader = useRef('');
   const [compactPanel, setCompactPanel] = useState<'explorer' | 'inspector' | null>(null);
-  useEffect(() => {
-    const media = matchMedia('(max-width: 1023px)');
-    const change = () => {
-      setCompact(media.matches);
-      setCompactPanel(null);
-    };
-    media.addEventListener('change', change);
-    return () => media.removeEventListener('change', change);
-  }, []);
+  useLayoutEffect(() => {
+    if (compact === wasCompact.current) return;
+    wasCompact.current = compact;
+    // The explorer only borrows the inspector's space until the window widens.
+    const covered =
+      compactPanel === 'explorer' && fileSelected && splitReader.current === fileSelected;
+    if (!compact && (compactPanel === 'inspector' || covered)) {
+      if (covered) setCompactPanel('inspector');
+      setLayout((current) => (current.inspector ? current : { ...current, inspector: true }));
+      return;
+    }
+    // Keep the current document beside the view unless an open tool needs that space.
+    const keepReader = fileSelected && !layout.bottom && width >= 600;
+    const restore = compact && layout.inspector && (keepReader || compactPanel === 'inspector');
+    setCompactPanel(restore ? 'inspector' : null);
+  }, [compact, compactPanel, layout.inspector, layout.bottom, fileSelected, width]);
+  useLayoutEffect(() => {
+    if (!compact || !compactPanel) splitReader.current = '';
+    else if (compactPanel === 'inspector') splitReader.current = fileSelected;
+  }, [compact, compactPanel, fileSelected]);
+  useLayoutEffect(() => {
+    if (narrow) setCompactPanel((panel) => (panel === 'explorer' ? null : panel));
+  }, [narrow]);
   const isOpen = (panel: 'explorer' | 'inspector') =>
     compact ? compactPanel === panel : layout[panel];
   const show = useCallback(
     (panel: 'explorer' | 'inspector', open: boolean) => {
       if (compact) setCompactPanel(open ? panel : null);
-      else setLayout((previous) => ({ ...previous, [panel]: open }));
+      else {
+        if (panel === 'inspector' && !open) setCompactPanel(null);
+        setLayout((previous) => ({ ...previous, [panel]: open }));
+      }
     },
     [compact],
   );

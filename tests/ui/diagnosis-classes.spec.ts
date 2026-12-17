@@ -165,7 +165,8 @@ test('D.2–D.4 diagnosis: the audit is grouped by project with relative paths, 
   await showAudit(page, 'Problemas', 'broken');
   await expect(auditRows(page)).toHaveCount(3);
   await expect(auditTab(page, 'Problemas')).toHaveText('Problemas 3');
-  await page.locator('.audit-project').getByRole('button', { name: 'Todos os projetos' }).click();
+  await expect(page.locator('.audit-project button')).toHaveCount(0);
+  await page.getByLabel('Projeto da auditoria').selectOption({ label: 'Todos os projetos' });
   await openAllAuditFiles(page);
   await expect(auditRows(page)).toHaveCount(4);
   await showAudit(page, 'Todas');
@@ -299,7 +300,7 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
     treeRow(join(loja, 'agent-architecture.json')).locator('.observation-marker'),
   ).toHaveCount(0);
 
-  await explorer.getByRole('button', { name: 'Voltar ao projeto loja' }).click();
+  await explorer.getByRole('button', { name: 'Ir para o projeto loja' }).click();
   const structure = page.getByRole('region', { name: 'Estrutura de loja' });
   const row = (name: string) =>
     structure.locator('.structure-row', {
@@ -408,7 +409,7 @@ test('D.3 markers and inspector: count and tone in the tree and the Estrutura, t
   await expect(block).toBeHidden();
   await expect(count).toBeFocused();
 
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const outgoing = page.locator('.relation-list').first();
   const relation = (text: string) => outgoing.locator('.relation-row', { hasText: text });
   await expect(relation('glossario').locator('.name-dot')).toHaveText('· nome sem arquivo');
@@ -498,7 +499,7 @@ test('D.5–D.6 classes: one selector with counts filters the tree and the Estru
   await expect(explorer.locator('.root-section', { hasText: 'infra' })).toContainText(
     'Nenhum arquivo deste filtro neste projeto.',
   );
-  await explorer.getByRole('button', { name: 'Voltar ao projeto loja' }).click();
+  await explorer.getByRole('button', { name: 'Ir para o projeto loja' }).click();
   const structure = page.getByRole('region', { name: 'Estrutura de loja' });
   await expect(structure.locator('.structure-open')).toHaveText(['memory']);
   const summary = structure.locator('.structure-summary');

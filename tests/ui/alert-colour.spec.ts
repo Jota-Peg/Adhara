@@ -159,7 +159,7 @@ test('alerts by colour: no tone icon on the main surfaces, the tone in the colou
     const axis = await left(first.locator('.observation-group-head strong'));
     expect(await left(first.locator('.file-observation-target').first())).toBeCloseTo(axis, 0);
 
-    await page.getByRole('button', { name: 'Relações', exact: true }).click();
+    await page.getByRole('tab', { name: 'Relações', exact: true }).click();
     const missing = page.locator('.inspector .missing-dot').first();
     await expect(missing).toHaveText('· não existe');
     expect(await colorOf(missing.locator('.missing-dot-text'))).toBe(
@@ -319,7 +319,7 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
       .click();
 
     await selectFile(page, join(root, 'AGENTS.md'));
-    await page.getByRole('button', { name: 'Relações', exact: true }).click();
+    await page.getByRole('tab', { name: 'Relações', exact: true }).click();
     await page
       .locator('.relation-list')
       .first()
@@ -332,7 +332,7 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     await noAlertIcon([title]);
 
     await page.getByRole('button', { name: 'Reler projetos' }).click();
-    await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+    await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
     const notes = page.locator('.changes-content .changes-context');
     await expect(notes.first()).toBeVisible();
     await expect(page.locator('.changes-content .changes-warning')).toHaveCount(0);
@@ -357,10 +357,8 @@ test('alerts by colour: the strip, the folder map note, the evidence title, Chan
     const editingOn = page.locator('.app-footer .status-editing');
     await expect(editingOn).toContainText('Edição ligada: tons');
     for (const next of ['claro', 'escuro']) {
-      expect(await colorOf(editingOn.locator('svg').first())).toBe(await colorOf(editingOn));
-      expect(await colorOf(editingOn.locator('svg').first())).not.toBe(
-        await toneColor(page, 'warning'),
-      );
+      await expect(editingOn.locator('svg')).toHaveCount(0);
+      expect(await colorOf(editingOn)).not.toBe(await toneColor(page, 'warning'));
       await runMoreAction(page, `Ativar tema ${next}`);
     }
     await page.locator('.inspector .edit-button').click();

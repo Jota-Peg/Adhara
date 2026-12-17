@@ -1,6 +1,6 @@
 # Reading model
 
-Single source of the reader's rules: what the scanner extracts, how it resolves a target, which observation it produces when it does not resolve, how the scope declaration and reachability work and what the limits are. It is part of the specification: changing a rule here is changing the contract ([SPECS.md](../SPECS.md), which defines the model's fields and the codes). The interface, the CLI ([docs/cli.md](cli.md)) and the Changes tool use the same rules.
+Single source of the reader's rules: what the scanner extracts, how it resolves a target, which observation it produces when it does not resolve, how the scope declaration and reachability work and what the limits are. It is part of the specification: changing a rule here is changing the contract ([SPECS.md](../SPECS.md), which defines the model's fields and the codes). The interface, the CLI ([docs/cli.md](cli.md)) and the Compare scans tool use the same rules.
 
 ```text
 file system → scanner/parser → architecture model → visualizer / debugger / CLI

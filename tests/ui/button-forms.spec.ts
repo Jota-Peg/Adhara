@@ -100,7 +100,7 @@ test('inspector actions: Edit is the plain button of the name line and Save take
   await expect(text).toBeVisible();
   await still(page);
   const save = row.locator('.edit-save');
-  await expect(save).toHaveText('Gravar');
+  await expect(save).toHaveText('Salvar');
   expect((await look(save)).box).toEqual(editBox);
   expect(await boxes(row)).toEqual(before);
   expect((await tabs.boundingBox())!.y).toBe(tabsTop);
@@ -131,11 +131,13 @@ test('inspector actions: Edit is the plain button of the name line and Save take
     locator.evaluate((node) => getComputedStyle(node).textDecorationThickness);
   const thin = await thickness(marks);
   await marks.click();
-  await expect(marks).toHaveAttribute('aria-pressed', 'true');
+  await expect(marks).toHaveAttribute('aria-expanded', 'true');
+  await expect(marks).toHaveAccessibleName('Voltar a editar');
   expect(await thickness(marks)).not.toBe(thin);
   expect((await look(marks)).plate).toBe(NONE);
   await marks.click();
-  await expect(marks).toHaveAttribute('aria-pressed', 'false');
+  await expect(marks).toHaveAttribute('aria-expanded', 'false');
+  await expect(marks).toHaveAccessibleName('Ver mudanças');
   await close();
 });
 
@@ -208,14 +210,23 @@ test('bars: the icon buttons, Rescan, the menus and the tools (the Summary among
   await close();
 });
 
-test('bars: the bottom bar has no icon-only button; under the pointer, an unavailable Edit keeps its look and an unavailable Show changes shows nothing', async ({
+test('bars: the bottom bar names every control and explains its icons on hover; under the pointer, an unavailable Edit keeps its look and an unavailable Show changes shows nothing', async ({
   page,
 }) => {
   const root = compositionProject({ 'config.json': '{"a": 1}\n' });
   const { close } = await begin(page, { width: 1536, height: 960 }, { root });
   const footerButtons = page.locator('.app-footer button');
   expect(await footerButtons.count()).toBeGreaterThan(0);
-  for (const text of await footerButtons.allInnerTexts()) expect(text.trim()).not.toBe('');
+  for (const control of await footerButtons.all()) {
+    await expect(control).toHaveAccessibleName(/\S/);
+    if (await control.locator('svg').count()) {
+      await expect(control).toHaveAttribute('data-action-hint', /\S/);
+      await control.hover();
+      await expect(page.getByRole('tooltip')).toHaveText(
+        (await control.getAttribute('data-action-hint'))!,
+      );
+    }
+  }
   await pickFile(page, `${root}/config.json`);
   const edit = page.locator('.inspector .inspector-head .edit-button');
   await expect(edit).toHaveAttribute('aria-disabled', 'true');

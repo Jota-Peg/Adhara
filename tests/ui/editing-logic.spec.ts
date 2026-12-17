@@ -5,6 +5,7 @@ import {
   changedSpan,
   compareObservations,
   diffLines,
+  documentLines,
   editableCount,
   flowOf,
   hunks,
@@ -55,6 +56,46 @@ test('editing logic: the line comparison counts lines added and removed, keeps t
   expect(block.lines[0]).toEqual({ kind: 'same', text: 'x', before: 1, after: 1 });
   expect(block.lines.at(-1)).toEqual({ kind: 'same', text: 'y', before: 302, after: 302 });
   expect(diffLines(`x\n${before}\ny`, `x\n${after}\ny`).replaced).toBe(false);
+});
+
+test('the reader and the deletion diff both keep real blank lines and skip only the typing position', () => {
+  for (const [text, lines] of [
+    ['', []],
+    ['\n', ['']],
+    ['a', ['a']],
+    ['a\n', ['a']],
+    ['\n\na\n\n', ['', '', 'a', '']],
+  ] as const) {
+    expect(documentLines(text)).toEqual(lines);
+    expect(diffLines(text, '').removed).toBe(lines.length);
+  }
+});
+
+test('editing logic: a cursor after the final newline never adds or removes a document line', () => {
+  for (const [before, after, added, removed, ending] of [
+    ['A\n', 'A\nB', 1, 0, 'removed'],
+    ['A\nB', 'A\n', 0, 1, 'added'],
+    ['A\n', 'A', 0, 0, 'removed'],
+    ['A', 'A\n', 0, 0, 'added'],
+    ['A\n\n', 'A\n', 0, 1, undefined],
+    ['A\n', 'A\n\nB', 2, 0, 'removed'],
+    ['A\n\n', 'A\nB', 1, 1, 'removed'],
+    ['', 'B', 1, 0, undefined],
+    ['B\n', '', 0, 1, undefined],
+    ['', '\n', 1, 0, undefined],
+    ['\n', '', 0, 1, undefined],
+    ['', '', 0, 0, undefined],
+  ] as const) {
+    const diff = diffLines(before, after);
+    expect([diff.added, diff.removed, diff.finalNewline]).toEqual([added, removed, ending]);
+    const rows = markRows(diff);
+    expect(rows.filter((row) => row.kind === 'removed')).toHaveLength(removed);
+    expect(rows.filter((row) => row.kind === 'added')).toHaveLength(added);
+    const current = rows.filter((row) => row.kind === 'same' || row.kind === 'added');
+    expect(current.map((row) => row.text)).toEqual(after.split('\n'));
+    expect(current.map((row) => row.line)).toEqual(current.map((_, index) => index + 1));
+    if (!added && !removed) expect(hunks(diff)).toEqual([]);
+  }
 });
 
 test('editing logic: a 5,000-line file with one line changed compares at once, and a whole rewrite stays within the budget', () => {

@@ -436,8 +436,19 @@ button.icon-button.active {
   font-size: var(--fs-meta);
   overflow: hidden;
 }
-.search-results button:not(:has(.path-tail)) {
+.search-results button:not(:has(small)) {
   height: var(--row);
+}
+.search-results button:has(.search-heading) {
+  height: auto;
+  min-height: var(--row-2);
+  padding-block: 5px;
+}
+.search-results .search-origin,
+.search-results .search-heading {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .list-item-text {
   display: flex;
@@ -934,6 +945,12 @@ html .source-code mark.line-target {
 .inspector-scroll {
   flex: 1;
   overflow: auto;
+}
+.relation-conventions {
+  margin: 16px 17px 0;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  line-height: 1.5;
 }
 .relation-heading {
   display: flex;
@@ -1522,7 +1539,7 @@ html[data-theme] .modal-footer button[aria-disabled='true'] {
 }
 @media (max-width: 1023px) {
   .app-shell {
-    min-width: 700px;
+    min-width: 0;
   }
   .explorer {
     width: 166px;
@@ -2411,7 +2428,14 @@ html .app-shell .inspector.is-leaving {
   animation: inspector-out var(--motion-panel-out) cubic-bezier(0.4, 0, 1, 1) forwards;
   pointer-events: none;
 }
-html :is(.dock-menu, .modal-shade, .canvas-legend[open] > div, .canvas-evidence-picker) {
+/* Keep the backdrop in place as Git review, diff and receipt replace one another. */
+html
+  :is(
+    .dock-menu,
+    .modal-shade:not(:has(.commit-body)),
+    .canvas-legend[open] > div,
+    .canvas-evidence-picker
+  ) {
   animation: fade-in var(--motion-fade) ease-out;
 }
 

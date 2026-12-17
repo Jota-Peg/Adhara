@@ -45,7 +45,7 @@ test('source preview: a long file mounts its first lines, shows more on request 
   await expect(lines).toHaveCount(400);
   const more = inspector.getByRole('button', { name: /^Mostrar mais/ });
   await expect(more).toHaveText(
-    `Mostrar mais 400 · faltam ${(LINES - 400 + 1).toLocaleString('pt-BR')}`,
+    `Mostrar mais 400 · faltam ${(LINES - 400).toLocaleString('pt-BR')}`,
   );
   await expect
     .soft(more)
@@ -54,7 +54,7 @@ test('source preview: a long file mounts its first lines, shows more on request 
   await expect(lines).toHaveCount(800);
   await expect(lines.last()).toHaveAttribute('data-line', '800');
 
-  await inspector.getByRole('button', { name: 'Evidências', exact: true }).click();
+  await inspector.getByRole('tab', { name: 'Evidências', exact: true }).click();
   await inspector
     .getByRole('button', { name: 'Ler evidência em historico.md', exact: true })
     .click();
@@ -79,14 +79,14 @@ test('source preview: a long file mounts its first lines, shows more on request 
   const tree = page.locator('.explorer');
   await tree.getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
   await tree.getByTitle(join(root, 'historico.md'), { exact: true }).click();
-  await inspector.getByRole('button', { name: 'Evidências', exact: true }).click();
+  await inspector.getByRole('tab', { name: 'Evidências', exact: true }).click();
   await inspector
     .getByRole('button', { name: 'Ler evidência em historico.md', exact: true })
     .click();
-  await expect(lines).toHaveCount(101);
+  await expect(lines).toHaveCount(100);
   await expect(highlight).toHaveCount(0);
   await expect(inspector.getByRole('status').filter({ hasText: 'A linha' })).toHaveText(
-    `A linha ${EVIDENCE.toLocaleString('pt-BR')} não existe na versão do arquivo no disco, que termina na linha 101: ele mudou depois da leitura.`,
+    `A linha ${EVIDENCE.toLocaleString('pt-BR')} não existe na versão do arquivo no disco, que termina na linha 100: ele mudou depois da leitura.`,
   );
   expect(errors).toEqual([]);
 });
@@ -120,7 +120,7 @@ test('source preview: an observation beyond the first 400 lines opens the file o
   await expect(lines).toHaveCount(401);
   await expect(lines.first()).toHaveAttribute('data-line', '450');
   await expect(inspector.getByRole('button', { name: /^Mostrar mais/ })).toHaveText(
-    'Mostrar mais 151 · faltam 151',
+    'Mostrar mais 150 · faltam 150',
   );
   expect(errors).toEqual([]);
 });

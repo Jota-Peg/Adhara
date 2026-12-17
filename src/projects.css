@@ -17,6 +17,31 @@
   padding-left: 6px;
   padding-right: 8px;
 }
+@media (max-width: 640px) {
+  html .project-list .tree-root {
+    gap: 1px;
+    padding-inline: 4px;
+  }
+  html .project-list .tree-root .root-overview {
+    gap: 3px;
+    padding-inline: 2px;
+  }
+}
+@media (max-height: 550px) {
+  .explorer-scroll {
+    scroll-padding-top: 32px;
+    padding-bottom: var(--row);
+  }
+  .project-list:not(.is-dragging) .tree-root {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface);
+  }
+  .project-list .tree-root:has(.root-menu[open]) {
+    z-index: 2;
+  }
+}
 .tree-root .root-handle {
   flex-shrink: 0;
   padding: 4px 1px;
@@ -238,6 +263,11 @@ html .home > .welcome-actions {
 }
 .home-list .structure-columns > .structure-grid {
   border-bottom: 1px solid var(--line);
+}
+.home-list .home-instructions {
+  cursor: help;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 3px;
 }
 .home-list .structure-row {
   cursor: pointer;

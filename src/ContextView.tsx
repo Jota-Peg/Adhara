@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { HelpHint } from './MenuButton';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
   CSSProperties,
   FocusEvent,
@@ -29,10 +38,13 @@ import {
   shownPath,
   sizeText,
   triggerText,
+  unknownConditions,
 } from './context';
 import type { Bar, ConfigLine, NeverGroup, Ruler } from './context';
 import { useI18n } from './i18n';
 import { within } from './scopeNavigation';
+import { ItemDecorationsContext } from './itemDecorations';
+import { nodeIndex } from './observations';
 import { serverText } from './serverText';
 import type { ContextEntry, ContextHarness, Model, SessionContext } from './types';
 import './context.css';
@@ -62,16 +74,22 @@ export default function ContextView({
   selected: string;
   onSelect: (id: string) => void;
 }) {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const tabs = model.stats.conventions?.harnesses;
   const root = model.roots
     .filter((item) => within(folder, item.path))
     .reduce<
       (typeof model.roots)[number] | undefined
     >((deepest, item) => (deepest && deepest.path.length >= item.path.length ? deepest : item), undefined);
-  const [harness, setHarness] = useState<ContextHarness>(
-    () => chosen ?? defaultHarness(tabs, root?.path ?? folder),
-  );
+  const base = root?.path ?? folder;
+  const initialTab = defaultHarness(tabs, base);
+  const detected = tabs?.some((tab) => tab.id === initialTab && tab.detected.includes(base));
+  const initialReason =
+    initialTab === 'agents-md'
+      ? t('AGENTS.md found in this project')
+      : t('Files for {agent} found in this project', { agent: harnessName(initialTab) });
+  const [choice, setChoice] = useState<ContextHarness | undefined>(() => chosen);
+  const harness = choice ?? initialTab;
   const [open, setOpen] = useState<Set<Section>>(() => kept);
   const [reading, setReading] = useState<Reading>({ state: 'loading' });
   useEffect(() => {
@@ -122,8 +140,6 @@ export default function ContextView({
   const tip = useTip(context);
   const list = useRef<HTMLDivElement>(null);
   const fit = usePathFit(list, context);
-  const tablist = useRef<HTMLDivElement>(null);
-  const cut = useCutTabs(tablist, language);
   const sessionTip = context
     ? [
         ...new Set(
@@ -142,14 +158,19 @@ export default function ContextView({
     >
       <div className="context-bar">
         <div
-          ref={tablist}
           className="small-tabs context-tabs"
           role="tablist"
-          aria-label={t('Harness')}
+          aria-label={t('Agent or convention')}
         >
           {CONTEXT_HARNESSES.map((id) => {
             const active = harness === id;
-            const tip = [cut.includes(id) ? harnessName(id) : '', active ? sessionTip : '']
+            const name = harnessName(id);
+            const automatic = id === initialTab && detected ? initialReason : undefined;
+            const tip = [
+              id === 'agents-md' ? name : '',
+              active ? sessionTip : '',
+              id === 'agents-md' ? automatic : '',
+            ]
               .filter(Boolean)
               .join('\n');
             return (
@@ -157,21 +178,41 @@ export default function ContextView({
                 key={id}
                 role="tab"
                 aria-selected={active}
+                aria-label={name}
+                aria-description={automatic}
+                title={!tip ? automatic : undefined}
                 className={`${active ? 'active' : ''}${active && sessionTip ? ' is-conditional' : ''}`}
                 data-harness={id}
+                data-compact={id === 'agents-md' ? t('AGENTS.md conv.') : undefined}
                 data-tip={tip || undefined}
                 onClick={() => {
                   chosen = id;
-                  setHarness(id);
+                  setChoice(id);
                 }}
               >
-                {harnessName(id)}
+                {id === 'agents-md' ? <span>{name}</span> : name}
               </button>
             );
           })}
         </div>
+        <HelpHint label={t('Help')}>
+          {[
+            !choice && detected && initialReason,
+            !choice &&
+              detected &&
+              t('Default tab for this project. This is the first convention detected at its root.'),
+            t('See Structure for files without a loading rule.'),
+          ]
+            .filter(Boolean)
+            .join('\n')}
+        </HelpHint>
       </div>
       <div className="context-scroll" onScroll={tip.hide}>
+        {folder !== base && (
+          <div className="context-session-folder" title={folder}>
+            {t('Session in {folder}', { folder: folder.slice(base.length).replace(/^\//, '') })}
+          </div>
+        )}
         {reading.state === 'error' ? (
           <p className="context-state" role="alert">
             {reading.message}
@@ -191,6 +232,7 @@ export default function ContextView({
               <SectionView
                 key={section}
                 section={section}
+                model={model}
                 context={context}
                 ruler={ruler}
                 shut={!open.has(section)}
@@ -209,6 +251,7 @@ export default function ContextView({
 }
 
 function SectionView({
+  model,
   section,
   context,
   ruler,
@@ -218,6 +261,7 @@ function SectionView({
   onToggle,
   onSelect,
 }: {
+  model: Model;
   section: Section;
   context: SessionContext;
   ruler: Ruler;
@@ -246,8 +290,12 @@ function SectionView({
         ? sizeText(totals.bytes)
         : t('at least {size}', { size: sizeText(totals.bytes) })
       : '';
+  const instructionMode =
+    section === 'start' && entries.find((item) => item.instructionMode)?.instructionMode;
+  const nodes = nodeIndex(model);
   const row = (entry: ContextEntry) => ({
     key: entry.id,
+    file: entry.node ? nodes.get(entry.node) : undefined,
     entry,
     selected: !!entry.node && entry.node === selected,
     show,
@@ -268,6 +316,11 @@ function SectionView({
             {titles[section]}
           </button>
         )}
+        {empty && (
+          <span className="context-total">
+            {section === 'never' ? t('No exclusions') : t('No entries')}
+          </span>
+        )}
         {total && <span className="context-total">{total}</span>}
       </div>
       {!empty && (
@@ -284,6 +337,17 @@ function SectionView({
                   key={entry.id}
                 />
               ))}
+            {instructionMode && (
+              <p className="context-instructions">
+                {instructionMode === 'fallback'
+                  ? t(
+                      'Claude Code uses AGENTS.md because it found no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md in this folder or its parents.',
+                    )
+                  : t(
+                      'Your instructionFiles setting lets Claude Code load both AGENTS.md and CLAUDE.md.',
+                    )}
+              </p>
+            )}
             {(section === 'description' || section === 'demand') &&
               entries.map((entry) => (
                 <FileRow {...row(entry)} demand={section === 'demand'} key={entry.id} />
@@ -322,6 +386,7 @@ function sorted(section: Section, entries: ContextEntry[]) {
 
 type RowProps = {
   entry: ContextEntry;
+  file?: Model['nodes'][number];
   selected: boolean;
   show: Show;
   onSelect: (id: string) => void;
@@ -329,6 +394,7 @@ type RowProps = {
 
 function Row({
   entry,
+  file,
   selected,
   onSelect,
   className = '',
@@ -336,11 +402,24 @@ function Row({
 }: Omit<RowProps, 'show'> & { className?: string; children: ReactNode }) {
   const tip = conditionTip(entry);
   const classes = `context-row${tip ? ' is-conditional' : ''}${selected ? ' is-selected' : ''}${className ? ` ${className}` : ''}`;
-  return entry.node ? (
-    <button className={classes} data-tip={tip || undefined} onClick={() => onSelect(entry.node!)}>
-      {children}
-    </button>
-  ) : (
+  const { marker } = useContext(ItemDecorationsContext);
+  if (entry.node) {
+    const action = (
+      <button className={classes} data-tip={tip || undefined} onClick={() => onSelect(entry.node!)}>
+        {children}
+      </button>
+    );
+    const diagnosis = file && !entry.hook && marker?.(file);
+    return diagnosis ? (
+      <div className="context-marked" role="group" aria-label={file?.name}>
+        {action}
+        {diagnosis}
+      </div>
+    ) : (
+      action
+    );
+  }
+  return (
     <div
       className={`${classes} is-inert`}
       data-tip={tip || undefined}
@@ -364,12 +443,38 @@ function PathCell({
 }) {
   const shown = show(entry.path);
   const cut = shown.lastIndexOf('/');
+  const gap = shown.indexOf('/…/');
+  const name = <span className="context-name">{shown.slice(cut + 1)}</span>;
   return (
     <span className="context-path" title={conditionTip(entry) ? undefined : entry.path}>
-      <span className="context-dir">{shown.slice(0, cut + 1)}</span>
-      <span className="context-name">{shown.slice(cut + 1)}</span>
+      {gap >= 0 ? (
+        <span className="context-memory">
+          <span className="context-dir">{shown.slice(0, gap + 1)}</span>
+          <span>
+            <span className="context-dir">{shown.slice(gap + 1, cut + 1)}</span>
+            {name}
+          </span>
+        </span>
+      ) : (
+        <>
+          <span className="context-dir">{shown.slice(0, cut + 1)}</span>
+          {name}
+        </>
+      )}
       {children}
       {note && <span className="context-note is-loss is-narrow">{note}</span>}
+    </span>
+  );
+}
+
+function ContextSize({ bytes }: { bytes: number | null }) {
+  const { t, formatNumber } = useI18n();
+  return (
+    <span
+      className="context-size"
+      title={bytes === null ? undefined : t('{bytes} bytes', { bytes: formatNumber(bytes) })}
+    >
+      {bytes === null ? '' : sizeText(bytes)}
     </span>
   );
 }
@@ -383,12 +488,26 @@ function StartRow({
   ...props
 }: RowProps & { first: boolean; alone: boolean; context: SessionContext; ruler: Ruler }) {
   const { t, formatNumber } = useI18n();
+  const approval = unknownConditions(entry).some(
+    (condition) => condition.code === 'import-approval',
+  );
   const numbered = entry.order !== undefined && context.orderBasis !== 'none' && !alone;
   const note = entry.cut ? cutText(entry.cut, entry.lines) : '';
   const ceiling = context.budget?.by === 'bytes' ? context.budget.limit : null;
   return (
     <Row {...props} entry={entry} className={entry.via ? 'is-import' : ''}>
-      <span className="context-number">{numbered ? formatNumber(entry.order!) : ''}</span>
+      <span
+        className="context-number"
+        title={
+          numbered
+            ? context.orderBasis === 'documented'
+              ? t('Documented loading order')
+              : t('Observed loading order')
+            : undefined
+        }
+      >
+        {numbered ? formatNumber(entry.order!) : ''}
+      </span>
       {entry.hook ? (
         <span
           className="context-path is-command"
@@ -404,11 +523,13 @@ function StartRow({
       ) : (
         <PathCell entry={entry} show={props.show} note={note} />
       )}
-      <span className="context-size">
-        {entry.bytes === null ? '' : sizeText(enteredBytes(entry).entered)}
-      </span>
+      <ContextSize bytes={entry.bytes === null ? null : enteredBytes(entry).entered} />
       <span className="context-third">
-        {!alone && <RulerCell bar={ruler.bars.get(entry.id)} ruler={ruler} />}
+        {approval ? (
+          <span className="context-note context-approval">{t('Requires approval')}</span>
+        ) : (
+          !alone && <RulerCell bar={ruler.bars.get(entry.id)} ruler={ruler} />
+        )}
         {note && <span className="context-note is-loss is-wide">{note}</span>}
         {first && !alone && ceiling !== null && (
           <span className="context-note is-ceiling">
@@ -456,7 +577,7 @@ function FileRow({ demand, ...props }: RowProps & { demand: boolean }) {
     <Row {...props}>
       <span className="context-number" />
       <PathCell entry={entry} show={show} />
-      <span className="context-size">{entry.bytes === null ? '' : sizeText(entry.bytes)}</span>
+      <ContextSize bytes={entry.bytes} />
       <span className="context-third" title={whole}>
         <span className="context-text">
           {kind}
@@ -652,7 +773,10 @@ function usePathFit(list: RefObject<HTMLDivElement | null>, context?: SessionCon
       for (const path of element.querySelectorAll<HTMLElement>('.context-path')) {
         const style = getComputedStyle(path);
         let width = parseFloat(style.paddingLeft) || 0;
-        for (const part of path.children) {
+        // Measure both parts of an abbreviated memory path even when only its tail fits.
+        for (const part of path.querySelectorAll(
+          ':scope > :not(.context-memory), :scope > .context-memory > span',
+        )) {
           if (part.classList.contains('is-narrow')) continue;
           const own = getComputedStyle(part);
           width +=
@@ -669,29 +793,6 @@ function usePathFit(list: RefObject<HTMLDivElement | null>, context?: SessionCon
     return () => document.fonts?.removeEventListener('loadingdone', measure);
   }, [list, context]);
   return fit;
-}
-
-function useCutTabs(tablist: RefObject<HTMLDivElement | null>, language: string) {
-  const [cut, setCut] = useState<string[]>([]);
-  useLayoutEffect(() => {
-    const list = tablist.current;
-    if (!list) return;
-    const measure = () => {
-      const next = [...list.querySelectorAll<HTMLElement>('[role="tab"]')]
-        .filter((tab) => tab.scrollWidth > tab.clientWidth)
-        .map((tab) => tab.dataset.harness ?? '');
-      setCut((previous) => (previous.join() === next.join() ? previous : next));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(list);
-    document.fonts?.addEventListener('loadingdone', measure);
-    return () => {
-      observer.disconnect();
-      document.fonts?.removeEventListener('loadingdone', measure);
-    };
-  }, [tablist, language]);
-  return cut;
 }
 
 function useTip(context?: SessionContext) {

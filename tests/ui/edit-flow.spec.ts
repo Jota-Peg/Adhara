@@ -18,6 +18,7 @@ import {
   permissionDialog,
   selection,
   startEditing,
+  still,
 } from './edit-helpers';
 
 const files = {
@@ -72,10 +73,10 @@ test('edit: the permission once per project, the editor at the observation, a di
     const dialog = permissionDialog(page);
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(
-      'Até 3 arquivos Markdown ou JSON, e alguns são instruções, comandos, skills ou hooks: o que for gravado neles passa a valer para os agentes e pode fazê-los executar comandos.',
+      'Em projeto, você pode editar 3 arquivos Markdown ou JSON. Alterar instruções, skills ou hooks pode levar agentes a executar comandos.',
     );
     await expect(dialog).toContainText(
-      'A permissão fica ligada neste projeto; o app não guarda versões anteriores.',
+      'A permissão fica ligada neste projeto. Você pode desfazer o último salvamento nesta janela. O Adhara não mantém histórico de versões.',
     );
     await expect(dialog.getByRole('button', { name: 'Cancelar', exact: true })).toBeFocused();
     await page.keyboard.press('Escape');
@@ -97,18 +98,18 @@ test('edit: the permission once per project, the editor at the observation, a di
 
     await page.keyboard.type('certo.md');
     await expect(bar.locator('[data-key="editing"]')).toHaveText(
-      'Edição ligada: projeto · 1 não gravado',
+      'Edição ligada: projeto · 1 não salvo',
     );
     await page.keyboard.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · +1 −1');
+    await expect(outcome(page)).toContainText('Salvo · +1 −1');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
     expect(readFileSync(guide, 'utf8')).toBe(
       '# Guia\n\nPrimeiro passo.\n\nLeia [o anexo](certo.md) depois.\n\nFim.\n',
     );
-    await expect(outcomeText(page)).toContainText('Gravado · +1 −1 · L5 resolvida');
+    await expect(outcomeText(page)).toContainText('Salvo · +1 −1 · L5 resolvida');
     const list = await openObservations(page);
     await expect(list.locator('.file-observation-resolved')).toHaveText('resolvida');
-    await expect(outcomeText(page)).toContainText('Gravado · +1 −1');
+    await expect(outcomeText(page)).toContainText('Salvo · +1 −1');
     await expect(outcomeText(page)).not.toContainText('L5 resolvida');
     await expect(outcome(page).locator('svg.lucide-check')).toHaveCount(0);
     await expect(list.locator('.file-observation-resolved svg')).toHaveCount(0);
@@ -119,16 +120,16 @@ test('edit: the permission once per project, the editor at the observation, a di
     await expect(bar.locator('[data-key="editing"]')).toHaveText('Edição ligada: projeto');
     await expect(page.locator('.breadcrumbs')).toHaveText(center!);
     await expect(page.locator('#top-view-mode [aria-pressed="true"]')).toHaveText(mode!);
-    await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+    await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
     await expect(
       page
         .getByRole('region', { name: 'Arquivos' })
         .or(page.locator('section[aria-label="Arquivos"]')),
     ).toContainText('docs/guia.md');
-    await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+    await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
 
     await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
-    await expect(outcome(page)).toContainText('Gravação desfeita · +1 −1');
+    await expect(outcome(page)).toContainText('Gravação desfeita · Texto anterior restaurado');
     await expect(text).toHaveValue(files['docs/guia.md']);
     expect(readFileSync(guide, 'utf8')).toBe(files['docs/guia.md']);
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toHaveCount(0);
@@ -212,7 +213,7 @@ test('edit limits: Markdown up to the size the server gives opens and saves; one
     await text.press('Delete');
     await page.keyboard.type('X');
     await text.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · +1 −1');
+    await expect(outcome(page)).toContainText('Salvo · +1 −1');
     const saved = readFileSync(join(root, 'limite.md'));
     expect(saved.length).toBe(limit - 2);
     expect(saved.subarray(0, 4).toString()).toBe('XT\nl');
@@ -240,7 +241,7 @@ test('edit bytes: CRLF and the BOM are kept on save; a pasted carriage return ne
     await expect(page.locator('.status-bar [data-key="cursor"]')).toContainText('CRLF · BOM');
     await text.fill('# Windows\n\nUm.\nDois, mudado.\n');
     await text.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · +1 −1');
+    await expect(outcome(page)).toContainText('Salvo · +1 −1');
     expect(readFileSync(join(root, 'windows.md'))).toEqual(
       Buffer.from('\ufeff# Windows\r\n\r\nUm.\r\nDois, mudado.\r\n'),
     );
@@ -252,7 +253,7 @@ test('edit bytes: CRLF and the BOM are kept on save; a pasted carriage return ne
     await unix.press('Control+v');
     expect(await unix.inputValue()).not.toContain('\r');
     await unix.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · ');
+    await expect(outcome(page)).toContainText('Salvo · ');
     expect(readFileSync(join(root, 'unix.md'), 'utf8')).toBe('# Unix\n\nUm.\ncolado\nsolto');
 
     await page.evaluate(() => navigator.clipboard.writeText('\ufeff'));
@@ -262,11 +263,11 @@ test('edit bytes: CRLF and the BOM are kept on save; a pasted carriage return ne
     await unix.press('Control+s');
     await expect(outcome(page)).toContainText('Caractere que não se grava');
     expect(await outcome(page).locator('.editor-status-text').getAttribute('title')).toContain(
-      'O texto enviado não pode ser gravado: começa com um BOM (U+FEFF) ou tem byte nulo ou um caractere que não existe em UTF-8.',
+      'O texto enviado não pode ser salvo: começa com um BOM (U+FEFF) ou tem byte nulo ou um caractere que não existe em UTF-8.',
     );
     expect((await unix.inputValue()).startsWith('\ufeff#')).toBe(true);
     expect(readFileSync(join(root, 'unix.md'), 'utf8')).toBe('# Unix\n\nUm.\ncolado\nsolto');
-    await expect(page.locator('.status-bar [data-key="editing"]')).toContainText('1 não gravado');
+    await expect(page.locator('.status-bar [data-key="editing"]')).toContainText('1 não salvo');
   } finally {
     await cleanup();
   }
@@ -294,14 +295,14 @@ test('edit reading: after a slow reading a save says the reading is stale and of
     const text = await startEditing(page, 'guia.md');
     await text.fill(files['docs/guia.md'].replace('anexo-ausente.md', 'certo.md'));
     await text.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · +1 −1');
+    await expect(outcome(page)).toContainText('Salvo · +1 −1');
     await expect(outcome(page)).not.toContainText('leitura desatualizada');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
     await expect(outcome(page).getByRole('button', { name: 'Reler' })).toHaveCount(0);
     expect(readFileSync(guide, 'utf8')).toContain('(certo.md)');
     const notice = page.locator('.stale-notice');
     await expect(notice).toContainText(
-      /^Leitura desatualizada: 1 arquivo gravado depois da leitura de \d\d:\d\dReler$/,
+      /^Leitura desatualizada: 1 arquivo salvo depois da leitura de \d\d:\d\dReler$/,
     );
     await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
     await showAudit(page, 'Problemas');
@@ -369,9 +370,9 @@ for (const size of [
       expect(await page.evaluate(() => localStorage.getItem('aae-layout'))).toBe(saved);
       await expect(text).toBeInViewport();
       await text.fill(files['docs/guia.md'].replace('Fim.', 'Fim, mudado.'));
-      await expect(page.getByRole('button', { name: 'Gravar', exact: true })).toBeInViewport();
+      await expect(page.getByRole('button', { name: 'Salvar', exact: true })).toBeInViewport();
       await text.press('Control+s');
-      await expect(outcome(page)).toContainText('Gravado · +1 −1');
+      await expect(outcome(page)).toContainText('Salvo · +1 −1');
       writeFileSync(join(root, 'docs/guia.md'), '# Guia\n\nDe outro programa.\n');
       await text.press('Control+End');
       await page.keyboard.type('Meu.\n');
@@ -389,7 +390,7 @@ for (const size of [
       if (narrow)
         await expect(bar.locator('[data-key="cursor"]')).toHaveAttribute(
           'title',
-          /^Linha \d+, coluna \d+/,
+          'Cursor no fim do arquivo · Linha 9, coluna 1',
         );
       for (const [theme, next] of [
         ['dark', 'claro'],
@@ -436,10 +437,13 @@ for (const size of [
       await page.locator('.inspector .edit-button').focus();
       await page.keyboard.press('Enter');
       await expect(text).toBeFocused();
-      await page.locator('.inspector .editor-status .editor-status-close').focus();
-      await page.keyboard.press('Shift+Tab');
-      await page.keyboard.press('Tab');
+      // The newline hint can move Close into More. Follow the visible focus order.
       const focused = page.locator('.inspector .editor-status button:focus-visible');
+      await page.keyboard.press('Tab');
+      await expect(focused).toHaveCount(1);
+      await page.keyboard.press('Shift+Tab');
+      await expect(text).toBeFocused();
+      await page.keyboard.press('Tab');
       await expect(focused).toHaveCount(1);
       expect(await focused.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe(
         'none',
@@ -448,6 +452,42 @@ for (const size of [
       await cleanup();
     }
   });
+
+test('editing an audit target keeps the selected line in sight even after a slow layout', async ({
+  page,
+}) => {
+  const lines = Array.from({ length: 1200 }, (_, index) =>
+    index === 899 ? 'Veja [o fim](fim-ausente.md) aqui.' : 'Texto.',
+  );
+  const root = editProject({ 'longo.md': lines.join('\n') });
+  const cleanup = await openForEditing(page, root);
+  try {
+    await selectFile(page, join(root, 'longo.md'));
+    await openLine(page, 900);
+    const number = page.locator('.inspector .highlight-line[data-line="900"] > span').first();
+    await expect(number).toBeInViewport();
+    await still(page);
+    const top = (await number.boundingBox())!.y;
+    await page.evaluate(() => {
+      // Simulate time spent laying out the entire document after the shorter preview.
+      const now = performance.now.bind(performance);
+      const delay = (event: FocusEvent) => {
+        if (!(event.target instanceof HTMLTextAreaElement)) return;
+        document.removeEventListener('focus', delay, true);
+        performance.now = () => now() + 500;
+      };
+      document.addEventListener('focus', delay, true);
+    });
+    await startEditing(page, 'longo.md', { allow: true });
+    expect((await selection(page, 'longo.md')).text).toBe('fim-ausente.md');
+    const current = page.locator('.editor-gutter > span').filter({ hasText: /^900$/ });
+    await expect(current).toBeInViewport();
+    await still(page);
+    expect(Math.abs((await current.boundingBox())!.y - top)).toBeLessThan(0.51);
+  } finally {
+    await cleanup();
+  }
+});
 
 test('edit a long file: 5,000 lines, opened at line 4,000 from the Auditoria, edited and saved without blocking the page (measured)', async ({
   page,
@@ -493,7 +533,7 @@ test('edit a long file: 5,000 lines, opened at line 4,000 from the Auditoria, ed
     );
     test.info().annotations.push({
       type: 'medida',
-      description: `5.000 linhas: abrir o editor na linha 4.000 ${openMs} ms; digitar 6 caracteres ${typeMs} ms; gravar e reler ${saveMs} ms`,
+      description: `5.000 linhas: abrir o editor na linha 4.000 ${openMs} ms; digitar 6 caracteres ${typeMs} ms; salvar e reler ${saveMs} ms`,
     });
     expect(openMs).toBeLessThan(3000);
     expect(typeMs).toBeLessThan(3000);
@@ -520,7 +560,7 @@ test('edit session: on, two files edited, a conflict, an undo, off; every other 
     const a = await startEditing(page, 'a.md', { allow: true });
     await a.fill('# A\n\nSegredo editado de A.\n');
     await a.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · ');
+    await expect(outcome(page)).toContainText('Salvo · ');
     await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
     await expect(outcome(page)).toContainText('Gravação desfeita');
     await selectFile(page, join(root, 'docs/b.md'));
@@ -563,7 +603,7 @@ test('edit session: on, two files edited, a conflict, an undo, off; every other 
   }
 });
 
-test('edit save: "Gravando…" while it runs, one save for a double click, the undo asks when text was typed after the save, and a line of an observation moves the cursor in the editor', async ({
+test('edit save: "Salvando…" while it runs, one save for a double click, the undo asks when text was typed after the save, and a line of an observation moves the cursor in the editor', async ({
   page,
 }) => {
   const root = editProject(files);
@@ -576,7 +616,7 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
     const text = await startEditing(page, 'guia.md');
     expect(await selection(page, 'guia.md')).toEqual({ text: '', start: 0, end: 0 });
     await text.press('Control+s');
-    await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
+    await expect(outcomeText(page)).toHaveText('Nada novo para salvar');
     await expect(page.locator('.status-bar [data-key="editing"]')).toHaveText(
       'Edição ligada: projeto',
     );
@@ -590,15 +630,15 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
       await route.continue();
     });
     const save = page.locator('.inspector .inspector-edit .edit-save');
-    await expect(page.locator('.inspector .inspector-edit button')).toHaveText(['Gravar']);
+    await expect(page.locator('.inspector .inspector-edit button')).toHaveText(['Salvar']);
     for (const name of ['Ver mudanças', 'Fechar editor'])
       await expect(outcome(page).getByRole('button', { name, exact: true })).toBeVisible();
     await save.dblclick();
-    await expect(outcomeText(page)).toHaveText('Gravando…');
-    await expect(save).toHaveText('Gravar');
+    await expect(outcomeText(page)).toHaveText('Salvando…');
+    await expect(save).toHaveText('Salvar');
     await expect(save).toHaveAttribute('aria-disabled', 'true');
     await text.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · +1 −1');
+    await expect(outcome(page)).toContainText('Salvo · +1 −1');
     await expect(save).not.toHaveAttribute('aria-disabled');
     expect(saves).toHaveLength(1);
     await page.unrouteAll();
@@ -608,7 +648,7 @@ test('edit save: "Gravando…" while it runs, one save for a double click, the u
     await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
     const question = page.getByRole('dialog', { name: 'Desfazer a última gravação?' });
     await expect(question).toContainText(
-      'Desfazer volta o arquivo ao texto anterior e descarta o que você digitou depois de gravar.',
+      'Desfazer volta o arquivo ao texto anterior e descarta o que você digitou depois de salvar.',
     );
     await expect(question.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await question.getByRole('button', { name: 'Cancelar' }).click();

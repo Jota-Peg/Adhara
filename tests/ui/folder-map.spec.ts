@@ -271,7 +271,8 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
     '↙ 2 ↗ 1',
   );
   await expect(card(view, at('AGENTS.md')).locator('.tile-foot > span:last-child')).toHaveText(
-    '↙ 0 ↗ 12',
+    '↙ 0 ↗ 11 · 1 ausente',
+    { useInnerText: true },
   );
   expect(await internalOnCards(view)).toBe(6);
 
@@ -421,15 +422,20 @@ test('skips, cycles, loops, self-references, the folder itself, long names and f
 
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await fromTree(page, at('solta'));
-  await expect(view.locator('.folder-lane')).toHaveText(
-    'Nenhuma referência entre os itens desta pasta.',
-  );
+  await expect(view.locator('.folder-lane')).toHaveText('Sem links entre os itens.');
   await expect(view.locator('.folder-map-empty')).toHaveCount(0);
   await expect(view.locator('.map-notes')).toHaveCount(0);
   expect(await folderSummary(page)).toMatchObject({ items: '2', written: '0', arrive: '0' });
   await expect(view.locator('.react-flow__node-file')).toHaveCount(2);
   await expect(view.locator('.folder-strip')).toHaveCount(0);
-  await expect(card(view, at('solta/p.md')).locator('.tile-foot')).toHaveText('');
+  const plain = card(view, at('solta/p.md'));
+  const foot = plain.locator('.tile-foot');
+  await expect(foot).toHaveText('↙ 0 ↗ 0');
+  await expect(foot).toBeVisible();
+  const titleBox = (await plain.locator('.tile-name strong').boundingBox())!;
+  const countsBox = (await foot.boundingBox())!;
+  expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(countsBox.y);
+  expect(countsBox.height).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await fromTree(page, at('sem-instrucoes'));
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('sem-instrucoes');
@@ -489,7 +495,7 @@ test('sixty folders that all reference each other, the limit of cards and a long
   await view.getByRole('button', { name: 'Com vínculo · 61', exact: true }).click();
   await expect(view.locator('.map-notes')).toHaveText('37 itens além do limite de 24 cartões');
   await expect(view.locator('.react-flow__node-file')).toHaveCount(24);
-  await view.getByRole('button', { name: 'Todos · 62', exact: true }).click();
+  await view.getByRole('button', { name: 'Todos · 62 cartões', exact: true }).click();
   await expect(view.locator('.map-notes')).toHaveText('38 itens além do limite de 24 cartões');
   const hidden = Number(await view.locator('.folder-map').getAttribute('data-hidden'));
   expect(hidden).toBeGreaterThan(0);
@@ -623,7 +629,7 @@ test('no conventions; a filter and a trace take the place of the folder map; the
     skills: '0 2',
   };
   for (const [name, value] of Object.entries(expected))
-    expect(await counts(name), name).toBe(value);
+    expect(await counts(name), name).toBe(value.replace(/[1-9]+/g, '$& de fora'));
   await expect(
     structure
       .locator('.structure-row.is-folder', {
@@ -728,9 +734,7 @@ test('an empty folder, a folder whose files are not read, and a partial reading'
   );
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await card(view, join(root, 'imagens')).click();
-  await expect(view.locator('.folder-lane')).toHaveText(
-    'Nenhuma referência entre os itens desta pasta.',
-  );
+  await expect(view.locator('.folder-lane')).toHaveText('Sem links entre os itens.');
   await expect(view.locator('.react-flow__node-file .item-facts')).toHaveText([
     'outro tipo',
     'outro tipo',
@@ -841,7 +845,10 @@ test('a file whose text failed to be read says ↗ – on its card, as the Struc
   const counts = failed.locator('.tile-foot > span[aria-label]');
   await expect(counts).toHaveText(/^↙ 1\s+↗ –$/);
   await expect(counts).toHaveAttribute('aria-label', /aponta para: falha de leitura$/);
-  await expect(counts).not.toHaveAttribute('title', /.*/);
+  await expect(counts).toHaveAttribute(
+    'title',
+    'citado por 1 arquivo · aponta para: falha de leitura',
+  );
   await expect(
     card(view, join(root, 'AGENTS.md')).locator('.tile-foot > span[aria-label]'),
   ).toHaveText(/^↙ 0\s+↗ 1$/);
@@ -949,11 +956,11 @@ test.describe('in English', () => {
       leave: '3',
       inside: '6',
     });
-    await expect(view.getByRole('button', { name: 'All · 18', exact: true })).toHaveAttribute(
+    await expect(view.getByRole('button', { name: 'All · 19 cards', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await expect(view.getByRole('button', { name: 'Linked · 14', exact: true })).toHaveAttribute(
+    await expect(view.getByRole('button', { name: 'Linked · 15', exact: true })).toHaveAttribute(
       'aria-pressed',
       'false',
     );

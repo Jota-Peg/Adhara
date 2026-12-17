@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { Crosshair, Maximize, Minus, Plus, SwatchBook } from 'lucide-react';
+import { ArrowLeft, Crosshair, Maximize, Minus, Plus, SwatchBook } from 'lucide-react';
 import { useI18n } from './i18n';
 
 export type ZoomStore = {
@@ -32,11 +32,16 @@ export type MapNote = { key: string; text: ReactNode; title?: string };
 export type MapItems = {
   all: number;
   linked: number;
+  memory: boolean;
+  missing: number;
   shown: boolean;
   onShow: (shown: boolean) => void;
 };
 
+export type FileFocus = { file: string; folder: string; back: () => void };
+
 export function MapCorners({
+  fileFocus,
   notes,
   drawn,
   items,
@@ -50,8 +55,10 @@ export function MapCorners({
   onZoomIn,
   onZoomOut,
   onFit,
+  focusPath,
   onFocus,
 }: {
+  fileFocus?: FileFocus;
   notes: MapNote[];
   drawn: boolean;
   items?: MapItems;
@@ -65,9 +72,10 @@ export function MapCorners({
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFit: () => void;
+  focusPath?: string;
   onFocus?: () => void;
 }) {
-  const { t, formatNumber } = useI18n();
+  const { t, formatNumber, plural } = useI18n();
   const level = useSyncExternalStore(zoom.subscribe, () => zoom.value);
   const percent = `${Math.round(level * 100)}%`;
   const legend = useRef<HTMLDetailsElement>(null);
@@ -114,8 +122,13 @@ export function MapCorners({
   }, [legendOpen]);
   const fit = t('Fit the map');
   const focus = t('Focus selection');
-  const all = `${t('All', { context: 'items' })} · ${formatNumber(items?.all ?? 0)}`;
+  const count = plural(items?.all ?? 0, '{count} card', '{count} cards');
+  const total = items?.memory ? t('{count} + memory', { count }) : count;
+  const missing = items?.missing ? plural(items.missing, '{count} missing', '{count} missing') : '';
   const linked = `${t('Linked', { context: 'items' })} · ${formatNumber(items?.linked ?? 0)}`;
+  const linkedLabel = items?.memory
+    ? t('Linked cards ({count}) and memory', { count: formatNumber(items.linked) })
+    : linked;
   return (
     <div className="map-corners">
       {notes.length > 0 && (
@@ -127,23 +140,64 @@ export function MapCorners({
           ))}
         </p>
       )}
+      {fileFocus && (
+        <div className="map-file-focus">
+          <button
+            onClick={fileFocus.back}
+            aria-label={t('Show folder map')}
+            aria-description={fileFocus.folder}
+            title={t('Show folder map') + ' · ' + fileFocus.folder}
+          >
+            <ArrowLeft size={14} aria-hidden />
+            <span className="compact-folder-label">{t('Folder map')}</span>
+            <span>
+              {t('Show folder map')} · <bdi>{fileFocus.folder.split('/').pop() || '/'}</bdi>
+            </span>
+          </button>
+          <span
+            role="status"
+            title={t('The map is focused on {file}. Choose the folder map to see all items.', {
+              file: fileFocus.file,
+            })}
+          >
+            {t('Focus')} · <strong>{fileFocus.file}</strong>
+          </span>
+        </div>
+      )}
       {drawn && (
         <div className="map-controls" role="group" aria-label={t('Map controls')}>
           {items && (
             <span className="map-items" role="group" aria-label={t('Items on the map')}>
               <button
-                aria-label={all}
+                aria-label={[t('All', { context: 'items' }), total, missing]
+                  .filter(Boolean)
+                  .join(' · ')}
+                data-action-hint={
+                  total +
+                  ' · ' +
+                  t(
+                    'Counts files, folders and reference groups on this map. Automatic memory is shown separately.',
+                  )
+                }
                 aria-pressed={items.shown}
                 onClick={() => items.onShow(true)}
               >
-                {all}
+                {t('All', { context: 'items' })}
+                {missing && <span className="map-missing-total"> · {missing}</span>}
               </button>
               <button
-                aria-label={linked}
+                aria-label={linkedLabel}
+                data-action-hint={
+                  items.memory
+                    ? t(
+                        'Show cards connected by arrows and the project’s automatic memory, even when no file links to it.',
+                      )
+                    : linkedLabel
+                }
                 aria-pressed={!items.shown}
                 onClick={() => items.onShow(false)}
               >
-                {linked}
+                {t('With arrows')}
               </button>
             </span>
           )}
@@ -160,9 +214,8 @@ export function MapCorners({
               details.querySelector('summary')?.focus();
             }}
           >
-            <summary aria-label={t('Map legend')} title={t('Map legend')}>
+            <summary aria-label={t('Map legend')} data-action-hint={t('Map legend')}>
               <SwatchBook size={12} aria-hidden="true" />
-              <span className="canvas-legend-label">{t('Legend')}</span>
             </summary>
             <div>
               <span>
@@ -228,7 +281,8 @@ export function MapCorners({
               <button
                 className="map-tool focus-selection"
                 aria-label={focus}
-                title={focus}
+                title={focusPath ? focus + ' · ' + focusPath : focus}
+                aria-description={focusPath}
                 onClick={onFocus}
               >
                 <Crosshair size={12} aria-hidden="true" />

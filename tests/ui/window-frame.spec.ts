@@ -88,7 +88,11 @@ const frameBands = (page: Page) =>
       if (control.closest(content)) continue;
       const rect = control.getBoundingClientRect();
       const middle = rect.left + rect.width / 2;
-      if (middle < pane.left || middle > pane.right) continue;
+      if (
+        !control.closest('.app-header,.app-footer') &&
+        (middle < pane.left || middle > pane.right)
+      )
+        continue;
       const band = bands.find(([top, bottom]) => rect.top < bottom && rect.bottom > top);
       if (band) {
         band[0] = Math.min(band[0], rect.top);
@@ -300,9 +304,17 @@ test('frame: an old layout preference with the collapsed tool bar opens without 
   await openStructure(page, root);
   const footer = page.locator('.app-footer');
   await expect(footer).toBeVisible();
-  await expect(
-    footer.getByRole('navigation', { name: 'Ferramentas' }).getByRole('button'),
-  ).toHaveText(['Caminho', 'Auditoria', 'Alterações', 'Filtros']);
+  const tools = footer.getByRole('navigation', { name: 'Ferramentas' }).getByRole('button');
+  await expect(tools).toHaveCount(5);
+  for (const [index, name] of [
+    'Caminho',
+    'Auditoria',
+    'Comparar leituras',
+    'Sem Git',
+    'Filtros do mapa',
+  ].entries())
+    await expect(tools.nth(index)).toHaveAccessibleName(name);
+  await expect(footer.locator('.git-unavailable')).toHaveAttribute('aria-expanded', 'false');
   await footer.getByRole('button', { name: 'Auditoria', exact: true }).click();
   const panel = page.locator('.bottom-panel');
   await expect(panel).toBeVisible();
@@ -368,7 +380,7 @@ test('frame: in a 749×396 window there is no horizontal scroll, and Reler, the 
   await expect(page.locator('.inspector h2')).toHaveText('contexto.md');
   await noHorizontalScroll(page);
   const footer = page.locator('.app-footer');
-  for (const tool of ['Caminho', 'Auditoria', 'Alterações', 'Filtros do mapa'])
+  for (const tool of ['Caminho', 'Auditoria', 'Comparar leituras', 'Filtros do mapa'])
     await expect(footer.getByRole('button', { name: tool, exact: true })).toBeInViewport({
       ratio: 1,
     });
@@ -678,7 +690,7 @@ function longNameProject() {
   return { root, file: join(root, ...folders, name), name };
 }
 
-test('frame: in 749×396 with a long current item, every focused part of the location is visible and the current item ends in an ellipsis', async ({
+test('frame: in 749×396 with a long current item, every focused part of the location is visible and the ellipsis preserves the file extension', async ({
   page,
 }) => {
   const { root, file, name } = longNameProject();
@@ -716,17 +728,22 @@ test('frame: in 749×396 with a long current item, every focused part of the loc
   }
   const current = page.locator('.breadcrumbs [aria-current="location"]');
   await expect(current).toHaveAttribute('title', file);
+  await expect(current).toHaveAccessibleName(name);
   const cut = await current.evaluate((element) => {
     const own = element.getBoundingClientRect();
     const holder = element.parentElement!.getBoundingClientRect();
-    const style = getComputedStyle(element);
+    const stem = element.querySelector<HTMLElement>('.crumb-file > span')!;
+    const suffix = document.createRange();
+    suffix.selectNodeContents(stem.nextSibling!);
     return {
       clippedByHolder: own.right > holder.right + 1,
-      ellipsis: style.textOverflow === 'ellipsis' && element.scrollWidth > element.clientWidth,
+      ellipsis:
+        getComputedStyle(stem).textOverflow === 'ellipsis' && stem.scrollWidth > stem.clientWidth,
+      extension: suffix.toString(),
+      visible: suffix.getBoundingClientRect().right <= own.right + 1,
     };
   });
-  expect(cut.clippedByHolder).toBe(false);
-  expect(cut.ellipsis).toBe(true);
+  expect(cut).toEqual({ clippedByHolder: false, ellipsis: true, extension: '.md', visible: true });
 });
 
 test('frame: in 1536×960 a current item of 60 characters shows whole while the bar has room', async ({
@@ -737,6 +754,13 @@ test('frame: in 1536×960 a current item of 60 characters shows whole while the 
   await page.goto('/');
   await selectFile(page, file);
   const current = page.locator('.breadcrumbs [aria-current="location"]');
+  await expect
+    .poll(() =>
+      current
+        .locator('.crumb-file > span')
+        .evaluate((stem) => stem.scrollWidth <= stem.clientWidth + 1),
+    )
+    .toBe(true);
   const whole = await current.evaluate((element) => {
     const own = element.getBoundingClientRect();
     const holders = [element.parentElement!, element.closest('.breadcrumbs')!].map((item) =>

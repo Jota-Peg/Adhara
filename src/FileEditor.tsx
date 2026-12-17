@@ -1,13 +1,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useSyncExternalStore } from 'react';
+import { useId, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, ReactNode, Ref } from 'react';
-import { Copy, Eraser, FileDiff, FileText, RefreshCw, Save, Scale, Undo2, X } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Eraser, FileText } from 'lucide-react';
 import { editDisable, editEnable, editLimits, editRead, editSave, loadModel } from './api';
 import {
+  brokenTargets,
   compareObservations,
   diffLines,
+  documentLineCount,
   markRows,
   editableCount,
   flowOf,
@@ -25,7 +26,7 @@ import {
 import type { Diff, Known, MarkRow, ObservationChange } from './editing';
 import { splitExpected } from './expected';
 import { useI18n } from './i18n';
-import { issueInfo, lineTones, projectPath } from './observations';
+import { issueInfo, lineTones } from './observations';
 import type { Tone } from './observations';
 import type { EditText, FileNode, Issue, Model } from './types';
 import { Modal } from './Dialogs';
@@ -46,6 +47,7 @@ export type Outcome =
       after: string;
       added: number;
       removed: number;
+      finalNewline?: Diff['finalNewline'];
       reading:
         | 'pending'
         | 'stale'
@@ -160,16 +162,17 @@ class DraftStore {
 export type EditingContext = {
   model: Model | undefined;
   setEditing: (editing: Model['editing']) => void;
-  reread: () => Promise<unknown>;
+  reread: (savedPath?: string) => Promise<unknown>;
   lastReading: () => number | undefined;
   readingsAsked: () => number;
   readingOf: (model: Model) => number | undefined;
-  changed: (path: string) => void;
+  changed: (path: string, openedHash?: string) => void;
   reveal: (path: string) => void;
   error: (message: string) => void;
 };
 
 type Question = {
+  path?: string;
   title: string;
   message: string;
   action: string;
@@ -178,12 +181,19 @@ type Question = {
 type Permission = {
   root: string;
   path: string;
-  after: 'read' | 'save';
+  after: 'read' | 'save' | 'review';
+  action?: 'commit';
   refused?: Refused;
   working?: boolean;
 };
 
-export type Cursor = { line: number; column: number; eol: EditText['eol']; bom: boolean };
+export type Cursor = {
+  lines: number;
+  line: number;
+  column: number;
+  eol: EditText['eol'];
+  bom: boolean;
+};
 
 export function useEditing(context: EditingContext) {
   const { t, plural } = useI18n();
@@ -202,6 +212,27 @@ export function useEditing(context: EditingContext) {
   const queued = useRef(new Set<string>());
   // Only scans requested after a save can confirm its result.
   const saved = useRef(new Map<string, { sha256: string; before: Issue[]; after: number }>());
+  const recent = useRef(new Map<string, { root: string; before: string; after: string | null }>());
+  const [savedFiles, setSavedFiles] = useState<ReadonlySet<string>>(() => new Set());
+
+  function rememberChange(path: string, root: string, previous: string, after: string | null) {
+    if (!ctx.current.model?.gitRoots?.includes(root)) return;
+    const last = recent.current.get(path);
+    const before = last?.root === root && last.after === previous ? last.before : previous;
+    recent.current.delete(path);
+    if (before !== after) recent.current.set(path, { root, before, after });
+  }
+
+  function gitSuggestions(root: string) {
+    const candidates = [...recent.current].filter(
+      ([path, edit]) => edit.root === root && !store.get(path)?.dirty && !store.get(path)?.busy,
+    );
+    // Avoid suggesting an incomplete selection for a large batch.
+    if (candidates.length > 32) return {};
+    return Object.fromEntries(
+      candidates.map(([path, { before, after }]) => [path, { before, after }]),
+    );
+  }
   const positions = useRef(new Map<string, { start: number; end: number; scroll: number }>());
   const focusing = useRef(new Set<string>());
 
@@ -242,8 +273,8 @@ export function useEditing(context: EditingContext) {
     );
   }
 
-  const ask = (title: string, message: string, action: string) =>
-    new Promise<boolean>((resolve) => setQuestion({ title, message, action, resolve }));
+  const ask = (title: string, message: string, action: string, path?: string) =>
+    new Promise<boolean>((resolve) => setQuestion({ title, message, action, path, resolve }));
 
   async function refreshEditing() {
     try {
@@ -276,9 +307,13 @@ export function useEditing(context: EditingContext) {
         bom: disk.bom,
         open: true,
         undo: same ? existing.undo : undefined,
-        outcome: same ? existing.outcome : undefined,
+        // Undo has no redo action. Its confirmation belongs to the editor that ran it.
+        outcome:
+          same && !(existing.outcome?.kind === 'saved' && existing.outcome.undone)
+            ? existing.outcome
+            : undefined,
       });
-      ctx.current.changed(disk.path);
+      ctx.current.changed(disk.path, disk.sha256);
     } catch (error) {
       const flow = flowOf(error);
       if (flow === 'not-granted') {
@@ -314,6 +349,7 @@ export function useEditing(context: EditingContext) {
       return;
     }
     setPermission(undefined);
+    if (request.after === 'review') return;
     if (request.after === 'save') {
       settleFocus(request.path);
       save(request.path);
@@ -331,7 +367,7 @@ export function useEditing(context: EditingContext) {
   async function follow(path: string) {
     if (shouldReread(ctx.current.lastReading())) {
       try {
-        await ctx.current.reread();
+        await ctx.current.reread(path);
         return;
       } catch {
         // The write succeeded. Only the scan is stale.
@@ -368,6 +404,10 @@ export function useEditing(context: EditingContext) {
     }
     const previous =
       checked || !result.previousSha256 ? undefined : previousText([base], result.previousSha256);
+    const draft = store.get(path);
+    if (draft && previous !== undefined)
+      rememberChange(path, draft.root, base.sha256, result.sha256);
+    else recent.current.delete(path);
     const diff = diffLines(base.text, intended);
     saved.current.set(path, {
       sha256: result.sha256,
@@ -395,6 +435,7 @@ export function useEditing(context: EditingContext) {
         after: intended,
         added: diff.added,
         removed: diff.removed,
+        finalNewline: diff.finalNewline,
         reading: 'pending',
       },
     }));
@@ -618,14 +659,19 @@ export function useEditing(context: EditingContext) {
   async function confirmDiscard(path: string) {
     const draft = store.get(path);
     if (
-      draft &&
+      draft?.dirty &&
+      !draft.busy &&
       (await ask(
         t('Discard the unsaved text of {name}?', { name: draft.name }),
-        t('The file on disk does not change; the text typed here is lost.'),
+        t('Only the draft will be discarded. The file on disk will stay as it is.'),
         t('Discard'),
-      ))
-    )
+        draftPath(ctx.current.model, draft),
+      )) &&
+      store.get(path) === draft
+    ) {
       discard(path);
+      settleFocus();
+    }
   }
   function retry(path: string) {
     const outcome = store.get(path)?.outcome;
@@ -680,6 +726,9 @@ export function useEditing(context: EditingContext) {
     store.remove(path);
     saved.current.delete(path);
     positions.current.delete(path);
+    focusing.current.delete(path);
+    setRefusals(({ [path]: _, ...rest }) => rest);
+    setStale((previous) => previous.filter((item) => item.path !== path));
   }
 
   const nodes = context.model?.nodes;
@@ -688,11 +737,20 @@ export function useEditing(context: EditingContext) {
     const model = ctx.current.model;
     if (!model || nodes === lastNodes.current) return;
     lastNodes.current = nodes;
+    for (const [path, edit] of recent.current) {
+      if (!model.gitRoots?.includes(edit.root)) recent.current.delete(path);
+    }
     // 0 for a snapshot (after a restart, the new server's snapshot was read before the save).
     const reading = ctx.current.readingOf(model) ?? 0;
     setStale((previous) => previous.filter((item) => item.after >= reading));
     const active = splitExpected(model).issues;
     const byId = new Map(model.nodes.filter(isDocument).map((node) => [node.id, node]));
+    // The explorer reports saves verified by the scan, independent of Git's staging state.
+    const verified = new Set<string>();
+    for (const [path, edit] of recent.current) {
+      if (edit.after && byId.get(path)?.sha256 === edit.after) verified.add(path);
+    }
+    setSavedFiles((prior) => (!prior.size && !verified.size ? prior : verified));
     for (const draft of store.list()) {
       const report = saved.current.get(draft.path);
       if (
@@ -758,6 +816,7 @@ export function useEditing(context: EditingContext) {
         previous === next ||
         (previous &&
           next &&
+          previous.lines === next.lines &&
           previous.line === next.line &&
           previous.column === next.column &&
           previous.eol === next.eol &&
@@ -773,6 +832,38 @@ export function useEditing(context: EditingContext) {
   return {
     store,
     pending,
+    savedFiles,
+    gitSuggestions,
+    restoreSuggestions(root: string, edits: ReturnType<typeof gitSuggestions>) {
+      // Reopen restores only hashes. Git still verifies HEAD, index, mode and disk on review.
+      for (const [path, edit] of Object.entries(edits)) {
+        if (!recent.current.has(path)) recent.current.set(path, { root, ...edit });
+      }
+    },
+    rememberChange,
+    committed: (path: string, version?: string | null) => {
+      recent.current.delete(path);
+      setSavedFiles((prior) => {
+        if (!prior.has(path)) return prior;
+        const next = new Set(prior);
+        next.delete(path);
+        return next;
+      });
+      const draft = store.get(path);
+      if (!draft) return;
+      // Retire only the exact save Git just recorded. Never close a newer draft or a conflict.
+      if (
+        version === draft.baseSha256 &&
+        draft.outcome?.kind === 'saved' &&
+        !draft.dirty &&
+        !draft.busy &&
+        !draft.conflict
+      ) {
+        discard(path);
+      } else if (draft.undo) store.update(path, { undo: undefined });
+    },
+    authorizeCommit: (root: string) =>
+      setPermission({ root, path: root, action: 'commit', after: 'review' }),
     isOpen: (path: string) => !!path && openPaths.has(path),
     stale,
     refusal: (path: string) => refusals[path],
@@ -820,6 +911,7 @@ export function useEditing(context: EditingContext) {
     dialogs: {
       permission,
       cancelPermission: () => {
+        if (permission?.working) return;
         setPermission(undefined);
         settleFocus();
       },
@@ -852,6 +944,32 @@ function useDraft(editing: Editing, path: string) {
 const sizeText = (bytes: number) =>
   bytes % 1024 === 0 ? `${bytes / 1024} KiB` : `${bytes.toLocaleString()} bytes`;
 
+export function DiscardButton({
+  editing,
+  path,
+  compact,
+}: {
+  editing: Editing;
+  path: string;
+  compact: boolean;
+}) {
+  const { t } = useI18n();
+  const draft = useDraft(editing, path);
+  if (!draft?.dirty || draft.busy || draft.conflict || draft.outcome?.kind === 'no-answer')
+    return null;
+  return (
+    <button
+      type="button"
+      className="text-button discard-draft"
+      aria-label={t('Discard…')}
+      title={t('Discard…')}
+      onClick={() => void editing.confirmDiscard(path)}
+    >
+      {compact ? <Eraser size={15} aria-hidden="true" /> : t('Discard…')}
+    </button>
+  );
+}
+
 export function EditButton({
   editing,
   node,
@@ -876,7 +994,8 @@ export function EditButton({
   if (open && draft)
     return (
       <button
-        className="primary edit-save"
+        className={draft.dirty ? 'primary edit-save' : 'edit-save'}
+        disabled={!draft.dirty && !draft.busy}
         aria-disabled={!!draft.busy || undefined}
         title={t('Save the file (Ctrl+S)')}
         onClick={(event) => {
@@ -925,7 +1044,6 @@ export function EditButton({
 
 export type MenuItem = {
   label: string;
-  icon?: LucideIcon;
   info?: boolean;
   disabled?: boolean;
   title?: string;
@@ -1080,9 +1198,21 @@ function RefusalNote({ refused }: { refused: Refused }) {
   );
 }
 
-let held:
-  | { path: string; from: 'read' | 'edit'; at: number; lines: { line: number; top: number }[] }
-  | undefined;
+type ScrollPlace = {
+  path: string;
+  from: 'read' | 'edit';
+  lines: { line: number; top: number }[];
+};
+let held: ScrollPlace | undefined;
+
+function hold(place: ScrollPlace) {
+  held = place;
+  // Let the same layout pass finish even if measuring a large file takes over 250 ms.
+  window.setTimeout(() => {
+    if (held === place) held = undefined;
+  }, 250);
+}
+
 const TEXT_TOP = 8;
 const SYNTAX_PAUSE = 400;
 const markHolds = new Map<string, () => void>();
@@ -1091,16 +1221,12 @@ const leaveHolds = new Map<string, () => void>();
 function take(path: string, from: 'read' | 'edit') {
   const place = held;
   held = undefined;
-  return place && place.path === path && place.from === from && performance.now() - place.at < 250
-    ? place
-    : undefined;
+  return place?.path === path && place.from === from ? place : undefined;
 }
 
 export function heldEditorLine(path: string) {
   const place = held;
-  return place && place.path === path && place.from === 'edit' && performance.now() - place.at < 250
-    ? place.lines[0]?.line
-    : undefined;
+  return place?.path === path && place.from === 'edit' ? place.lines[0]?.line : undefined;
 }
 
 function areaOf(element: Element) {
@@ -1232,15 +1358,14 @@ export function holdReadOnlyPlace(path: string, code: HTMLElement | null) {
     rows.find(seen),
     rows[0],
   ].filter((row): row is HTMLElement => !!row);
-  held = {
+  hold({
     path,
     from: 'read',
-    at: performance.now(),
     lines: chosen.map((row) => ({
       line: Number(row.dataset.line),
       top: row.getBoundingClientRect().top,
     })),
-  };
+  });
 }
 
 export function restoreReadOnlyPlace(path: string, code: HTMLElement | null) {
@@ -1278,12 +1403,11 @@ function holdEditorPlace(path: string, element: HTMLTextAreaElement, highlighted
     tops.findIndex((_, index) => seen(index)) + 1,
     known ? highlighted : 0,
   ].filter((line) => line > 0);
-  held = {
+  hold({
     path,
     from: 'edit',
-    at: performance.now(),
     lines: chosen.map((line) => ({ line, top: origin + tops[line - 1] })),
-  };
+  });
 }
 
 function restoreEditorPlace(path: string, element: HTMLTextAreaElement) {
@@ -1354,7 +1478,7 @@ export function useNewborn(key: unknown) {
   return (event: { detail: number }) => event.detail > 1 && performance.now() - born.current < 400;
 }
 
-function useCopy() {
+export function useCopy() {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -1376,29 +1500,94 @@ function useCopy() {
   };
 }
 
-function DiffList({ diff, label }: { diff: Diff; label: string }) {
+export function DiffList({
+  diff,
+  label,
+  headers,
+  deleted = false,
+}: {
+  deleted?: boolean;
+  diff: Diff;
+  label: string;
+  headers?: 'disk' | 'staged' | 'unstaged';
+}) {
   const { t, plural } = useI18n();
   const groups = useMemo(() => hunks(diff), [diff]);
+  const lineRange = (numbers: number[]) =>
+    numbers.length === 1
+      ? t('line {line}', { line: numbers[0] })
+      : t('lines {from}–{to}', { from: numbers[0], to: numbers.at(-1)! });
+  const changedRange = (rows: Diff['lines']) => {
+    if (deleted)
+      return t('File deleted · {lines}', {
+        lines: plural(diff.removed, '{count} line', '{count} lines'),
+      });
+    const added = rows.flatMap((row) => (row.kind === 'added' && row.after ? [row.after] : []));
+    const changed = added.length
+      ? added
+      : rows.flatMap((row) => (row.kind === 'removed' && row.before ? [row.before] : []));
+    return changed.length ? t('Change · {lines}', { lines: lineRange(changed) }) : '';
+  };
+  const range = (rows: Diff['lines'], side: 'before' | 'after') => {
+    const numbers = rows.flatMap((row) => (row[side] ? [row[side]] : []));
+    if (!numbers.length) return '';
+    const lines = lineRange(numbers);
+    if ((side === 'before' && headers === 'unstaged') || (side === 'after' && headers === 'staged'))
+      return t('Staged · {lines}', { lines });
+    return side === 'before'
+      ? t('Last commit · {lines}', { lines })
+      : t('On disk · {lines}', { lines });
+  };
   const LIMIT = 500;
   let shown = 0;
   const total = groups.reduce((sum, group) => sum + group.length, 0);
   return (
     <div className="diff-list" role="group" aria-label={label}>
+      {diff.finalNewline && (
+        <p className="diff-note">
+          {diff.finalNewline === 'added' ? t('Final newline added') : t('Final newline removed')}
+        </p>
+      )}
       {diff.replaced && (
         <p className="diff-note">
           {t('Too many changes to compare line by line: shown as one block replaced.')}
         </p>
       )}
-      {!groups.length && <p className="diff-note">{t('No difference.')}</p>}
+      {!groups.length && !diff.finalNewline && <p className="diff-note">{t('No difference.')}</p>}
       {groups.map((lines, index) => {
         if (shown >= LIMIT) return null;
         const visible = lines.slice(0, LIMIT - shown);
         shown += visible.length;
         return (
           <pre className="source-code diff-hunk" key={index}>
+            {headers && (
+              <div
+                className="diff-range"
+                role="group"
+                aria-label={changedRange(visible)}
+                title={[range(visible, 'before'), range(visible, 'after')]
+                  .filter(Boolean)
+                  .join(' → ')}
+              >
+                <span>{changedRange(visible)}</span>
+                <span className="added">
+                  +{visible.filter((line) => line.kind === 'added').length}
+                </span>
+                <span className="removed">
+                  −{visible.filter((line) => line.kind === 'removed').length}
+                </span>
+              </div>
+            )}
             {visible.map((line, at) => (
-              <div className={`diff-line diff-${line.kind}`} key={at}>
-                <span className="diff-number">{line.after ?? line.before}</span>
+              <div
+                className={`diff-line diff-${line.kind}`}
+                key={at}
+                role="group"
+                aria-label={t('line {line}', { line: (line.after ?? line.before)! })}
+              >
+                <span className="diff-number" aria-hidden="true">
+                  {line.after ?? line.before}
+                </span>
                 <b className={`diff-sign ${line.kind}`}>
                   <span aria-hidden="true">
                     {line.kind === 'added' ? '+' : line.kind === 'removed' ? '−' : ''}
@@ -1411,7 +1600,13 @@ function DiffList({ diff, label }: { diff: Diff; label: string }) {
                         : ''}
                   </i>
                 </b>
-                <code>{line.text || ' '}</code>
+                <code>
+                  {line.kind !== 'same' && !line.text ? (
+                    <span className="diff-blank">{t('Blank line')}</span>
+                  ) : (
+                    line.text || ' '
+                  )}
+                </code>
               </div>
             ))}
           </pre>
@@ -1653,7 +1848,6 @@ const EditorStatus = memo(function EditorStatus({
     key: string,
     priority: number,
     label: string,
-    icon: LucideIcon,
     run: () => void,
     title?: string,
     state: { pressed?: boolean; unavailable?: boolean } = {},
@@ -1666,36 +1860,31 @@ const EditorStatus = memo(function EditorStatus({
         <button
           className={`text-button editor-status-${key}`}
           title={title}
-          aria-pressed={state.pressed}
+          data-alternate={
+            key === 'marks' ? (state.pressed ? t('Show changes') : t('Back to editing')) : undefined
+          }
+          aria-expanded={state.pressed}
           aria-disabled={state.unavailable || undefined}
           onClick={() => {
             if (!state.unavailable) run();
           }}
         >
-          {label}
+          {key === 'marks' ? <span>{label}</span> : label}
         </button>
       ),
-      menu: { label, icon, title, disabled: state.unavailable, onSelect: run },
+      menu: { label, title, disabled: state.unavailable, onSelect: run },
     });
   const copyAction = (priority: number) =>
     action(
       'copy',
       priority,
       copied ? t('Copied') : t('Copy'),
-      Copy,
       () => void copy(draft.text),
       t('Copy your text'),
     );
   const saveActions = () => {
     if (outcome?.kind === 'saved' && draft.undo)
-      action(
-        'undo',
-        9,
-        t('Undo'),
-        Undo2,
-        () => void editing.undo(draft.path),
-        t('Undo the last save'),
-      );
+      action('undo', 9.5, t('Undo'), () => void editing.undo(draft.path), t('Undo the last save'));
   };
   if (draft.busy === 'saving') lead = t('Saving…');
   else if (draft.busy === 'checking') lead = t('Checking the file on disk…');
@@ -1710,12 +1899,12 @@ const EditorStatus = memo(function EditorStatus({
       'resolve',
       10,
       t('Resolve…'),
-      Scale,
       () => editing.resolve(draft.path),
       t('Compare the two versions and decide'),
     );
   } else if (changes && draft.dirty) {
-    text('count', 8.5, `+${changes.added} −${changes.removed}`, t('Lines added and removed'));
+    if (changes.added || changes.removed)
+      text('count', 8.5, `+${changes.added} −${changes.removed}`, t('Lines added and removed'));
     if (changes.replaced)
       text('block', 8, t('one block replaced'), t('Too many changes to compare line by line.'));
   } else if (motiveShown && motive) {
@@ -1730,6 +1919,18 @@ const EditorStatus = memo(function EditorStatus({
       leadTitle = t(
         'The file on disk is not strict JSON (a comment or a trailing comma, say), so the app saves it without checking its syntax.',
       );
+    } else if (
+      !draft.dirty &&
+      !band &&
+      editing.cursor &&
+      editing.cursor.line > editing.cursor.lines &&
+      draft.text.endsWith('\n')
+    ) {
+      lead = t('The file ends with a newline.');
+      leadTitle =
+        codeLanguage(draft.name) === 'json'
+          ? t('The file ends with a newline.')
+          : t('Press Ctrl+End then Enter to add a line and keep the final newline.');
     }
     saveActions();
   } else if (outcome.kind === 'saved' && draft.dirty) {
@@ -1744,14 +1945,25 @@ const EditorStatus = memo(function EditorStatus({
           'restore',
           10,
           t('Undo'),
-          Undo2,
           () => editing.restoreDiscarded(draft.path),
           t('Give your text back'),
         );
         break;
       case 'saved': {
         lead = outcome.undone ? t('Save undone') : t('Saved');
-        text('count', 8.5, `+${outcome.added} −${outcome.removed}`, t('Lines added and removed'));
+        if (outcome.undone && !draft.marks) {
+          shortLead = t('Previous text restored');
+          lead = `${lead} · ${shortLead}`;
+        } else if (outcome.added || outcome.removed) {
+          const baseline = t('vs. previous version on disk');
+          text(
+            'count',
+            8.5,
+            `+${outcome.added} −${outcome.removed}`,
+            t('Lines added and removed') + ' · ' + baseline,
+          );
+          if (draft.marks) text('baseline', 8, t('Comparing with the previous version'));
+        }
         if (changes?.replaced)
           text('block', 8, t('one block replaced'), t('Too many changes to compare line by line.'));
         {
@@ -1858,13 +2070,13 @@ const EditorStatus = memo(function EditorStatus({
         tone = 'warning';
         lead = t('Not saved; the disk did not change');
         leadTitle = t('Not saved: the file on disk is still the one you opened.');
-        action('save', 10, t('Save'), Save, () => editing.save(draft.path));
+        action('save', 10, t('Save'), () => editing.save(draft.path));
         break;
       case 'no-answer':
         tone = 'problem';
         lead = t('No answer from the server');
         leadTitle = t('No answer from the server. Your text stays in this window.');
-        action('retry', 10, t('Try again'), RefreshCw, () => editing.retry(draft.path));
+        action('retry', 10, t('Try again'), () => editing.retry(draft.path));
         copyAction(8);
         break;
       case 'missing':
@@ -1886,13 +2098,7 @@ const EditorStatus = memo(function EditorStatus({
         } else {
           lead = t('Editing off in this project');
           leadTitle = refusedText(outcome.refused, t);
-          action(
-            'allow',
-            10,
-            t('Allow and save'),
-            Save,
-            () => void editing.allowAndSave(draft.path),
-          );
+          action('allow', 10, t('Allow and save'), () => void editing.allowAndSave(draft.path));
         }
         break;
       case 'metadata':
@@ -1901,7 +2107,7 @@ const EditorStatus = memo(function EditorStatus({
         leadTitle = t(
           'Another program is changing this file without changing its text; try again.',
         );
-        action('again', 10, t('Try again'), RefreshCw, () => editing.save(draft.path));
+        action('again', 10, t('Try again'), () => editing.save(draft.path));
         break;
       case 'message': {
         tone = 'problem';
@@ -1917,8 +2123,7 @@ const EditorStatus = memo(function EditorStatus({
           partTone = true;
         }
         leadTitle = refusedText(outcome.refused, t);
-        if (short.fix === 'rescan')
-          action('reread', 10, t('Rescan'), RefreshCw, () => void editing.rescan());
+        if (short.fix === 'rescan') action('reread', 10, t('Rescan'), () => void editing.rescan());
         copyAction(short.fix ? 8 : 10);
         break;
       }
@@ -1931,21 +2136,53 @@ const EditorStatus = memo(function EditorStatus({
       text('syntax', 9.5, syntaxText(syntax, t), undefined, 'problem');
     }
   }
-  if (changes && !pieces.some((piece) => piece.key === 'count'))
+  const finalNewline =
+    changes?.finalNewline ??
+    (!draft.dirty && outcome?.kind === 'saved' && !outcome.undone
+      ? outcome.finalNewline
+      : undefined);
+  if (
+    draft.dirty &&
+    draft.text &&
+    !draft.busy &&
+    !draft.conflict &&
+    draft.outcome?.kind !== 'no-answer' &&
+    draft.baseText.endsWith('\n') &&
+    !draft.text.endsWith('\n')
+  ) {
+    action(
+      'newline',
+      draft.marks ? 8.2 : 8.8,
+      t('Add a final newline'),
+      () =>
+        editing.store.update(draft.path, (current) => ({
+          text: current.text.endsWith('\n') ? current.text : current.text + '\n',
+          outcome: undefined,
+        })),
+      t('Final newline removed'),
+    );
+  } else if (finalNewline) {
+    const note = finalNewline === 'added' ? t('Final newline added') : t('Final newline removed');
+    text('newline', 7, note, note);
+  }
+  if (
+    changes &&
+    (changes.added || changes.removed) &&
+    !pieces.some((piece) => piece.key === 'count')
+  )
     text('count', 8.5, `+${changes.added} −${changes.removed}`, t('Lines added and removed'));
   if (band) {
     if (band.what && lead === null && !pieces.some((piece) => piece.kind === 'text'))
       lead = band.what;
     else if (band.what) text('band', 1, band.what);
-    action('band-out', 4.5, band.out, Eraser, band.onOut);
+    action('band-out', 4.5, band.out, band.onOut);
   }
   const comparison =
     comparisonOf(draft) ?? (draft.busy && draft.marks ? { kind: 'busy' as const } : undefined);
   action(
     'marks',
-    draft.marks || comparison?.kind === 'draft' ? 9.2 : comparison ? 6.5 : 3.5,
-    t('Show changes'),
-    FileDiff,
+    draft.marks ? 9.7 : comparison?.kind === 'draft' ? 9.2 : comparison ? 6.5 : 3.5,
+    draft.marks ? t('Back to editing') : t('Show changes'),
     () => editing.toggleMarks(draft.path),
     draft.conflict
       ? t('Resolve the conflict first')
@@ -1955,10 +2192,12 @@ const EditorStatus = memo(function EditorStatus({
           ? t('Back to the text to edit (Esc)')
           : comparison.kind === 'draft'
             ? t('Show in the text what saving will change')
-            : t('Show in the text what the last save changed'),
+            : comparison.kind === 'undone'
+              ? t('Show what Undo changed')
+              : t('Show in the text what the last save changed'),
     { pressed: !!draft.marks, unavailable: !comparison },
   );
-  action('close', 9.6, t('Close editor'), X, () => editing.close(draft.path));
+  action('close', 9.6, t('Close editor'), () => editing.close(draft.path));
   const detail =
     !motiveShown && outcome && (outcome.kind === 'message' || outcome.kind === 'not-granted')
       ? outcome.refused.server
@@ -2123,6 +2362,8 @@ function painted(piece: string, spans: readonly SyntaxSpan[] | undefined, at: nu
 function MarksView({
   ref,
   rows,
+  cursorLine,
+  endingRemoved,
   tops,
   from,
   to,
@@ -2132,6 +2373,8 @@ function MarksView({
 }: {
   ref: Ref<HTMLDivElement>;
   rows: MarkRow[];
+  cursorLine?: number;
+  endingRemoved: boolean;
   tops: number[];
   from: number;
   to: number;
@@ -2146,11 +2389,17 @@ function MarksView({
       className="editor-marks"
       role="group"
       aria-label={t('Changes in {name}', { name })}
-      style={{ height: tops[tops.length - 1] + 2 * TEXT_TOP }}
+      style={{
+        height: endingRemoved
+          ? `calc(${tops[tops.length - 1] + 2 * TEXT_TOP}px + var(--file-line))`
+          : tops[tops.length - 1] + 2 * TEXT_TOP,
+      }}
     >
       {rows.slice(from, to).map((row, offset) => {
         const index = from + offset;
         const top = TEXT_TOP + tops[index];
+        // Retain the textarea's height for scroll anchoring, but only paint document lines.
+        if (row.kind === 'same' && row.line === cursorLine) return null;
         if (row.kind === 'block')
           return (
             <div key={index} className="marks-row marks-removed marks-block" style={{ top }}>
@@ -2169,6 +2418,7 @@ function MarksView({
             key={index}
             className={`marks-row marks-${row.kind}`}
             data-line={row.kind === 'removed' ? undefined : row.line}
+            data-blank={sign && !text ? t('Blank line') : undefined}
             style={{ top }}
           >
             {sign && (
@@ -2202,6 +2452,11 @@ function MarksView({
           </div>
         );
       })}
+      {endingRemoved && (
+        <div className="marks-ending" role="note" style={{ top: TEXT_TOP + tops[tops.length - 1] }}>
+          {t('Final newline removed')}
+        </div>
+      )}
     </div>
   );
 }
@@ -2238,7 +2493,8 @@ function DraftEditor({
       const element = area.current;
       if (!element) return;
       const { line, column } = lineColumn(element.value, element.selectionStart);
-      reportCursor({ line, column, eol: draft.eol, bom: draft.bom });
+      const lines = documentLineCount(map.current.lines);
+      reportCursor({ lines, line, column, eol: draft.eol, bom: draft.bom });
     }, 120);
   }, [reportCursor, draft.eol, draft.bom]);
   useEffect(
@@ -2252,8 +2508,15 @@ function DraftEditor({
   const active = !!motive && observations.some((item) => observationKey(item) === motive.key);
   const [typedOver, setTypedOver] = useState<Outcome | undefined>();
   const tones = useMemo(() => lineTones(observations), [observations]);
-  const lineCount = useMemo(() => draft.text.split('\n').length, [draft.text]);
+  const broken = useMemo(
+    () => brokenTargets(observations, path, t('Broken reference')),
+    [observations, path, t],
+  );
+  const lines = useMemo(() => draft.text.split('\n'), [draft.text]);
+  const lineCount = lines.length;
   const baseCount = useMemo(() => draft.baseText.split('\n').length, [draft.baseText]);
+  const appending =
+    lineCount > baseCount && draft.baseText.endsWith('\n') && draft.text.startsWith(draft.baseText);
   const toned = lineCount === baseCount ? tones : undefined;
   const map = useRef(new LineMap());
   const text = useRef(draft.text);
@@ -2285,6 +2548,7 @@ function DraftEditor({
     return () => clearTimeout(timer);
   }, [code, unchecked, draft.text]);
   const keys = useRef({ escaped: false });
+  const afterEnd = useRef(false);
   const language = syntaxLanguage(draft.name);
   const highlighter = useRef<Highlighter | undefined>(undefined);
   const spans = useMemo(() => {
@@ -2314,6 +2578,9 @@ function DraftEditor({
   }, [language, rows, comparison?.after, draft.text, spans]);
   const blockText = (count: number) =>
     plural(count, '{count} line replaced as one block', '{count} lines replaced as one block');
+  // A draft can reopen in the diff view before its textarea ref is attached.
+  // Measure again after mounting and whenever wrapping changes in the inspector.
+  const [marksWidth, setMarksWidth] = useState<number>();
   const layout = useMemo(() => {
     const element = area.current;
     if (!rows || !element || !comparison) return undefined;
@@ -2335,7 +2602,7 @@ function DraftEditor({
       ),
     );
     return { tops };
-  }, [rows, plural]);
+  }, [rows, plural, marksWidth]);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const rowsRef = useRef(rows);
@@ -2352,6 +2619,7 @@ function DraftEditor({
     const changed = map.current.sync(element, text.current);
     const room = place.bottom - place.top;
     if (marksOn.current) {
+      if (changed || !layoutRef.current) setMarksWidth(element.clientWidth);
       const box = marksBox.current;
       const tops = layoutRef.current?.tops;
       if (!box || !tops) return;
@@ -2492,6 +2760,9 @@ function DraftEditor({
       if (place.bottom - Math.max(place.top, textTop) < 8 * lineHeight - 0.5)
         by = Math.max(by, textTop + by - place.top);
       if (by) slide(place.area, Math.max(0, Math.min(max, place.area.scrollTop + by)));
+    } else if (document.activeElement === document.body || foot?.contains(document.activeElement)) {
+      // Returning from the diff should let the user type without moving the selection.
+      element.focus({ preventScroll: true });
     }
     view();
   }, [marks]);
@@ -2526,6 +2797,7 @@ function DraftEditor({
     track();
     if (entering) {
       if (restoreEditorPlace(path, element)) makeRoom(element);
+      else if (at) centerLine(element, line);
     } else if (line > 0) {
       setMotive(motiveOf(opened) ?? motive);
       centerLine(element, line);
@@ -2540,7 +2812,9 @@ function DraftEditor({
     const { start, end } = selection.current;
     const length = element.value.length;
     element.setSelectionRange(Math.min(start, length), Math.min(end, length));
-  }, [draft.text]);
+    // Restoring a final newline or undoing a save updates the text without a DOM input event.
+    track();
+  }, [draft.text, track]);
   useEffect(() => {
     leaveHolds.set(path, () => {
       if (area.current) holdEditorPlace(path, area.current, lineRef.current);
@@ -2567,7 +2841,7 @@ function DraftEditor({
     const keys = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        save.current(path);
+        if (!document.querySelector('[aria-modal="true"]')) save.current(path);
       }
     };
     window.addEventListener('keydown', keys);
@@ -2601,6 +2875,8 @@ function DraftEditor({
           <div className="editor-gutter" aria-hidden="true">
             {Array.from({ length: Math.max(0, numbered.to - numbered.from) }, (_, offset) => {
               const index = numbered.from + offset;
+              const afterNewline =
+                index === lineCount - 1 && draft.text.endsWith('\n') && invalid?.line !== index + 1;
               return (
                 <span
                   key={index}
@@ -2617,7 +2893,16 @@ function DraftEditor({
                   }
                   style={{ top: map.current.tops[index] }}
                 >
-                  {index + 1}
+                  {afterNewline ? (
+                    <span className="editor-line-end" data-hint={t('Final newline')} />
+                  ) : (
+                    <>
+                      {index + 1}
+                      {appending && index >= baseCount - 1 && lines[index] === '' && (
+                        <span data-hint={t('Blank line')} />
+                      )}
+                    </>
+                  )}
                 </span>
               );
             })}
@@ -2632,6 +2917,7 @@ function DraftEditor({
                 <div key={index} style={{ top: map.current.tops[index] }}>
                   {syntaxNodes(line, spans[index] ?? [], {
                     error: invalid?.line === index + 1 ? invalid.column - 1 : undefined,
+                    missing: toned && broken(index + 1, line),
                   })}
                 </div>
               );
@@ -2642,6 +2928,8 @@ function DraftEditor({
           <MarksView
             ref={marksBox}
             rows={rows}
+            cursorLine={diff?.cursorLine}
+            endingRemoved={diff?.finalNewline === 'removed'}
             tops={layout.tops}
             from={shownRows.from}
             to={shownRows.to}
@@ -2660,6 +2948,7 @@ function DraftEditor({
           spellCheck={false}
           value={draft.text}
           onChange={(event) => {
+            afterEnd.current = false;
             shownText.current = event.target.value;
             editing.store.update(path, (current) => ({
               text: event.target.value,
@@ -2674,8 +2963,36 @@ function DraftEditor({
             track();
           }}
           onKeyDown={(event) => {
-            if (code && !marks && codeKey(event, event.currentTarget, keys.current))
-              event.preventDefault();
+            if (marks) return;
+            const input = event.currentTarget;
+            if (code) {
+              if (codeKey(event, input, keys.current)) event.preventDefault();
+              return;
+            }
+            // Ctrl+End keeps its native destination for typing, pasting and selection.
+            // If Enter follows it, open a line before the terminator, leaving the
+            // actual insertion (and undo history) to the browser.
+            const append = afterEnd.current;
+            const plain = !event.shiftKey && !event.altKey && !event.nativeEvent.isComposing;
+            afterEnd.current = plain && (event.ctrlKey || event.metaKey) && event.key === 'End';
+            if (
+              append &&
+              plain &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              event.key === 'Enter' &&
+              input.selectionStart === input.value.length &&
+              input.value.endsWith('\n')
+            ) {
+              const at = input.value.length - 1;
+              input.setSelectionRange(at, at);
+            }
+          }}
+          onPointerDown={() => {
+            afterEnd.current = false;
+          }}
+          onBlur={() => {
+            afterEnd.current = false;
           }}
           onSelect={track}
           onKeyUp={track}
@@ -2737,12 +3054,14 @@ export function StaleNotice({ editing, onRescan }: { editing: Editing; onRescan:
   );
 }
 
-export function cursorText(cursor: Cursor, t: ReturnType<typeof useI18n>['t']) {
+export function cursorText(cursor: Cursor, t: ReturnType<typeof useI18n>['t'], atEnd = false) {
   return [
-    t('Line {line}, column {column}', {
-      line: String(cursor.line),
-      column: String(cursor.column),
-    }),
+    atEnd
+      ? t('End of file')
+      : t('Line {line}, column {column}', {
+          line: String(cursor.line),
+          column: String(cursor.column),
+        }),
     cursor.eol === 'crlf' ? 'CRLF' : '',
     cursor.bom ? 'BOM' : '',
   ]
@@ -2750,10 +3069,18 @@ export function cursorText(cursor: Cursor, t: ReturnType<typeof useI18n>['t']) {
     .join(' · ');
 }
 
+function draftPath(model: Model | undefined, draft: Draft) {
+  const root = model?.roots.find((item) => item.path === draft.root);
+  if (!root || model?.roots.some((other) => other.name === root.name && other.path !== root.path))
+    return draft.path;
+  return root.name + '/' + draft.path.slice(root.path.length + 1);
+}
+
 function PendingItem({ editing, draft }: { editing: Editing; draft: Draft }) {
   const { t } = useI18n();
   const { copy, copied } = useCopy();
   const [shown, setShown] = useState(false);
+  const id = useId();
   const model = editing.model;
   const node = model?.nodes.some((item) => item.id === draft.path && isDocument(item));
   const granted = !!model?.editing[draft.root];
@@ -2769,24 +3096,28 @@ function PendingItem({ editing, draft }: { editing: Editing; draft: Draft }) {
             ? t('Editing off in this project')
             : t('Not saved');
   return (
-    <li className="pending-item">
+    <li className="pending-item" aria-labelledby={id}>
       <div className="pending-head">
         <FileText size={14} aria-hidden="true" />
-        <strong title={draft.path}>
-          {model ? projectPath(model.roots, draft.path) : draft.path}
+        <strong title={draft.path} dir="ltr" id={id}>
+          {draftPath(model, draft)}
         </strong>
         <span className="pending-state">{state}</span>
       </div>
       <div className="pending-actions">
         <button
+          aria-describedby={id}
           onClick={() => (node ? editing.reveal(draft.path) : setShown(!shown))}
           aria-expanded={node ? undefined : shown}
         >
           {node ? t('Open') : t('Show text')}
         </button>
-        <button onClick={() => void copy(draft.text)}>{copied ? t('Copied') : t('Copy')}</button>
+        <button aria-describedby={id} onClick={() => void copy(draft.text)}>
+          {copied ? t('Copied') : t('Copy')}
+        </button>
         {node && granted && (
           <button
+            aria-describedby={id}
             aria-disabled={!!draft.busy || undefined}
             onClick={() => {
               if (draft.review || draft.conflict) editing.reveal(draft.path);
@@ -2796,7 +3127,9 @@ function PendingItem({ editing, draft }: { editing: Editing; draft: Draft }) {
             {t('Save')}
           </button>
         )}
-        <button onClick={() => void editing.confirmDiscard(draft.path)}>{t('Discard')}</button>
+        <button aria-describedby={id} onClick={() => void editing.confirmDiscard(draft.path)}>
+          {t('Discard')}
+        </button>
       </div>
       {shown && !node && (
         <textarea
@@ -2888,6 +3221,10 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
   const limits = editLimits();
   const model = editing.model;
   const pending = editing.store.list().filter((draft) => draft.dirty);
+  const permissionCount =
+    permission && model && limits
+      ? editableCount(model.roots, model.nodes, permission.root, limits)
+      : 0;
   const credentials =
     !!permission &&
     !!model &&
@@ -2903,32 +3240,41 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
     <>
       {permission && model && limits && (
         <Modal
-          title={t('Allow the app to save the documents of {project}?', {
-            project: placeName(model, permission.root),
-          })}
+          title={t('Allow editing in {project}?', { project: placeName(model, permission.root) })}
           onClose={editing.dialogs.cancelPermission}
         >
           <div className="edit-dialog-body">
             <p>
-              {plural(
-                editableCount(model.roots, model.nodes, permission.root, limits),
-                'Up to {count} Markdown or JSON file, which may hold instructions, commands, skills or hooks: what is saved in it applies to the agents and can make them run commands.',
-                'Up to {count} Markdown or JSON files, and some are instructions, commands, skills or hooks: what is saved in them applies to the agents and can make them run commands.',
-              )}
+              {permissionCount === 0
+                ? t(
+                    'This permission lets you delete files. Removing instructions, skills or hooks can change how agents work.',
+                  )
+                : plural(
+                    permissionCount,
+                    'In {project}, you can edit {count} Markdown or JSON file. Changes to instructions, skills or hooks can make agents run commands.',
+                    'In {project}, you can edit {count} Markdown or JSON files. Changes to instructions, skills or hooks can make agents run commands.',
+                    { project: placeName(model, permission.root) },
+                  )}
             </p>
             <p>
               {model.roots.some((root) => root.path === permission.root)
-                ? t('Editing stays on in this project; the app keeps no earlier versions.')
-                : rich(
-                    'Editing stays on in <path>{folder}</path>; the app keeps no earlier versions.',
-                    {
-                      folder: permission.root,
-                      path: (chunks) => <code className="edit-dialog-path">{chunks}</code>,
-                    },
-                  )}
+                ? t('Editing stays on in this project.')
+                : rich('Editing stays on in <path>{folder}</path>.', {
+                    folder: permission.root,
+                    path: (chunks) => <code className="edit-dialog-path">{chunks}</code>,
+                  })}{' '}
+              {t('Undo covers the last save in this window. Adhara keeps no version history.')}
               {credentials &&
-                ` ${t('JSON files here can hold credentials, and the editor shows their whole text.')}`}
+                ` ${t('JSON files here can hold credentials, and the editor shows their whole text.')}`}{' '}
+              {t('You confirm each deletion.')}
+              {!model.gitRoots?.includes(permission.root) &&
+                model.roots.some((root) => root.path === permission.root) && (
+                  <> {t('Git recovery is unavailable in this project.')}</>
+                )}
             </p>
+            {permission.action === 'commit' && (
+              <p>{t('You will return to your selection before confirming the commit.')}</p>
+            )}
             {permission.refused && <RefusalNote refused={permission.refused} />}
           </div>
           <footer className="modal-footer">
@@ -3003,6 +3349,11 @@ export function EditingDialogs({ editing }: { editing: Editing }) {
       {question && (
         <Modal title={question.title} onClose={() => editing.dialogs.answer(false)}>
           <div className="edit-dialog-body">
+            {question.path && (
+              <code className="edit-dialog-path" dir="ltr">
+                {question.path}
+              </code>
+            )}
             <p>{question.message}</p>
           </div>
           <footer className="modal-footer">

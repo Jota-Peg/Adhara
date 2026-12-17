@@ -76,7 +76,7 @@ test('server text: a phrase inside a phrase is worded on its own, and a number f
   expect(wordPhrase('en', undefined, limit)).toContain('Limit of 5,000 marks');
   expect(wordPhrase('pt', packs, limit)).toContain('(12000 agora)');
   expect(wordPhrase('pt', packs, { phrase: 'Could not save the file. Nothing was saved.' })).toBe(
-    'Não foi possível gravar o arquivo. Nada foi gravado.',
+    'Não foi possível salvar o arquivo. Nada foi salvo.',
   );
   expect(wordPhrase('pt', [], { phrase: 'Could not save the file. Nothing was saved.' })).toBe(
     'Could not save the file. Nothing was saved.',
@@ -111,6 +111,8 @@ test('server text: each phrase with two or more parameters puts them where the e
   );
   expect(Object.keys(before)).toHaveLength(46);
   const reworded = [
+    'Could not confirm whether the file was replaced ({cause}). Read the file again before saving again. The temporary file of this save was named {temporary}; if it is still in the folder, it was not deleted.',
+    'Could not {action} ({cause}). Nothing was saved.',
     'The last update of this saved scan was not written to the state directory of the app ({directory}): {reason}. The comparison uses the scan saved before it; this warning leaves when a scan is saved again.',
     'Saved scan not written to the state directory of the app ({directory}): {reason}. It holds only until the server restarts.',
     'Project forgotten, but its saved scan was not deleted from the state directory of the app ({directory}: {reason}): {path}',
@@ -426,11 +428,7 @@ test.describe('in English', () => {
       "[Errno 13] Permission denied: 'c.md'",
       'File listed, but not analyzed: text size limit.',
     ]);
-    await page
-      .locator('.top-actions button, header button')
-      .filter({ hasText: /^(Reler|Rescan)$/ })
-      .first()
-      .click();
+    await page.getByRole('button', { name: 'Rescan projects', exact: true }).click();
     await expect(page.locator('.error-banner')).toContainText(`Not a folder: ${strangePath}`);
     expect(errors).toEqual([]);
   });
@@ -590,10 +588,8 @@ async function changesLines(page: Page, mocked: object) {
   });
   await page.goto('/');
   const start = Date.now();
-  await page
-    .getByRole('button', { name: /^(Alterações|Changes)$/ })
-    .first()
-    .click();
+  const toggle = page.getByRole('button', { name: /^(Comparar leituras|Compare scans)$/ }).first();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   await expect(page.locator('.change-tag').first()).toBeVisible({ timeout: 20000 });
   const elapsed = Date.now() - start;
   const lines = await page

@@ -63,7 +63,7 @@ READER_CHANGED = say('The saved scan was read by another version of the app: rel
 READER_CHANGED_MANY = ('The saved scans of {count} projects were read by another version of the app: relations and observations '
                        'may show as changed with no change in the files, because of the reading rules. The Files section compares the '
                        'content and stays valid. To compare only scans of this version, use “Save current scan”.')
-CONTEXT_CHANGED = say('Relations and observations not compared: the open projects, or their order, changed since the saved scan.')
+CONTEXT_CHANGED = say('Relations and observations not compared: reopen the same projects in the order of the saved scan.')
 CONTEXT_UNKNOWN = say('Relations and observations not compared: the saved scan does not record which projects were open.')
 CONTEXT_SCOPE = say('The scope declaration of the project changed since the saved scan: relations and observations may change because of it, '
                     'with no change in the files. Files in a folder it leaves out in one of the scans are not compared.')

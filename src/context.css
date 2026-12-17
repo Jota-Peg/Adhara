@@ -1,5 +1,5 @@
 .context-view {
-  container-type: inline-size;
+  container-type: size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -35,10 +35,21 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.context-bar .help-hint {
+  margin-left: auto;
+}
 .context-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+.context-session-folder {
+  margin: 10px 24px 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .context-state {
   padding: 16px 24px;
@@ -127,6 +138,31 @@
   overflow: hidden;
 }
 
+.context-instructions {
+  max-width: 72ch;
+  margin: 2px 0 8px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+
+.context-marked {
+  display: grid;
+  grid-template-columns: var(--context-columns);
+  column-gap: 12px;
+  align-items: center;
+}
+.context-marked .context-row {
+  grid-area: 1 / 1 / 2 / -1;
+}
+.context-marked .context-path {
+  margin-right: 30px;
+}
+.context-marked .observation-marker {
+  grid-area: 1 / 2;
+  justify-self: end;
+  max-height: var(--context-row);
+}
 .context-view .context-list .context-row {
   display: grid;
   grid-template-columns: var(--context-columns);
@@ -184,6 +220,22 @@
 .context-dir:not(:empty) {
   min-width: 3ch;
 }
+/* If the prefix wraps, keep only the last line with the existing ellipsis. */
+.context-memory {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  height: 16px;
+  overflow: hidden;
+}
+.context-memory > span {
+  display: flex;
+  flex: none;
+  max-width: 100%;
+}
+.context-memory .context-dir {
+  text-overflow: clip;
+}
 .context-name {
   flex: none;
   max-width: 100%;
@@ -228,6 +280,9 @@
 .context-note {
   flex: none;
   color: var(--muted);
+}
+.context-approval {
+  font-size: var(--fs-meta);
 }
 .context-note.is-loss {
   color: var(--tone-warning);
@@ -414,6 +469,22 @@
   pointer-events: none;
 }
 
+@container (min-width: 1001px) {
+  .context-section.is-empty .context-heading {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: start;
+  }
+  .context-section.is-empty .context-total {
+    margin: 0;
+    padding-left: 34px;
+  }
+  .context-instructions {
+    margin-left: 34px;
+  }
+}
+
 @container (max-width: 1000px) {
   .context-list {
     --context-ruler: 180px;
@@ -433,6 +504,9 @@
     margin: 0;
     padding: 0;
   }
+  .context-section.is-empty .context-title {
+    flex: 0 0 var(--context-title);
+  }
 }
 
 @container (max-width: 800px) {
@@ -450,6 +524,9 @@
     --context-ruler: 150px;
     --context-row: 24px;
   }
+  .context-session-folder {
+    margin: 6px 12px 0;
+  }
   .context-bar {
     padding: 0 12px;
   }
@@ -463,6 +540,7 @@
     padding: 6px 0 8px;
   }
   .context-view .context-list .context-row,
+  .context-marked,
   .context-group {
     column-gap: 8px;
   }
@@ -478,9 +556,47 @@
 }
 
 @container (max-width: 480px) {
+  .context-bar {
+    padding-inline: 6px;
+  }
+  .context-bar .context-tabs {
+    gap: 7px;
+  }
+  /* Keep the filename intact. The tab and its tooltip retain the full name. */
+  .context-tabs [data-harness='agents-md'] > span {
+    display: none;
+  }
+  .context-tabs [data-harness='agents-md']::after {
+    content: attr(data-compact);
+  }
   .context-list {
     --context-columns: 14px minmax(0, 1fr) 46px 92px;
     --context-ruler: 80px;
+  }
+}
+@container (max-height: 365px) {
+  .context-list {
+    --context-row: 22px;
+    padding-block: 0 4px;
+  }
+  .context-section {
+    padding-block: 2px;
+  }
+  .context-heading {
+    min-height: 20px;
+    padding-block: 2px;
+  }
+}
+@container (max-height: 300px) {
+  .context-list {
+    padding-bottom: 0;
+  }
+  .context-section {
+    padding-block: 1px;
+  }
+  .context-heading {
+    min-height: 18px;
+    padding-block: 1px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

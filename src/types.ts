@@ -281,6 +281,9 @@ export type Stats = {
     }[];
     covers?: Record<string, ContextHarness[]>;
     facts?: {
+      emptyMemorySlugs?: Record<string, string>;
+      openedMemory?: { folder: string; linkedTo: string[]; files: string[] }[];
+      memory?: { folder: string; linkedTo: string[]; slug?: string | null }[];
       settings?: Record<string, ConfigFacts>;
       codex?: Record<string, ConfigFacts>;
       [key: string]: unknown;
@@ -357,6 +360,7 @@ export type ContextEntry = {
   body?: { trigger: 'invoke' };
   reason?: ContextReason;
   maskedBy?: string;
+  instructionMode?: 'fallback' | 'both';
   pointsTo?: string;
   conditions?: ContextCondition[];
   facts?: {
@@ -432,7 +436,21 @@ export type LogicalObject = {
   node: string;
   manifest: string | null;
 };
+export type CommitReceipt = {
+  hash: string;
+  branch: string;
+  message: string;
+  files: { path: string; status: 'added' | 'modified' | 'deleted' }[];
+  // Verified by the server during the commit. null means a deletion.
+  versions: Readonly<Record<string, string | null>>;
+  remaining: number;
+  remainingStaged?: string;
+};
+
 export type Model = {
+  gitRoots?: string[];
+  gitReceipts?: Record<string, CommitReceipt>;
+  deletion?: { durable: boolean };
   delta: Delta | null;
   roots: Root[];
   savedCases: SavedCase[];

@@ -62,7 +62,7 @@ export function HelpDialog({
           <summary>{t('Inspector')}</summary>
           <p>
             {rich(
-              'Shows the text and observations of the selected file. In the “…” next to its name: the path, <b>Set as A</b> and <b>Set as B</b>, which fill in the Trace, and the harnesses whose conventions name it. Tabs, at the foot: File, Relations, Evidence and Notes.',
+              'Read the file and its observations. Use “…” to copy its path or choose <b>Trace from here</b> or <b>Trace to here</b>. The tabs below the text are File, Relations, Evidence and Notes. Outside Context, Relations also lists the conventions that name this file.',
               { b: (chunks) => <strong>{chunks}</strong> },
             )}
           </p>
@@ -101,7 +101,7 @@ export function HelpDialog({
           </p>
         </details>
         <details>
-          <summary>{t('Changes')}</summary>
+          <summary>{t('Compare scans')}</summary>
           <p>
             {rich(
               'Compares the current scan with the saved scan of each project: new or resolved files, relations and observations. The first scan is saved, and <b>Save current scan</b> replaces it; it stays valid after the server restarts and is erased when the project is forgotten.',

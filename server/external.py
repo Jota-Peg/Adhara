@@ -369,6 +369,13 @@ def memory(root, claude, settings=None, state_dirs=(), environ=None, repo=None):
     reason = _memory_folder(claude, slug)
     if reason == 'present':
         result['folder'] = os.path.join(claude, 'projects', slug, 'memory')
+    elif reason == 'slug-only':
+        # A project can already have a session directory before its first automatic memory.
+        # Show its name on the map without listing it or granting access to its other contents.
+        try:
+            result['emptySlug'] = checked_base(os.path.join(claude, 'projects', slug), 'memory', state_dirs)
+        except Refused:
+            pass
     elif reason != 'absent':
         result['unknown'].append({'code': 'external-refused', 'paths': [os.path.join(claude, 'projects', slug, 'memory')],
                                   'detail': {'reason': reason}})
@@ -382,7 +389,10 @@ def _memory_folder(claude, slug):
             try:
                 current = descriptor
                 for part in ('projects', slug, 'memory'):
-                    info = os.lstat(part, dir_fd=current)
+                    try:
+                        info = os.lstat(part, dir_fd=current)
+                    except FileNotFoundError:
+                        return 'slug-only' if part == 'memory' else 'absent'
                     if stat.S_ISLNK(info.st_mode):
                         return 'link'
                     if not stat.S_ISDIR(info.st_mode):
@@ -1072,6 +1082,8 @@ def collect(roots, state_dirs=(), environ=None):
     def add(role, name, base, harnesses, linked, listed, top=False, **extra):
         owner = opened(base)
         if owner is not None:
+            if role == 'memory':
+                result.setdefault('openedMemory', {})[base] = linked
             result['merged'].append({'role': role, 'name': name, 'path': base, 'root': owner})
             return None
         kind = None if role in {'above', 'memory'} else name
@@ -1127,6 +1139,8 @@ def collect(roots, state_dirs=(), environ=None):
             result['unknown'] += found_memory['unknown']
             if found_memory['folder']:
                 memories.setdefault(found_memory['folder'], (found_memory, []))[1].append(root)
+            elif found_memory.get('emptySlug'):
+                result.setdefault('emptyMemorySlugs', {})[root] = found_memory['emptySlug']
         for folder, read, plan in guarded(root, None, above_plan, root, repo, fallback or ()) or ():
             if opened(folder) is not None:
                 continue

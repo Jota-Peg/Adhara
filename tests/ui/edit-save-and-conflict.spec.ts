@@ -45,6 +45,69 @@ const focused = (page: Page) =>
     return active ? `${active.tagName}.${active.className}` : 'none';
   });
 
+test('Ctrl+End followed by Enter in Markdown preserves the final CRLF through save and undo', async ({
+  page,
+}) => {
+  const original = '\uFEFF# Guia\r\n';
+  const { file, cleanup } = await editing(page, { 'guia.md': original });
+  try {
+    await selectFile(page, file);
+    const count = page.locator('.inspector .file-lines');
+    await expect(count).toHaveText('1 linha');
+    const text = await startEditing(page, 'guia.md');
+    await text.press('Control+End');
+    await expect(outcomeText(page)).toHaveText('O arquivo termina com uma quebra de linha.');
+    await expect(count).toHaveText('1 linha');
+    await text.press('Enter');
+    await expect(count).toHaveText('2 linhas');
+    await text.press('Control+z');
+    await expect(text).toHaveValue('# Guia\n');
+    await text.press('Control+Home');
+    await text.press('Control+Shift+End');
+    expect(
+      await text.evaluate((el: HTMLTextAreaElement) =>
+        el.value.slice(el.selectionStart, el.selectionEnd),
+      ),
+    ).toBe('# Guia\n');
+    await text.press('Control+End');
+    await text.press('Enter');
+    await text.pressSequentially('Teste');
+    await expect(text).toHaveValue('# Guia\nTeste\n', { timeout: 1500 });
+    await expect(count).toHaveText('2 linhas');
+    await text.press('Control+s');
+    await expect(outcomeText(page)).toContainText('Salvo');
+    await expect(outcome(page)).not.toContainText('Quebra de linha no fim removida');
+    expect(readFileSync(file, 'utf8')).toBe(original + 'Teste\r\n');
+    await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
+    await expect(outcomeText(page)).toContainText('Gravação desfeita');
+    await expect(count).toHaveText('1 linha');
+    expect(readFileSync(file, 'utf8')).toBe(original);
+    await text.press('Control+End');
+    await text.press('Shift+Enter');
+    await text.pressSequentially('Teste');
+    await expect(count).toHaveText('3 linhas');
+    await expect(text).toHaveValue('# Guia\n\nTeste');
+    await text.press('Control+s');
+    await expect(outcome(page)).toContainText('Quebra de linha no fim removida');
+    expect(readFileSync(file, 'utf8')).toBe(original + '\r\nTeste');
+    await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
+    await expect(outcomeText(page)).toContainText('Gravação desfeita');
+    expect(readFileSync(file, 'utf8')).toBe(original);
+    await text.fill('Guide');
+    await text.press('Control+End');
+    await text.press('Enter');
+    await text.pressSequentially('Test');
+    await expect(text).toHaveValue('Guide\nTest');
+    await text.fill('');
+    await expect(count).toHaveText('0 linhas');
+    await text.fill('# Guia\n');
+    await expect(count).toHaveText('1 linha');
+    expect(readFileSync(file, 'utf8')).toBe(original);
+  } finally {
+    await cleanup();
+  }
+});
+
 test('a save without change keeps the outcome and the undo of the last save (Ctrl+S again, triple click, Ctrl+S held)', async ({
   page,
 }) => {
@@ -60,13 +123,16 @@ test('a save without change keeps the outcome and the undo of the last save (Ctr
     await page.keyboard.type('Mais.\n');
     await text.press('Control+s');
     const sentence = outcome(page).locator('.editor-status-text');
-    await expect(sentence).toHaveText('Gravado · +1 −0');
+    await expect(sentence).toHaveText('Salvo · +1 −0');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
     await text.press('Control+s');
-    await expect(sentence).toHaveText('Nada novo a gravar');
+    await expect(sentence).toHaveText('Nada novo para salvar');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
     const save = page.locator('.inspector .inspector-edit .edit-save');
-    await save.click({ clickCount: 3 });
+    await expect(save).toBeDisabled();
+    await save.evaluate((button: HTMLButtonElement) => {
+      for (let click = 0; click < 3; click++) button.click();
+    });
     for (let repeat = 0; repeat < 25; repeat++) await page.keyboard.press('Control+s');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
     expect(saves).toHaveLength(1);
@@ -75,7 +141,7 @@ test('a save without change keeps the outcome and the undo of the last save (Ctr
     expect(readFileSync(file, 'utf8')).toBe(files['guia.md']);
     await text.press('Control+End');
     await page.keyboard.type('Outra.\n');
-    await expect(outcome(page)).not.toContainText('Nada novo a gravar');
+    await expect(outcome(page)).not.toContainText('Nada novo para salvar');
   } finally {
     await cleanup();
   }
@@ -103,11 +169,11 @@ test('Ctrl+S saves from anywhere in the window while an editor is open, never re
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     expect(await focused(page)).toBe('BODY.');
     await page.keyboard.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · +1 −1');
-    await page.locator('.inspector-tabs').getByRole('button', { name: 'Relações' }).focus();
+    await expect(outcome(page)).toContainText('Salvo · +1 −1');
+    await page.locator('.inspector-tabs').getByRole('tab', { name: 'Relações' }).focus();
     await page.keyboard.press('Control+s');
     await expect.poll(prevented).toEqual([true, true]);
-    await page.locator('.inspector-tabs').getByRole('button', { name: 'Arquivo' }).click();
+    await page.locator('.inspector-tabs').getByRole('tab', { name: 'Arquivo' }).click();
 
     await text.fill(files['guia.md'].replace('Fim.', 'Fim, meu.'));
     writeFileSync(file, files['guia.md'].replace('Um.', 'Um, de fora.'));
@@ -118,13 +184,13 @@ test('Ctrl+S saves from anywhere in the window while an editor is open, never re
       .click();
     await expect(text).toBeFocused();
     await page.keyboard.press('Control+s');
-    const review = page.getByRole('dialog', { name: 'Gravar sobre a versão do disco?' });
+    const review = page.getByRole('dialog', { name: 'Salvar sobre a versão do disco?' });
     await expect(review.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(text).toBeFocused();
     await page.keyboard.press('Control+s');
     await review.getByRole('button', { name: 'Confirmar gravação' }).click();
-    await expect(outcome(page)).toContainText('Gravado');
+    await expect(outcome(page)).toContainText('Salvo');
     expect(await focused(page)).not.toBe('BODY.');
     await page.locator('.inspector .editor-status .editor-status-close').focus();
     await page.keyboard.press('Enter');
@@ -245,18 +311,18 @@ test('when a note appears, nothing already on the screen moves: neither the name
     const before = await where();
     expect(before.scroll).toBe(0);
     await text.press('Control+s');
-    await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
+    await expect(outcomeText(page)).toHaveText('Nada novo para salvar');
     expect(await where()).toEqual(before);
     await text.fill(files['guia.md'].replace('anexo-ausente.md', 'guia.md'));
     await page.route('**/api/edit/save', (route) =>
       route.fulfill({ status: 500, json: { error: 'Falha interna do leitor (KeyError).' } }),
     );
     await text.press('Control+s');
-    await expect(outcome(page)).toContainText('Não gravado; o disco não mudou');
+    await expect(outcome(page)).toContainText('Não salvo; o disco não mudou');
     expect(await where()).toEqual(before);
     await page.unrouteAll();
     await text.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado');
+    await expect(outcome(page)).toContainText('Salvo');
     await expect(outcome(page)).toContainText('L5 resolvida');
     expect(await where()).toEqual(before);
     const list = await openObservations(page);
@@ -308,7 +374,7 @@ test('the ways out of the conflict are the buttons of its dialog, every text but
     await expect(
       dialog.getByRole('group', { name: 'O que mudou no disco' }).locator('.diff-added code'),
     ).toHaveText(['Fim, de fora outra vez.']);
-    await expect(page.getByRole('dialog', { name: 'Gravar sobre a versão do disco?' })).toHaveCount(
+    await expect(page.getByRole('dialog', { name: 'Salvar sobre a versão do disco?' })).toHaveCount(
       0,
     );
     expect(readFileSync(file, 'utf8')).toBe(
@@ -319,7 +385,7 @@ test('the ways out of the conflict are the buttons of its dialog, every text but
   }
 });
 
-test('Gravar with nothing typed looks at the disk first; a file changed by another program is shown, never "nothing to save"', async ({
+test('Salvar with nothing typed looks at the disk first; a file changed by another program is shown, never "nothing to save"', async ({
   page,
 }) => {
   const { file, cleanup } = await editing(page);
@@ -329,7 +395,7 @@ test('Gravar with nothing typed looks at the disk first; a file changed by anoth
     writeFileSync(file, '# Guia\n\nDe outro programa.\n');
     await text.press('Control+s');
     await expect(outcome(page)).toContainText('Mudou no disco desde que você abriu');
-    await expect(outcome(page)).not.toContainText('Nada novo a gravar');
+    await expect(outcome(page)).not.toContainText('Nada novo para salvar');
     const conflict = page.getByRole('dialog', { name: 'O arquivo mudou no disco' });
     await expect(conflict.locator('.modal-footer button')).toHaveText([
       'Decidir depois',
@@ -345,13 +411,13 @@ test('Gravar with nothing typed looks at the disk first; a file changed by anoth
     await text.press('Control+End');
     await page.keyboard.type('Meu.\n');
     await text.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado · ');
+    await expect(outcome(page)).toContainText('Salvo · ');
     writeFileSync(file, '# Guia\n\nOutra vez de fora.\n');
     await text.press('Control+s');
     await expect(outcome(page)).toContainText('Mudou no disco desde que você abriu');
     await conflict.getByRole('button', { name: 'Recarregar do disco' }).click();
     await text.press('Control+s');
-    await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
+    await expect(outcomeText(page)).toHaveText('Nada novo para salvar');
     expect(readFileSync(file, 'utf8')).toBe('# Guia\n\nOutra vez de fora.\n');
   } finally {
     await cleanup();
@@ -377,7 +443,9 @@ for (const size of [
       await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
       await showAudit(page, 'Problemas');
       await auditRow(page, 'anexo-ausente.md').first().locator('.file-observation-line').click();
-      await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
+      // Opening the source in the compact map gives the inspector the tool's space.
+      if (size.width <= 1023) await expect(page.locator('.bottom-panel')).toBeHidden();
+      else await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
       const text = await startEditing(page, 'guia.md');
       const status = page.locator('.inspector .editor-status');
       const where = () =>
@@ -409,22 +477,22 @@ for (const size of [
       await text.press('Control+End');
       await page.keyboard.type('Mais uma.\n');
       await saved(() =>
-        expect(outcome(page).locator('.editor-status-text')).toHaveText('Gravado · +1 −0'),
+        expect(outcome(page).locator('.editor-status-text')).toHaveText('Salvo · +1 −0'),
       );
       await page.route('**/api/edit/save', (route) =>
         route.fulfill({ status: 500, json: { error: 'Falha interna do leitor (KeyError).' } }),
       );
       await page.keyboard.type('E outra.\n');
-      await saved(() => expect(outcome(page)).toContainText('Não gravado'));
+      await saved(() => expect(outcome(page)).toContainText('Não salvo'));
       await page.unrouteAll();
       await text.fill(lines.join('\n').replace('anexo-ausente.md', 'guia.md') + '\n');
-      await saved(() => expect(outcome(page)).toContainText('Gravado · +1 −2'));
+      await saved(() => expect(outcome(page)).toContainText('Salvo · +1 −2'));
       const more = outcome(page).locator('.editor-status-more');
       if (await more.isVisible()) {
         await more.click();
         await expect(page.locator('.dock-menu')).toContainText('L3 resolvida');
         await page.keyboard.press('Escape');
-      } else await expect(outcome(page)).toContainText('Gravado · +1 −2 · L3 resolvida');
+      } else await expect(outcome(page)).toContainText('Salvo · +1 −2 · L3 resolvida');
       await expect(status).toHaveCSS('height', '28px');
     } finally {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -432,7 +500,7 @@ for (const size of [
     }
   });
 
-test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and saves the newer text after it, a review with no difference says there is nothing new to save, a project moved says so', async ({
+test('the small ones: a Ctrl+S during a save keeps saying "Salvando…" and saves the newer text after it, a review with no difference says there is nothing new to save, a project moved says so', async ({
   page,
 }) => {
   const { root, file, cleanup } = await editing(page);
@@ -450,11 +518,11 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
     await text.press('Control+End');
     await page.keyboard.type('Um.\n');
     await text.press('Control+s');
-    await expect(outcomeText(page)).toHaveText('Gravando…');
+    await expect(outcomeText(page)).toHaveText('Salvando…');
     await page.keyboard.type('Dois.\n');
     await text.press('Control+s');
-    await expect(outcomeText(page)).toHaveText('Gravando…');
-    await expect(outcome(page)).toContainText('Gravado · ');
+    await expect(outcomeText(page)).toHaveText('Salvando…');
+    await expect(outcome(page)).toContainText('Salvo · ');
     expect(saves).toHaveLength(2);
     expect(readFileSync(file, 'utf8')).toBe(`${files['guia.md']}Um.\nDois.\n`);
     await page.unrouteAll();
@@ -468,7 +536,7 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
       .click();
     await text.fill('# Guia\n\nDe fora.\n');
     await text.press('Control+s');
-    await expect(outcomeText(page)).toHaveText('Nada novo a gravar');
+    await expect(outcomeText(page)).toHaveText('Nada novo para salvar');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await text.press('Control+End');
@@ -479,7 +547,7 @@ test('the small ones: a Ctrl+S during a save keeps saying "Gravando…" and save
     expect(await outcome(page).locator('.editor-status-text').getAttribute('title')).toContain(
       'A pasta deste projeto mudou de lugar ou não existe mais. Releia os projetos.',
     );
-    await expect(outcome(page).getByRole('button', { name: 'Permitir e gravar' })).toHaveCount(0);
+    await expect(outcome(page).getByRole('button', { name: 'Permitir e salvar' })).toHaveCount(0);
     renameSync(`${root}-movido`, root);
   } finally {
     await page.unrouteAll({ behavior: 'ignoreErrors' });

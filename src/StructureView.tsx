@@ -1,15 +1,15 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight, CornerLeftUp, Folder } from 'lucide-react';
+import { ChevronDown, ChevronRight, CornerLeftUp, Folder, Link2Off } from 'lucide-react';
 import type { FileNode, Model } from './types';
 import { analyzedExtensions, isCountedFile, isFile, kinds, outsideInventory } from './types';
 import { dirname } from './scopeNavigation';
 import { ItemDecorationsContext } from './itemDecorations';
 import { plural, t, useI18n } from './i18n';
 import { listingCauses, omittedAtLeast } from './partialReading';
-import { ClassIcon } from './fileClasses';
+import { ClassIcon, DeletedFile } from './fileClasses';
 import { joinList } from './observations';
-import { fileTallies, folderBoundary } from './folderMap';
+import { referenceCounts } from './folderMap';
 import './structure.css';
 
 const PAGE = 200;
@@ -172,33 +172,60 @@ export function Count({
   value,
   label,
   title,
+  missing = 0,
+  folder = false,
 }: {
   value: number | null;
+  folder?: boolean;
   label: string;
   title?: string;
+  missing?: number;
 }) {
-  const { formatNumber } = useI18n();
+  const { formatNumber, plural, t } = useI18n();
+  const description = missing
+    ? [label, plural(missing, '{count} missing target', '{count} missing targets')].join(' · ')
+    : label;
   return (
-    <span className={`structure-count${value ? '' : ' is-zero'}`} title={title}>
-      <span aria-hidden="true">{value === null ? '–' : formatNumber(value)}</span>
-      <span className="visually-hidden">{label}</span>
+    <span
+      className={`structure-count${value ? '' : ' is-zero'}`}
+      title={missing || folder ? description : title}
+    >
+      <span aria-hidden="true">
+        {value === null ? '–' : formatNumber(value)}
+        {folder && !missing && value !== null && value > 0 && value < 1000 && (
+          <span className="structure-outside"> {t('outside')}</span>
+        )}
+        {missing > 0 && (
+          <span className={`structure-missing${missing > 9 || (value ?? 0) > 9 ? ' compact' : ''}`}>
+            <span> · {plural(missing, '{count} missing', '{count} missing')}</span>
+            <span>
+              <Link2Off size={12} />
+              {formatNumber(missing)}
+            </span>
+          </span>
+        )}
+      </span>
+      <span className="visually-hidden">{description}</span>
     </span>
   );
 }
 
 export default function StructureView({
+  project,
   model,
   directory,
   highlight,
   onSelect,
 }: {
+  project: string;
   model: Model;
   directory: string;
   highlight?: string;
   onSelect: (id: string) => void;
 }) {
   const { t, plural } = useI18n();
-  const { marker, folderMarker, include } = useContext(ItemDecorationsContext);
+  const { marker, folderMarker, include, git } = useContext(ItemDecorationsContext);
+  const { files: gitFiles, deletions } = git?.get(project) ?? {};
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [limits, setLimits] = useState<Record<string, number>>({});
   const list = useRef<HTMLDivElement>(null);
@@ -219,7 +246,6 @@ export default function StructureView({
       );
     return map;
   }, [model.nodes]);
-  const tallies = fileTallies(model);
   const keptFolders = useMemo(() => {
     if (!include) return null;
     const folders = new Set<string>();
@@ -272,10 +298,10 @@ export default function StructureView({
     const folder = node.kind === 'directory';
     const open = folder && expanded.has(node.path);
     const state = folder ? null : readingState(node);
+    const git = gitFiles?.get(node.path);
     const link = node.kind === 'symlink';
     const reads = !link && (!state || node.analysis === 'partial');
-    const out = tallies.outgoing.get(node.id)?.size || 0,
-      into = tallies.incoming.get(node.id)?.size || 0;
+    const { out, into, missing } = referenceCounts(model, node);
     const entries = folder
       ? (children.get(node.path) || [])
           .filter((child) => child.kind === 'entry')
@@ -320,6 +346,8 @@ export default function StructureView({
             )}
             <button
               className="structure-open"
+              aria-label={git ? `${node.name}, ${git.label}` : undefined}
+              aria-description={git?.description}
               title={`${node.path}${folder && !listing ? ` · ${itemsText}` : ''}`}
               aria-current={highlight === node.id ? 'true' : undefined}
               onClick={() => onSelect(node.id)}
@@ -327,6 +355,11 @@ export default function StructureView({
               {folder ? <Folder size={15} /> : <ClassIcon node={node} size={15} />}
               <span>{node.name}</span>
             </button>
+            {git && (
+              <small className="git-file-status" aria-hidden title={git.description}>
+                {git.label}
+              </small>
+            )}
             {folder &&
               (listing ? (
                 <Listing
@@ -356,48 +389,35 @@ export default function StructureView({
               </>
             )}
           </span>
-          {folder ? (
-            (() => {
-              const edge = folderBoundary(model, node.path);
-              return (
-                <>
-                  <Count
-                    value={edge.out}
-                    label={plural(
-                      edge.out,
-                      'references {count} file outside the folder',
-                      'references {count} files outside the folder',
-                    )}
-                  />
-                  <Count
-                    value={edge.into}
-                    label={plural(
-                      edge.into,
-                      'referenced by {count} file outside the folder',
-                      'referenced by {count} files outside the folder',
-                    )}
-                  />
-                </>
-              );
-            })()
-          ) : (
-            <>
-              <Count
-                value={reads ? out : null}
-                label={
-                  reads
-                    ? plural(out, 'points to {count} file', 'points to {count} files')
-                    : t('points to: {state}', {
-                        state: state?.label ?? t('not followed'),
-                      })
-                }
-              />
-              <Count
-                value={into}
-                label={plural(into, 'referenced by {count} file', 'referenced by {count} files')}
-              />
-            </>
-          )}
+          <Count
+            folder={folder}
+            value={reads ? out : null}
+            missing={reads ? missing : 0}
+            label={
+              folder
+                ? plural(
+                    out,
+                    'references {count} file outside the folder',
+                    'references {count} files outside the folder',
+                  )
+                : reads
+                  ? plural(out, 'points to {count} file', 'points to {count} files')
+                  : t('points to: {state}', { state: state?.label ?? t('not followed') })
+            }
+          />
+          <Count
+            folder={folder}
+            value={into}
+            label={
+              folder
+                ? plural(
+                    into,
+                    'referenced by {count} file outside the folder',
+                    'referenced by {count} files outside the folder',
+                  )
+                : plural(into, 'referenced by {count} file', 'referenced by {count} files')
+            }
+          />
           <span className="structure-marker" data-slot="marker">
             {folder ? folderMarker?.(node) : marker?.(node)}
           </span>
@@ -410,7 +430,21 @@ export default function StructureView({
     const items = (children.get(folder) || []).filter(shown);
     const limit = limits[folder] ?? PAGE;
     const rendered = items.slice(0, limit).map((node) => row(node, depth));
-    if (items.length > limit)
+    const removed = deletions?.get(folder) ?? [];
+    const total = items.length + removed.length;
+    for (const path of removed.slice(0, Math.max(0, limit - items.length))) {
+      rendered.push(
+        <li
+          className="structure-deletion"
+          key={'deleted:' + path}
+          title={path}
+          style={{ paddingLeft: 36 + depth * 18 }}
+        >
+          <DeletedFile name={path.slice(folder.length + 1)} />
+        </li>,
+      );
+    }
+    if (total > limit)
       rendered.push(
         <li key="more">
           <button
@@ -419,8 +453,8 @@ export default function StructureView({
             onClick={() => setLimits((previous) => ({ ...previous, [folder]: limit + PAGE }))}
           >
             {t('Show {count} more · {left} left', {
-              count: Math.min(PAGE, items.length - limit),
-              left: items.length - limit,
+              count: Math.min(PAGE, total - limit),
+              left: total - limit,
             })}
           </button>
         </li>,
@@ -491,7 +525,7 @@ export default function StructureView({
         )}
         {rows(directory, 0)}
       </ul>
-      {!top.length && (
+      {!top.length && !deletions?.has(directory) && (
         <p className="structure-empty">
           {include && children.get(directory)?.length
             ? t('No item of this class filter in this folder.')

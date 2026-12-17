@@ -6,7 +6,8 @@ export type ScopeView = {
   path: string;
   selected: string;
   mode?: ViewMode;
-  folderMap?: true;
+  // A tree selection can keep an ancestor's map open while reading a descendant.
+  folderMap?: true | string;
   contextFolder?: string;
 };
 
@@ -57,6 +58,12 @@ export function viewFolder(model: Model, view: ScopeView): string {
   return path && within(path, view.path) ? path : view.path;
 }
 
+export function mappedItem(folder: string, path: string) {
+  const offset = folder === '/' ? 1 : folder.length + 1;
+  const slash = path.indexOf('/', offset);
+  return slash < 0 ? path : path.slice(0, slash);
+}
+
 export function contextFolder(model: Model, view: ScopeView): string {
   const folders = new Set(
     model.nodes.filter((item) => item.kind === 'directory').map((item) => item.id),
@@ -73,6 +80,15 @@ export function viewFor(path: string, views: ScopeView[]): ScopeView | undefined
   return found;
 }
 
+export function linkedMemoryRoot(model: Model, project: string) {
+  return model.external?.find(
+    (root) =>
+      root.role === 'memory' &&
+      root.harness.includes('claude-code') &&
+      root.linkedTo.includes(project),
+  );
+}
+
 export function visit(
   model: Model | undefined,
   previous: Visit,
@@ -82,10 +98,20 @@ export function visit(
   if (!selected || !model) return { selected, views: [] };
   const roots = model.roots.map((root) => root.path);
   if (!roots.some((root) => within(selected, root))) {
-    const listed = model.nodes.some((node) => node.id === selected && node.listRoot);
+    const listed = model.nodes.find((node) => node.id === selected && node.listRoot);
     const held = listed
       ? (previous.held ?? viewFor(previous.selected, previous.views)?.path)
       : undefined;
+    // The memory card belongs to the project overview, outside any file's focus map.
+    if (held && listed?.listRoot && linkedMemoryRoot(model, held)?.path === listed.listRoot) {
+      const views = previous.views.map(
+        (view): ScopeView =>
+          view.path === held && view.selected !== held && viewMode(model, view) === 'map'
+            ? { path: held, selected: held, mode: 'map' }
+            : view,
+      );
+      return { selected, views, held };
+    }
     return { selected, views: previous.views, ...(held && { held }) };
   }
   const ids = new Set(model.nodes.map((node) => node.id));
@@ -143,8 +169,23 @@ export function withMode(entry: Visit, path: string, mode: ViewMode, folder?: st
     views: entry.views.map((view) => {
       if (view.path !== path) return view;
       const { folderMap: _shown, contextFolder: _opened, ...rest } = view;
-      if (mode === 'context') return { ...rest, mode, ...(folder && { contextFolder: folder }) };
-      return mode === 'map' ? { ...rest, mode, folderMap: true } : { ...rest, mode };
+      // A session can start in a subfolder while the map shows its parent.
+      // A new selection in Context drops that map in visit().
+      const previousMap = typeof view.folderMap === 'string' ? view.folderMap : undefined;
+      if (mode === 'context')
+        return {
+          ...rest,
+          mode,
+          ...(folder && { contextFolder: folder }),
+          ...(previousMap && { folderMap: previousMap }),
+        };
+      return mode === 'map'
+        ? {
+            ...rest,
+            mode,
+            folderMap: folder ?? (view.mode === 'context' ? previousMap : undefined) ?? true,
+          }
+        : { ...rest, mode };
     }),
   };
 }

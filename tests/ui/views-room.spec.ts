@@ -127,9 +127,7 @@ test('a folder map without arrows at the least height of a view: its sentence an
   await page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true }).click();
   await page.setViewportSize({ width: 1512, height: 480 });
   await expect(um.locator('.react-flow__node-file')).toHaveCount(12);
-  await expect(um.locator('.folder-lane')).toHaveText(
-    'Nenhuma referência entre os itens desta pasta.',
-  );
+  await expect(um.locator('.folder-lane')).toHaveText('Sem links entre os itens.');
   await expect(um.locator('.folder-strip')).toHaveCount(0);
   await expect
     .poll(() =>

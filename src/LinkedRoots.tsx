@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState, useContext } from 'react';
+import { ItemDecorationsContext } from './itemDecorations';
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react';
 import { externalLabel } from './context';
 import { ClassIcon } from './fileClasses';
 import { useI18n } from './i18n';
 import { within } from './scopeNavigation';
+import { useWindowHeight } from './layout';
 import type { Model } from './types';
 import './context.css';
 
@@ -17,9 +19,20 @@ export default function LinkedRoots({
   select: (id: string) => void;
 }) {
   const { t } = useI18n();
-  const [shut, setShut] = useState(() => window.innerHeight < 600);
+  const { unsaved } = useContext(ItemDecorationsContext);
+  const short = useWindowHeight() < 600;
+  const [folded, setFolded] = useState({ short: true, tall: false });
+  const size = short ? 'short' : 'tall';
+  const shut = folded[size];
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const chosen = model.nodes.find((node) => node.id === selected);
+  const selectedBase = chosen?.listRoot;
+  useEffect(() => {
+    if (selectedBase)
+      setOpened((previous) =>
+        previous.has(selectedBase) ? previous : new Set(previous).add(selectedBase),
+      );
+  }, [selectedBase]);
   const [last, setLast] = useState('');
   const project =
     model.roots.find((root) => within(selected, root.path)) ??
@@ -30,10 +43,14 @@ export default function LinkedRoots({
     (root) => project && root.linkedTo.includes(project.path),
   );
   if (!project || !linked.length) return null;
-  const files = (base: string) =>
+  const files = (base: string, memory: boolean) =>
     model.nodes
       .filter((node) => node.listRoot === base)
-      .sort((a, b) => a.relative.localeCompare(b.relative));
+      .sort(
+        (a, b) =>
+          (memory && Number(b.name === 'MEMORY.md') - Number(a.name === 'MEMORY.md')) ||
+          a.relative.localeCompare(b.relative),
+      );
   return (
     <section
       className="linked-roots"
@@ -42,7 +59,7 @@ export default function LinkedRoots({
       <button
         className="linked-heading"
         aria-expanded={!shut}
-        onClick={() => setShut((previous) => !previous)}
+        onClick={() => setFolded((previous) => ({ ...previous, [size]: !previous[size] }))}
       >
         {shut ? (
           <ChevronRight size={12} aria-hidden="true" />
@@ -54,7 +71,7 @@ export default function LinkedRoots({
       {!shut && (
         <div className="linked-list">
           {linked.map((root) => {
-            const open = opened.has(root.path) || chosen?.listRoot === root.path;
+            const open = opened.has(root.path);
             const label = externalLabel(root);
             const toggle = () =>
               setOpened((previous) => {
@@ -90,10 +107,13 @@ export default function LinkedRoots({
                   </button>
                 </div>
                 {open &&
-                  files(root.path).map((node) => (
+                  files(root.path, root.role === 'memory').map((node) => (
                     <div key={node.id} className="tree-file-row">
                       <button
                         title={node.path}
+                        aria-description={
+                          unsaved?.has(node.path) ? t('Unsaved draft in this window') : undefined
+                        }
                         aria-current={selected === node.id ? 'true' : undefined}
                         className={`tree-item${selected === node.id ? ' selected' : ''}${node.kind === 'entry' ? ' entry' : ''}`}
                         style={{ paddingLeft: 26 }}
@@ -102,6 +122,13 @@ export default function LinkedRoots({
                         <span className="tree-spacer" />
                         <ClassIcon node={node} />
                         <span>{node.relative}</span>
+                        {unsaved?.has(node.path) && (
+                          <i
+                            aria-hidden
+                            className="draft-dot"
+                            title={t('Unsaved draft in this window')}
+                          />
+                        )}
                       </button>
                     </div>
                   ))}

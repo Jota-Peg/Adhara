@@ -172,7 +172,7 @@ test('Summary: a layout saved while the Summary was a tool of the bottom panel l
   const { close, button } = await open(page);
   await expect(page.locator('.summary-content')).toHaveCount(0);
   await expect(button).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('.dock-tools button[aria-expanded="true"]')).not.toHaveText('Resumo');
+  await expect(page.locator('.dock-tools button[aria-expanded="true"]')).toHaveCount(0);
   await close();
   expect(errors).toEqual([]);
 });
@@ -285,13 +285,23 @@ test('Summary: what the box cuts (the extensions read, the places a folder is re
 
 test.describe('at 749×396', () => {
   test.use({ viewport: { width: 749, height: 396 } });
-  test('Summary: the box fits the window, scrolling inside, and the button keeps only its icon, with its name in the tooltip', async ({
+  test('Summary: the box fits the window and the button keeps its name from 740 px', async ({
     page,
   }) => {
     const { close, button, box } = await open(page);
     await expect(button).toHaveAccessibleName('Resumo');
-    await expect(button).toHaveAttribute('title', 'Resumo');
-    await expect(button.locator('span')).toBeHidden();
+    await expect(button).toHaveAttribute('data-action-hint', 'Resumo');
+    const icon = button.locator('svg');
+    await expect(button).toHaveText('');
+    for (const width of [739, 740, 749]) {
+      await page.setViewportSize({ width, height: 396 });
+      await expect(button).toHaveAccessibleName('Resumo');
+      await expect(icon).toBeVisible();
+      await button.hover();
+      await expect(page.getByRole('tooltip')).toHaveText('Resumo');
+      await page.mouse.move(2, 200);
+      await expect(button).toBeInViewport({ ratio: 1 });
+    }
     await button.click();
     await expect(box).toBeVisible();
     const frame = (await box.boundingBox())!;

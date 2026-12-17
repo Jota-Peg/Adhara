@@ -67,6 +67,7 @@ html[data-theme] .summary-heading {
   line-height: 14px;
 }
 html .summary-heading > span:first-child {
+  overflow-wrap: anywhere;
   flex: 1 1 auto;
   min-width: 0;
 }

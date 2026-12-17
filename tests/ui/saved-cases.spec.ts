@@ -76,19 +76,19 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await add(page, a);
     await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
-    await page.getByRole('button', { name: 'Anotações', exact: true }).click();
+    await page.getByRole('tab', { name: 'Anotações', exact: true }).click();
     await page.getByLabel('Anotação do arquivo').fill('Anotação salva do caso A');
     await page.getByRole('button', { name: 'Salvar anotação' }).click();
     await expect(page.locator('.save-status')).toHaveText('');
     await page.getByLabel('Anotação do arquivo').fill('Rascunho do caso A');
     const rootA = page.locator('.root-section').filter({
-      has: page.getByRole('button', { name: 'Voltar ao projeto caso-a', exact: true }),
+      has: page.getByRole('button', { name: 'Ir para o projeto caso-a', exact: true }),
     });
     await page.getByRole('button', { name: 'Recolher projeto caso-a', exact: true }).click();
     await expect(rootA.locator('.tree-item')).toHaveCount(0);
     await expect(rootA.locator('.root-meta')).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath('saved-cases-collapsed.png') });
-    await page.getByRole('button', { name: 'Voltar ao projeto caso-a', exact: true }).click();
+    await page.getByRole('button', { name: 'Ir para o projeto caso-a', exact: true }).click();
     await expect(rootA.locator('.tree-item')).toHaveCount(0);
     await add(page, b);
     await expect(page.locator('.root-section')).toHaveCount(2);
@@ -106,7 +106,7 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await expect(rootA.locator('.tree-item')).toHaveCount(0);
     await expect(page.locator('.map-workspace')).not.toContainText(b);
     await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
-    await page.getByRole('button', { name: 'Anotações', exact: true }).click();
+    await page.getByRole('tab', { name: 'Anotações', exact: true }).click();
     await expect(page.getByLabel('Anotação do arquivo')).toHaveValue('Rascunho do caso A');
     expect((await api(page, 'workspace')).notes[join(a, 'AGENTS.md')]).toBe(
       'Anotação salva do caso A',
@@ -121,7 +121,7 @@ test('saved cases: collapse, add, close, replace, notes, drafts and reload', asy
     await expect(rootA.locator('.tree-item')).toHaveCount(0);
     await page.getByRole('button', { name: 'Expandir projeto caso-a', exact: true }).click();
     await rootA.locator('.tree-item').filter({ hasText: 'AGENTS.md' }).click();
-    await page.getByRole('button', { name: 'Anotações', exact: true }).click();
+    await page.getByRole('tab', { name: 'Anotações', exact: true }).click();
     await expect(page.getByLabel('Anotação do arquivo')).toHaveValue('Rascunho do caso A');
     await choose(page, b);
     await page.getByRole('button', { name: 'Abrir', exact: true }).click();
@@ -179,19 +179,19 @@ test('saved cases: unavailable directories, forget, theme and compact dialog', a
       .toBe(true);
     await page
       .getByRole('button', {
-        name: 'Excluir o projeto caso-indisponivel do aplicativo…',
+        name: 'Remover o projeto caso-indisponivel do aplicativo…',
         exact: true,
       })
       .click();
     const confirm = page.getByRole('dialog', {
-      name: 'Excluir caso-indisponivel do aplicativo?',
+      name: 'Remover caso-indisponivel do aplicativo?',
       exact: true,
     });
     await expect(confirm).toContainText('A leitura salva');
     await expect(confirm).toContainText('são apagadas');
     await expect(confirm.getByRole('checkbox')).not.toBeChecked();
     await expect(confirm).toBeInViewport({ ratio: 1 });
-    await confirm.getByRole('button', { name: 'Excluir projeto', exact: true }).click();
+    await confirm.getByRole('button', { name: 'Remover projeto', exact: true }).click();
     await expect(choice).toHaveCount(0);
     const state = await api(page, 'workspace');
     expect(state.notes[join(path, 'AGENTS.md')]).toBe('Preservar mesmo ao esquecer');

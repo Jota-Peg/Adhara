@@ -94,7 +94,7 @@ test('model resolution: root-relative and unique-name references are shown on th
   await page.getByLabel('Buscar arquivos').fill('policies/sla');
   await page.locator('.search-results button', { hasText: 'policies/sla.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('sla.md');
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.relation-heading').nth(1)).toContainText('Quem aponta para ele');
   await expect(page.locator('.relation-heading').nth(1).locator('.count')).toHaveText(
     '2 arquivos · 2 relações',
@@ -125,7 +125,7 @@ test('model resolution: root-relative and unique-name references are shown on th
 
   await page.getByLabel('Limpar busca').click();
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const outgoing = page.locator('.relation-list').first();
   await expect(
     outgoing.locator('.relation-row', { hasText: 'run.md' }).locator('.declared-mark'),
@@ -142,7 +142,7 @@ test('model resolution: root-relative and unique-name references are shown on th
     .click();
   await expect(page.locator('.evidence-item .declared-note')).toContainText('Gerado na execução');
   await expect(page.locator('.evidence-item .declared-note')).toContainText('workspace/');
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await outgoing
     .locator('.relation-row', { hasText: 'run.md' })
     .locator('.relation-target')
@@ -189,7 +189,7 @@ test('model resolution: a target found by unique suffix in another project says 
   await page.getByLabel('Buscar arquivos').fill('scripts/deploy');
   await page.locator('.search-results button', { hasText: 'deploy.sh' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('deploy.sh');
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const row = page
     .locator('.relation-list')
     .last()
@@ -240,11 +240,11 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   await expect(auditRows(page)).toHaveCount(8);
   await showAudit(page, 'Informativos', 'unreachable');
   await expect(page.getByLabel('Tipo de observação').locator('option:checked')).toHaveText(
-    'Sem caminho por referência explícita (5)',
+    'Os links não chegam a este arquivo (5)',
   );
   await expect(auditRows(page)).toHaveCount(5);
 
-  await expect(page.locator('.audit-type-meaning')).toHaveText(
+  await expect(page.locator('.audit-choices .help-hint')).toHaveAccessibleDescription(
     observationCodes.unreachable.meaning,
   );
   const reach = page.locator('.audit-counting');
@@ -254,7 +254,7 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   const orphan = auditRow(page, 'órfão').filter({
     has: page.locator('.file-observation-line[aria-label="Abrir notes/orphan.md"]'),
   });
-  await expect(orphan.locator('.file-observation-text')).toHaveText('órfão');
+  await expect(orphan.locator('.file-observation-text')).toHaveText('órfão · não recebe links');
   await expect(
     auditFiles(page).filter({ hasText: 'archive/a.md' }).locator('.file-observation-text'),
   ).toHaveText('só 1 arquivo sem caminho o cita');
@@ -264,7 +264,7 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
   for (const theme of ['dark', 'light']) {
     for (const selector of [
       '.audit-level',
-      '.audit-type-meaning',
+      '.audit-choices .help-hint',
       '.audit-counting',
       '.audit-scope > summary',
       '.audit-scope li .audit-tag',
@@ -328,7 +328,7 @@ test('audit panel: filter totals, unreachable candidates, ambiguity candidates, 
       .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value)),
   ).toEqual(['', 'cycle', 'repeated-reference']);
   await expect(page.locator('.audit-line.signal')).toHaveCount(3);
-  await expect(page.locator('.audit-type-meaning')).toHaveCount(0);
+  await expect(page.locator('.audit-choices .help-hint')).toHaveCount(0);
   await expect(page.locator('.audit-line.signal > svg')).toHaveCount(0);
   await expect(auditTab(page, 'Todas')).toHaveText('Todas 8');
   await signalType.selectOption('cycle');

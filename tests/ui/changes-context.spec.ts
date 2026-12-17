@@ -26,7 +26,7 @@ test('changes context: another open project leaves relations and observations no
   try {
     await open(first);
     await page.goto('/');
-    const tool = page.getByRole('button', { name: 'Alterações', exact: true });
+    const tool = page.getByRole('button', { name: 'Comparar leituras', exact: true });
     await expect(tool.locator('.dock-count')).toHaveCount(0);
     await tool.click();
     const panel = page.locator('.tool-panel');
@@ -36,18 +36,19 @@ test('changes context: another open project leaves relations and observations no
     await open(second);
     await page.reload();
     await expect(tool.locator('.dock-count')).toHaveCount(0);
-    await expect(tool).toHaveAttribute('title', /não comparadas/);
+    await expect(tool).toHaveAttribute('data-action-hint', /não comparadas/);
     if ((await tool.getAttribute('aria-expanded')) !== 'true') await tool.click();
     const note = page.locator('.changes-context');
     await expect(note).toHaveText(
-      'Relações e observações de primeiro não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a leitura salva.',
+      'Relações e observações de primeiro não comparadas: abra os mesmos projetos na ordem da leitura salva.',
     );
     expect(await readable(note.locator('span'))).toBeGreaterThanOrEqual(4.5);
     expect(await note.evaluate((element) => getComputedStyle(element).color)).not.toBe(
       await toneColor(page, 'warning'),
     );
     await expect(panel).not.toContainText('Nenhuma alteração.');
-    await expect(page.locator('.changes-section[aria-label="Relações"] h3')).toHaveText('Relações');
+    await expect(page.locator('.changes-section[aria-label="Relações"]')).toHaveCount(0);
+    await expect(page.locator('.changes-section[aria-label="Observações"]')).toHaveCount(0);
     await expect(page.locator('.changes-section[aria-label="Arquivos"] h3')).toContainText(
       'nenhuma alteração',
     );
@@ -83,7 +84,7 @@ test('changes context: two projects opened in the same second still offer the ba
         200,
       );
     await page.goto('/');
-    const tool = page.getByRole('button', { name: 'Alterações', exact: true });
+    const tool = page.getByRole('button', { name: 'Comparar leituras', exact: true });
     if ((await tool.getAttribute('aria-expanded')) !== 'true') await tool.click();
     await expect(page.locator('.changes-context')).toHaveCount(1);
     const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });

@@ -1,0 +1,632 @@
+html .modal:has(> :is(.file-deletion, .commit-body)) h2,
+.file-deletion code,
+.commit-body code,
+.commit-heading strong {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.file-deletion code,
+.commit-body code {
+  font: var(--fs-ui) / 1.5 var(--font-mono);
+}
+.confirm-body.file-deletion {
+  min-height: 0;
+  overflow-y: auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+}
+.file-deletion > code {
+  overflow-wrap: anywhere;
+}
+.file-deletion .impact-source {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.file-deletion .impact-source > span {
+  flex: none;
+  font-size: var(--fs-meta);
+}
+.file-deletion .file-impact code {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-impact {
+  color: var(--tone-warning);
+}
+html[data-theme] .commit-heading .commit-scope {
+  margin-left: auto;
+  flex: none;
+  min-height: 24px;
+  padding: 2px 4px;
+  font-size: var(--fs-meta);
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+}
+.commit-scope-summary {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+html[data-theme] .commit-heading .commit-scope-summary + .commit-scope {
+  margin-left: 0;
+}
+.commit-scope-summary,
+.commit-scope-details {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.commit-body {
+  display: grid;
+  gap: 12px;
+  padding: 0 25px;
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+}
+.commit-body:has(.commit-message) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.commit-body:has(.commit-message) > :not(.commit-files) {
+  flex: none;
+}
+.commit-body .commit-files.confirm-option:has(> .commit-row:only-child) {
+  flex-shrink: 0;
+}
+.commit-body .commit-files.confirm-option:has(> .commit-row + .commit-row) {
+  min-height: 76px;
+}
+.modal:has(.commit-selection) > :is(.modal-head, .modal-footer) {
+  flex: none;
+}
+.commit-heading,
+.commit-files label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.commit-heading {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.commit-heading strong {
+  color: var(--accent);
+  flex: none;
+  max-width: 40%;
+}
+.commit-files {
+  border-block: 1px solid var(--line);
+  max-height: min(34vh, 300px);
+  overflow-y: auto;
+}
+.commit-files label {
+  min-height: 32px;
+  padding: 5px 6px;
+}
+.commit-receipt {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.commit-receipt > strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.commit-receipt > strong svg {
+  flex: none;
+}
+.commit-receipt .commit-files {
+  margin-top: 5px;
+}
+.commit-receipt .commit-row {
+  min-height: 32px;
+}
+.commit-receipt .commit-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.commit-id .text-button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+.commit-receipt .commit-hash {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  user-select: all;
+}
+.commit-files .commit-row:has(label):is(:hover, :focus-within, :has(:checked)) {
+  background: var(--scope-soft);
+}
+.commit-selection {
+  min-width: 0;
+}
+.commit-selection code {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font: var(--fs-meta) / 1.4 var(--font-mono);
+}
+.commit-selection + div {
+  flex: none;
+}
+@media (max-width: 540px) {
+  html .modal-footer:has(.commit-selection) {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .commit-selection {
+    max-width: 100%;
+  }
+  .commit-selection + div {
+    margin-left: auto;
+  }
+}
+.commit-files code {
+  flex: 1;
+  min-width: 0;
+}
+.commit-files span {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.commit-impact {
+  min-width: 0;
+  border-left: 2px solid var(--tone-warning);
+  padding-left: 10px;
+  color: var(--tone-warning);
+  font-size: var(--fs-meta);
+}
+.commit-impact > div {
+  max-height: 72px;
+  overflow-y: auto;
+}
+.commit-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-block: 2px;
+  color: var(--text);
+}
+.commit-link > span {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+html[data-theme] .commit-link button {
+  flex: none;
+  min-height: 24px;
+  padding: 2px 7px;
+  font-size: inherit;
+}
+html[data-theme] .commit-impact > .commit-link > button {
+  max-width: 55%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.commit-message {
+  display: grid;
+  gap: 5px;
+}
+.commit-message textarea {
+  font: inherit;
+  padding: 7px 10px;
+  resize: vertical;
+  min-height: 48px;
+}
+.commit-message textarea:focus-visible {
+  outline-offset: -2px;
+}
+
+html .modal:has(> :is(.file-deletion, .commit-body)) .modal-head > div {
+  min-width: 0;
+}
+.commit-body .error,
+.file-deletion .error,
+.file-impact {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 850px), (max-height: 550px) {
+  .file-deletion,
+  .commit-body {
+    padding-inline: 15px;
+  }
+  .commit-body {
+    gap: 6px;
+  }
+  .commit-files {
+    max-height: 25vh;
+  }
+  html .modal:has(> :is(.file-deletion, .commit-body)) .modal-head {
+    padding: 12px 15px 6px;
+  }
+  html .modal:has(> :is(.file-deletion, .commit-body)) .modal-footer {
+    padding: 12px 15px;
+  }
+}
+
+.commit-heading strong,
+.commit-row,
+.project-git {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.commit-heading svg {
+  flex: none;
+}
+.commit-row label {
+  flex: 1;
+  min-width: 0;
+}
+.commit-row {
+  padding-right: 5px;
+}
+html .commit-row .commit-preview {
+  flex: none;
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+  min-height: 26px;
+  padding: 4px 7px;
+}
+.commit-body.commit-comparison {
+  grid-template-columns: clamp(155px, 28%, 230px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: min(51vh, 410px);
+  min-height: 0;
+}
+.commit-diff-files,
+.commit-diff {
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.commit-diff-files {
+  border-right: 1px solid var(--line);
+  padding-right: 6px;
+}
+html[data-theme] .commit-diff-files button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 9px;
+  border: none;
+  text-align: left;
+  justify-content: stretch;
+  background: transparent;
+  color: var(--text);
+  white-space: normal;
+  outline-offset: -2px;
+}
+html[data-theme] .commit-diff-files button:hover,
+html[data-theme] .commit-diff-files button[aria-pressed='true'] {
+  background: var(--scope-soft);
+}
+.commit-diff-files button[aria-pressed='true'] code {
+  color: var(--accent);
+}
+.commit-diff-files small {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.commit-diff > :is(code, strong) {
+  display: block;
+  margin-bottom: 6px;
+}
+.commit-diff .diff-list {
+  margin-bottom: 10px;
+}
+@media (max-width: 540px) {
+  .commit-body.commit-comparison {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(60px, 30%) minmax(0, 1fr);
+  }
+  .commit-diff-files {
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+.project-overview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.project-overview button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.project-git {
+  color: var(--muted);
+  font-size: var(--fs-ui);
+}
+.project-git button {
+  color: var(--accent);
+}
+
+html .app-shell > .bar-notices.deletion-notice {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--scope-soft);
+}
+html .bar-notices.deletion-notice .action-notice {
+  width: 100%;
+  padding: 0 4px;
+  gap: 4px 8px;
+  border: 0;
+}
+
+html[data-theme] .app-footer .git-unavailable,
+html[data-theme] .app-footer .git-unavailable:hover {
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  cursor: help;
+  position: relative;
+  overflow: visible;
+}
+.git-unavailable [role='tooltip'] {
+  display: block;
+  text-align: left;
+  line-height: 1.45;
+  position: absolute;
+  z-index: 15;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(38vw, 212px);
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html[data-theme] .app-footer .git-unavailable:focus-visible {
+  outline-offset: -2px;
+}
+.git-unavailable [role='tooltip'] > span {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+}
+html[data-theme] .app-footer .git-unavailable[aria-expanded='true'] {
+  color: var(--text);
+  background: var(--scope-soft);
+}
+
+html .action-notice .icon-button {
+  margin-left: auto;
+}
+.menu-description,
+.menu-hint {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.menu-hint {
+  margin-left: auto;
+}
+@media (min-width: 600px) {
+  .commit-heading {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+  .commit-heading strong {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .commit-heading .commit-scope-summary {
+    min-width: 0;
+  }
+  .commit-heading > button {
+    flex: none;
+  }
+}
+html .commit-heading .last-commit {
+  flex: none;
+  padding-inline: 8px;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--accent);
+}
+html .commit-body .diff-range {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  background: var(--scope-soft);
+  padding: 4px 9px;
+  font-size: var(--fs-meta);
+}
+@media (max-width: 599px) {
+  html .app-shell .main-layout {
+    position: relative;
+  }
+  html .app-shell .main-layout > .main-pane[inert] {
+    visibility: hidden;
+  }
+  html .app-shell .main-layout > .inspector {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    z-index: 3;
+    animation: none;
+  }
+  html .app-shell .main-layout > .inspector.is-leaving {
+    display: none;
+  }
+}
+
+@media (max-width: 469px) {
+  html .bar-notices.deletion-notice .action-notice {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+}
+html .tool-panel > .action-notice {
+  order: 1;
+  position: relative;
+  flex: none;
+  max-width: none;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin: 0 8px 5px;
+  padding: 4px 6px;
+}
+html .tool-panel > .action-notice > span {
+  width: 100%;
+  padding-right: 24px;
+  line-height: 18px;
+}
+html .tool-panel > .action-notice .icon-button {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+}
+html .tool-panel > .action-notice button:not(.icon-button) {
+  margin-left: 0;
+  max-width: 62%;
+}
+html[data-theme] .action-notice button.deleted-parent {
+  display: inline-block;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  padding: 0;
+  max-width: 15ch;
+  min-height: 0;
+  font-size: inherit;
+  vertical-align: bottom;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-theme] .action-notice > button:not(.icon-button) {
+  border: 1px solid var(--button-border);
+  background: var(--button-plate);
+  color: var(--button-text);
+}
+html[data-theme] .action-notice > button:not(.icon-button):hover {
+  border-color: var(--muted);
+}
+html .action-notice .open-broken {
+  max-width: min(42vw, 300px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.commit-scope-details {
+  display: grid;
+  gap: 4px;
+  border-left: 2px solid var(--line);
+  padding-left: 10px;
+}
+.commit-files .staged-action {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+.commit-body .diff-added {
+  background: color-mix(in srgb, var(--mark-added) 11%, transparent);
+}
+.commit-body .diff-removed {
+  background: color-mix(in srgb, var(--mark-removed) 11%, transparent);
+}
+html .commit-body .diff-list .source-code .diff-range > span {
+  width: auto;
+  padding-right: 0;
+  font: var(--fs-meta) / 1.4 var(--font-mono);
+}
+html .commit-body .diff-list .source-code .diff-range > span:first-child {
+  flex: 1;
+  text-align: left;
+  font-family: inherit;
+}
+.commit-body .diff-range .added {
+  color: var(--mark-added);
+}
+.commit-body .diff-range .removed {
+  color: var(--mark-removed);
+}
+
+@media (min-width: 700px) and (max-height: 500px) {
+  html .modal:has(.commit-selection) .modal-head {
+    padding-block: 6px 2px;
+  }
+  html .modal:has(.commit-selection) .modal-footer {
+    padding-block: 7px;
+  }
+  .commit-body:has(.commit-message) {
+    gap: 5px;
+  }
+  .commit-body:has(.commit-message):has(.commit-scope-details) {
+    gap: 4px;
+    line-height: 1.35;
+  }
+  .commit-files.confirm-option {
+    max-height: max(106px, 25vh);
+  }
+  .commit-files .commit-row label {
+    min-height: 28px;
+    padding-block: 2px;
+  }
+  .commit-message {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+  .commit-message textarea {
+    min-height: 42px;
+    padding-block: 4px;
+  }
+}
+
+@media (max-width: 540px) {
+  .modal-shade:has(.commit-selection, .file-deletion, .commit-receipt) {
+    padding: 10px;
+  }
+  .modal:has(.commit-selection, .file-deletion) {
+    max-height: calc(100dvh - 20px);
+  }
+  .commit-files {
+    max-height: min(35vh, 280px);
+  }
+  html .modal:has(> .commit-body) .modal-footer {
+    padding-block: 8px;
+  }
+  .commit-message textarea {
+    padding-block: 5px;
+    min-height: 42px;
+  }
+  .commit-files .commit-row label {
+    padding-block: 3px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 2px 6px;
+  }
+  .commit-files .commit-row label > span {
+    grid-column: 2;
+  }
+}

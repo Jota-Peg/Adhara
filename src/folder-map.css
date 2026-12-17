@@ -1,4 +1,5 @@
 .contextual-canvas .file-tile.item-tile {
+  container-type: inline-size;
   height: 100%;
   overflow: hidden;
 }
@@ -13,11 +14,68 @@
   .tile-name {
   padding-top: 7px;
 }
+@container (max-width: 165px) {
+  .contextual-canvas .item-tile .tile-name {
+    gap: 4px;
+    padding-inline: 7px;
+  }
+}
 .contextual-canvas .item-tile .tile-name svg {
   flex-shrink: 0;
 }
 .contextual-canvas .item-tile .tile-name strong {
   min-width: 0;
+}
+.contextual-canvas .card-focus-cue {
+  display: none;
+  color: var(--accent);
+}
+.contextual-canvas
+  .react-flow__node-file:where(
+    .folder-map[data-pointing] :hover,
+    :focus-visible,
+    :has(.card-action:focus-visible)
+  )
+  .tile-name:has(.card-focus-cue):where(:not(:has(.tile-kind:hover)))
+  > svg:first-child {
+  display: none;
+}
+.contextual-canvas
+  .react-flow__node-file:where(
+    .folder-map[data-pointing] :hover,
+    :focus-visible,
+    :has(.card-action:focus-visible)
+  )
+  .tile-name:where(:not(:has(.tile-kind:hover)))
+  > .card-focus-cue {
+  display: block;
+}
+.contextual-canvas .item-tile:has(> .inspected-child) .tile-name {
+  padding: 2px 7px 0;
+  gap: 5px;
+  line-height: 17px;
+}
+.contextual-canvas .inspected-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 7px 1px 10px;
+  color: var(--accent);
+  font-size: var(--fs-ui);
+  line-height: 15px;
+}
+.contextual-canvas .inspected-child svg {
+  flex: none;
+}
+.contextual-canvas .inspected-child bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contextual-canvas .file-tile.item-tile > .inspected-child + .tile-foot {
+  padding-block: 0;
+  min-height: 19px;
 }
 .contextual-canvas .item-tile .tile-name .tile-kind {
   margin-left: auto;
@@ -26,6 +84,75 @@
 .contextual-canvas .item-tile .tile-foot {
   gap: 8px;
   padding: 5px 12px;
+}
+.contextual-canvas .file-tile .missing-count > [aria-hidden] {
+  display: none;
+}
+@container (max-width: 190px) {
+  .contextual-canvas
+    .file-tile.item-tile
+    .tile-foot:has(.missing-count)
+    > .tile-inspect
+    + .item-facts {
+    display: none;
+  }
+  .contextual-canvas .file-tile.item-tile .tile-foot {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .contextual-canvas .item-tile .tile-foot > span:last-child {
+    gap: 3px;
+  }
+}
+.contextual-canvas .file-tile .missing-count > [aria-hidden] {
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+}
+.contextual-canvas .tile-inspect ~ span .missing-count > span:first-child {
+  display: none;
+}
+.contextual-canvas .tile-inspect ~ span .missing-count > [aria-hidden] {
+  display: inline-flex;
+}
+@container (max-width: 135px) {
+  .contextual-canvas .item-tile .tile-name:has(.tile-kind) > svg {
+    display: none;
+  }
+  .contextual-canvas .item-tile .tile-name strong {
+    font-size: var(--fs-ui);
+  }
+}
+@container (max-width: 155px) {
+  .contextual-canvas .item-tile .missing-count > span:first-child {
+    display: none;
+  }
+  .contextual-canvas .item-tile .missing-count > [aria-hidden] {
+    display: inline-flex;
+  }
+  .contextual-canvas .item-tile .missing-count {
+    margin-inline-start: 3px;
+  }
+}
+@container (max-width: 135px) {
+  .contextual-canvas .file-tile.item-tile .tile-foot:has(.missing-count) {
+    gap: 2px;
+    padding-inline: 3px;
+  }
+  .contextual-canvas .item-tile .tile-foot:has(.missing-count) > span:last-child {
+    gap: 1px;
+    word-spacing: -2px;
+  }
+  .contextual-canvas .item-tile .tile-foot:has(.missing-count) i {
+    display: none;
+  }
+}
+.contextual-canvas .item-tile .tile-foot[hidden] {
+  display: none;
+}
+.contextual-canvas .item-tile:has(> .tile-foot[hidden]) .tile-name {
+  flex: 1;
+  padding-block: 0;
 }
 .contextual-canvas .item-tile .item-facts {
   min-width: 0;
@@ -58,9 +185,12 @@
   cursor: default;
 }
 .contextual-canvas .folder-lane {
+  display: block;
   color: var(--muted);
   font-size: var(--fs-meta);
-  white-space: nowrap;
+  line-height: 1.24;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .contextual-canvas .react-flow__node-room {
@@ -76,6 +206,22 @@
 .contextual-canvas .react-flow__node-rule {
   pointer-events: none;
   cursor: default;
+}
+.folder-loose-heading {
+  display: flex;
+  align-items: center;
+  padding-top: 8px;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  height: 100%;
+}
+.folder-loose-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
 }
 .contextual-canvas .folder-loose-rule {
   display: block;
@@ -101,8 +247,12 @@
 .contextual-canvas.folder-map .react-flow__edge {
   transition: opacity 120ms ease-out;
 }
+/* Preserve the other routes when one arrow or card is highlighted. */
+:root[data-theme='light'] .contextual-canvas.folder-map {
+  --edge-color: #415f83;
+}
 .contextual-canvas.folder-map .react-flow__edge.faded {
-  opacity: 0.16;
+  opacity: 0.74;
 }
 
 .contextual-canvas .relation-bundle.folder-arrow-count {
@@ -133,6 +283,7 @@
 }
 
 .contextual-canvas .file-tile.outside-box {
+  container-type: inline-size;
   height: 100%;
   padding: 10px 0;
   overflow: hidden;
@@ -142,6 +293,14 @@
   align-items: center;
   height: 24px;
   padding: 0 12px;
+}
+@container (width < 180px) {
+  .contextual-canvas .outside-box .tile-name {
+    padding-inline: 7px;
+  }
+  .contextual-canvas .outside-box .tile-name strong {
+    font-size: var(--fs-ui);
+  }
 }
 html[data-theme] .contextual-canvas .outside-box .outside-group,
 html[data-theme] .contextual-canvas .outside-box .inbound-group {
@@ -225,4 +384,341 @@ html[data-theme] .contextual-canvas .outside-box .inbound-group:hover {
   height: auto;
   color: var(--text);
   text-align: left;
+}
+
+.folder-rows {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.folder-rows h3 {
+  margin: 10px 0 4px;
+  color: var(--text);
+  font-size: var(--fs-ui);
+}
+.folder-rows h3 span,
+.folder-row small {
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  color: var(--muted);
+}
+html[data-theme] .folder-rows .folder-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--row);
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  text-align: left;
+  font-size: var(--fs-ui);
+}
+html[data-theme] .folder-rows .folder-reference {
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
+}
+.folder-row bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.folder-reference svg,
+.folder-reference bdi:last-child {
+  color: var(--muted);
+}
+html[data-theme] .folder-rows .folder-row:is(:hover, :focus-visible) {
+  background: var(--scope-soft);
+  color: var(--accent);
+}
+
+.contextual-canvas .file-tile.memory-box {
+  height: 100%;
+  container-type: inline-size;
+  overflow: hidden;
+}
+html[data-theme] .memory-box button {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  outline-offset: -2px;
+}
+html[data-theme] .memory-box button:hover {
+  color: var(--accent);
+}
+html[data-theme] .memory-box button[aria-current] {
+  background: var(--scope-soft);
+  color: var(--accent);
+}
+.memory-header {
+  flex: none;
+  height: 52px;
+  padding: 0 12px;
+  display: grid;
+  grid-template-rows: 28px 20px;
+}
+.memory-header:has(.memory-preview) {
+  height: 100%;
+  grid-template-rows: 20px 16px 18px;
+  padding-inline: 8px;
+}
+.memory-preview {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+html[data-theme] .memory-preview button {
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  height: 18px;
+  gap: 0;
+  font-size: var(--fs-meta);
+  color: var(--accent);
+  align-items: center;
+}
+.memory-preview button + button::before {
+  content: '·';
+  color: var(--muted);
+  margin-right: 4px;
+}
+.memory-preview bdi {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.memory-preview button:hover bdi {
+  text-decoration: underline;
+}
+html[data-theme] .memory-box .memory-heading {
+  padding: 4px 0 0;
+}
+.memory-heading .tile-name {
+  width: 100%;
+}
+.memory-subtitle,
+.memory-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+html[data-theme] .memory-box .memory-subtitle {
+  gap: 4px;
+  padding: 0;
+  justify-content: flex-start;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.memory-subtitle > svg:last-child {
+  margin-inline-start: auto;
+}
+.memory-details {
+  min-height: 0;
+  overflow-y: auto;
+}
+.memory-details .memory-name,
+.memory-details .memory-leaf-name {
+  overflow-wrap: anywhere;
+}
+.memory-details .memory-leaf-name {
+  font-family: var(--font-mono);
+  margin-top: 4px;
+}
+.memory-details summary {
+  margin-top: 8px;
+  color: var(--accent);
+  cursor: pointer;
+  line-height: 26px;
+}
+.memory-details code {
+  display: block;
+  margin-block: 4px;
+  font: var(--fs-ui) / 1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+}
+.memory-location {
+  margin-inline-start: auto;
+  font-size: var(--fs-meta);
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+@container (205px <= width < 230px) {
+  .memory-subtitle:has(.memory-location) > svg:last-child {
+    display: none;
+  }
+}
+@container (width < 205px) {
+  .memory-location {
+    display: none;
+  }
+}
+.memory-subtitle > svg {
+  flex: none;
+  color: var(--kind-memory);
+}
+.memory-subtitle > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.memory-header:has(.memory-modes) {
+  height: 66px;
+  grid-template-rows: 25px 18px 23px;
+}
+.memory-modes {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  gap: 4px;
+}
+html[data-theme] .memory-box .memory-modes button {
+  justify-content: center;
+  padding: 0;
+  border-bottom: 2px solid transparent;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+html[data-theme] .memory-box .memory-modes button:hover,
+html[data-theme] .memory-box .memory-modes button[aria-pressed='true'] {
+  color: var(--accent);
+  border-bottom-color: currentColor;
+}
+.memory-pair {
+  padding: 0 6px;
+  gap: 3px;
+}
+html[data-theme] .memory-box .memory-pair button {
+  width: auto;
+  min-width: 0;
+  padding: 0 2px;
+  text-decoration: underline;
+  font-size: var(--fs-meta);
+  color: var(--accent);
+}
+.memory-box .tile-name {
+  padding: 0;
+  align-items: center;
+  gap: 6px;
+}
+.memory-box .tile-name > span {
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.memory-box svg {
+  flex: none;
+}
+.memory-leaves {
+  position: relative;
+  padding: 2px 0;
+  border-top: 1px solid var(--line);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+html[data-theme] .memory-leaves button,
+.memory-leaves p {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: var(--fs-ui);
+}
+.memory-leaves button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.memory-leaf {
+  display: flex;
+}
+.memory-leaf > button:first-child {
+  min-width: 0;
+  flex: 1;
+}
+/* Keep the path readable first. A long heading gets the remaining space. */
+html[data-theme] .memory-leaf button:first-child:has(.memory-title) {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);
+}
+.memory-leaf .memory-title {
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  min-width: 0;
+  max-width: 100%;
+}
+.memory-leaf:has(.memory-reopen) .memory-title {
+  display: none;
+}
+html[data-theme] .memory-leaf .memory-reopen {
+  flex: none;
+  width: auto;
+  padding-left: 0;
+  background: var(--scope-soft);
+  font-size: var(--fs-meta);
+  text-decoration: underline;
+  color: var(--accent);
+}
+.memory-leaves svg,
+.memory-leaves p {
+  color: var(--muted);
+}
+
+@container (width < 240px) {
+  html[data-theme] .memory-leaf button {
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  html[data-theme] .memory-header:has(.memory-modes) + .memory-leaves button {
+    height: 22px;
+  }
+  .memory-box .tile-name strong {
+    font-size: var(--fs-ui);
+  }
+  .memory-box .tile-name > svg:first-child {
+    display: none;
+  }
+}
+@container (width < 202px) {
+  .memory-header {
+    padding-inline: 6px;
+  }
+  .memory-box .memory-modes {
+    grid-template-columns: auto auto;
+    gap: 2px;
+  }
+  .memory-box .tile-name {
+    gap: 2px;
+  }
+  .memory-box .tile-name strong {
+    font-size: var(--fs-meta);
+  }
+  html[data-theme] .memory-leaf button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+
+.contextual-canvas .file-tile .missing-count,
+.contextual-canvas .broken-links .outside-kind,
+.contextual-canvas .broken-links .tile-name strong {
+  color: var(--tone-problem);
+}
+html[data-theme] .contextual-canvas .file-tile.outside-box.broken-links {
+  background: color-mix(in srgb, var(--tone-problem) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--tone-problem) 48%, var(--line));
 }

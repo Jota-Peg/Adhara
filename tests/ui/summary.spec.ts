@@ -111,7 +111,15 @@ test('Summary: the lab (a partial scan) has "Leitura parcial" in the bar, and th
   expect(await colorOf(partial)).toBe(await toneColor(page, 'warning'));
   const bar = page.locator('.app-footer');
   await expect(bar.locator('.status-bar')).not.toContainText(/\d/);
-  for (const gone of ['Pronto', 'Somente leitura', 'projetos', 'relações', 'citados', 'lidos'])
+  await expect(bar.locator('.tool-scope')).toHaveText('Todos os projetos');
+  for (const gone of [
+    'Pronto',
+    'Somente leitura',
+    /\d[\d.]* projetos/,
+    'relações',
+    'citados',
+    'lidos',
+  ])
     await expect(bar).not.toContainText(gone);
   await expect(bar.getByRole('button', { name: 'Estado', exact: true })).toHaveCount(0);
   const tool = summaryTool(page);
@@ -255,7 +263,11 @@ test('Summary: it opens on the project of the active view, another one can be ch
     const content = await openSummary(page, 'scan');
     await expect(page.getByRole('dialog', { name: 'Resumo · aurora' })).toBeVisible();
     await expect(content.getByLabel('Projeto do resumo')).toHaveValue(aurora);
-    await expect(content.locator('.summary-heading')).toHaveText([/^Arquivos listados\d+$/]);
+    await expect(content.locator('.summary-heading')).toHaveText(
+      [/^Arquivos listados em aurora\d+$/],
+      { timeout: 1800 },
+    );
+    await page.screenshot({ path: test.info().outputPath('summary-project-count.png') });
     const inAurora = model.nodes.filter(
       (node: { kind: string; path: string }) =>
         !['directory', 'unresolved', 'symlink'].includes(node.kind) &&
@@ -436,13 +448,16 @@ test('Summary: the counts of the explorer and of the tools have the bases of the
   const problems = await tabCount('Problemas');
   const warnings = await tabCount('Avisos');
   expect(problems + warnings).toBeGreaterThan(0);
-  await expect(audit.locator('.tool-count')).toHaveText(` · ${problems + warnings}`);
+  await expect(audit.locator('.tool-count')).toHaveText(String(problems + warnings));
   expect(await colorOf(count)).toBe(await toneColor(page, problems ? 'problem' : 'warning'));
   expect(await colorOf(audit.locator('.tool-count'))).not.toBe(await colorOf(count));
-  await expect(audit).toHaveAttribute('title', /^\d+ problemas?(, \d+ avisos?)?$|^\d+ avisos?$/);
+  await expect(audit).toHaveAttribute(
+    'data-action-hint',
+    /^Auditoria · .*\d+ (problemas?(, \d+ avisos?)?|avisos?)$/,
+  );
   const changes = page
     .locator('.dock-tools')
-    .getByRole('button', { name: 'Alterações', exact: true });
+    .getByRole('button', { name: 'Comparar leituras', exact: true });
   if (await changes.locator('.tool-count').count())
     expect(await colorOf(changes.locator('.dock-count'))).toBe(
       await colorOf(changes.locator('.tool-count')),
@@ -485,7 +500,7 @@ test('Summary: the counts of the explorer and of the tools have the bases of the
     [file],
   );
   await page.reload();
-  await expect(filters).toHaveText('Filtros · 2');
+  await expect(filters).toHaveText('2');
   await expect(filters).toHaveAccessibleName('Filtros do mapa · 2');
   await page.evaluate(() => localStorage.removeItem('aae-map-filters'));
   await close();
@@ -661,7 +676,7 @@ test('Home: an observation without a file (the cap of relations) stays out of th
   const cap = model.issues.filter((item: { code: string; node: string | null }) => !item.node);
   expect(cap.map((item: { code: string }) => item.code)).toEqual(['limit']);
   const audit = page.locator('.dock-tools').getByRole('button', { name: 'Auditoria', exact: true });
-  await expect(audit.locator('.tool-count')).toHaveText(' · 3');
+  await expect(audit.locator('.tool-count')).toHaveText('3');
   const marker = (path: string) =>
     page.locator(`.home-row[data-project="${path}"] .observation-marker`);
   await expect(page.locator(`.home-row[data-project="${other}"]`)).toBeVisible();
@@ -873,7 +888,7 @@ async function checkFooter(page: Page, label: string, project: string, shot = tr
   const cut = !!editing && !!fit.name && fit.name.whole > fit.name.shown;
   if (editing && fit.name) {
     expect(editing.text, label).toMatch(
-      /^(Edição ligada|Editing on): .* · (1 não gravado|1 unsaved)$/,
+      /^(Edição ligada|Editing on): .* · (1 não salvo|1 unsaved)$/,
     );
     if (cut) {
       expect(fit.name.ellipsis, label).toBe('ellipsis');
@@ -961,7 +976,7 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
         const wider = await page.addStyleTag({ content: '/* tools */' });
         const steps: string[] = [];
         for (let extra = 0; !steps.at(-1)?.startsWith('cursor, editing'); extra += 30) {
-          expect(extra, `${language}: "Editing on" never left`).toBeLessThan(1000);
+          expect(extra, `${language}: "Editing on" never left`).toBeLessThan(size.width);
           await wider.evaluate(
             (style, extra) =>
               (style.textContent = `html .app-footer .dock-tools { padding-right: ${extra}px }`),
@@ -981,7 +996,7 @@ test('bottom bar: with a long project name, editing on and the cursor, in the Ma
         await wider.evaluate((style) => style.remove());
       }
     }
-    expect([...seen].sort()).toEqual(['name cut', 'whole']);
+    expect([...seen]).toEqual(['whole']);
   } finally {
     await page.request.post('/api/edit/disable', { headers, data: { root } });
     await close();

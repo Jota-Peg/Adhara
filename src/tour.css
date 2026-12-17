@@ -10,7 +10,18 @@
   border-radius: 6px;
   box-shadow: 0 8px 24px #0004;
   color: var(--text);
-  animation: fade-in var(--motion-fade) ease-out;
+  animation: tour-appear var(--motion-fade) ease-out;
+}
+.tour-card[data-step='view-mode'] {
+  width: 324px;
+}
+@keyframes tour-appear {
+  from {
+    opacity: 0.92;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .tour-card p {
   margin: 0;
@@ -50,6 +61,16 @@ html[data-theme] .tour-row button.tour-skip:hover {
   text-underline-offset: 2px;
 }
 
+html[data-theme] .tour-row .tour-language {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  border-color: transparent;
+  padding-inline: 3px;
+  background: transparent;
+}
+
 .tour-shade {
   position: fixed;
   z-index: 24;
@@ -60,6 +81,8 @@ html[data-theme='dark'] .tour-shade {
 }
 html[data-theme] .tour-shade.tour-cutout {
   background: transparent;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 html[data-theme][data-tour-on] :is(.dock-menu, .summary-popover, .root-menu > div) {

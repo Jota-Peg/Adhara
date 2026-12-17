@@ -35,7 +35,10 @@ test('a folder with its own entry opens in the same view, with paths, history an
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByLabel('Caminho da pasta').fill(root);
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
-  const parentPane = page.getByRole('region', { name: `Painel da pasta ${root}`, exact: true });
+  const parentPane = page.getByRole('region', {
+    name: `Painel da pasta ${root.split('/').at(-1)}`,
+    exact: true,
+  });
   await expect(parentPane).toBeVisible();
   const location = page.locator('.breadcrumbs [aria-current="location"]');
   await expect(parentPane.locator('.scope-header')).toHaveCount(0);

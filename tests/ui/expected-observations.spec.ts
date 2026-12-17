@@ -228,7 +228,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await selectFile(page, solto);
     const block = await openObservations(page);
     const group = block.locator('.observation-group', {
-      has: page.locator('strong', { hasText: 'Sem caminho por referência explícita' }),
+      has: page.locator('strong', { hasText: 'Os links não chegam a este arquivo' }),
     });
     await expect(group.locator('.observation-group-head')).toHaveAttribute(
       'aria-expanded',
@@ -237,11 +237,11 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await group.locator('.observation-group-head').click();
     await group
       .getByRole('button', {
-        name: 'Ver detalhe: Sem caminho por referência explícita em notas/solto.md',
+        name: 'Ver detalhe: Os links não chegam a este arquivo em notas/solto.md',
       })
       .click();
     const inspectorMark = block.getByRole('button', {
-      name: 'Marcar como esperada: Sem caminho por referência explícita em notas/solto.md',
+      name: 'Marcar como esperada: Os links não chegam a este arquivo em notas/solto.md',
       exact: true,
     });
     await inspectorMark.focus();
@@ -295,7 +295,7 @@ test('mark as expected: out of the active counts into "Esperadas", survives line
     await audit.getByLabel('Motivo (opcional)').fill('Saída do agente');
     await audit.getByLabel('Motivo (opcional)').press('Enter');
     await expect(expectedSection.locator('summary')).toContainText('Esperadas (3)');
-    await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+    await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
     const changes = page.locator('.changes-section[aria-label="Observações"]');
     const novo = changes.locator('.change-row', { hasText: 'out/novo.md' });
     await expect(novo.locator('.change-tag')).toHaveText('esperada');

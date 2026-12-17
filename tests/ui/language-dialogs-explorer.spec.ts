@@ -118,7 +118,7 @@ test('language: the explorer and the Structure view change language at once, wit
   await expect(explorer.getByRole('button', { name: /^Skills/ })).toBeVisible();
   await expect(classes.locator('option')).toHaveText(['All · 3', 'Instructions · 1', 'Other · 2']);
   await expect(explorer.getByRole('button', { name: /^With observations/ })).toBeVisible();
-  await explorer.getByRole('button', { name: /^Back to project / }).click();
+  await explorer.getByRole('button', { name: /^Go to project / }).click();
   const structure = page.getByRole('region', { name: /^Structure of / });
   await expect(structure).toBeVisible();
   await expect(structure.locator('.structure-heading')).toHaveText([

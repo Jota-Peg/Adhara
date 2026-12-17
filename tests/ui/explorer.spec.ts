@@ -65,14 +65,14 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   await page.locator('.structure-open', { hasText: 'AGENTS.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.relation-heading').first()).toContainText('Para onde aponta');
   await expect(page.locator('.relation-list').first()).toContainText('context.md');
   await showFileMap(page);
   await expect(page.locator('.react-flow__node-file')).not.toHaveCount(0);
   await page.locator('.react-flow__node-file').filter({ hasText: 'context.md' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('context.md');
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.relation-list').last()).toContainText('AGENTS.md');
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
@@ -89,7 +89,7 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await page.getByLabel('Direção do caminho').selectOption('undirected');
   await page.getByRole('button', { name: 'Traçar', exact: true }).click();
   await expect(page.locator('.trace-result')).toContainText('sentido inverso');
-  await page.getByRole('button', { name: 'Anotações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Anotações', exact: true }).click();
   await page
     .getByRole('textbox', { name: 'Anotação do arquivo' })
     .fill('Revisar as fontes deste agente.');
@@ -106,7 +106,7 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await page.reload();
   await enterProject(page);
   await page.locator('.explorer').getByTitle(join(project, 'AGENTS.md'), { exact: true }).click();
-  await page.getByRole('button', { name: 'Anotações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Anotações', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Anotação do arquivo' })).toHaveValue(
     'Revisar as fontes deste agente.',
   );
@@ -123,9 +123,9 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('research-agent');
   await page.locator('.tree-item', { hasText: 'context.md' }).last().click();
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.relation-list').last()).toContainText('AGENTS.md');
-  await page.getByRole('button', { name: 'Arquivo', exact: true }).click();
+  await page.getByRole('tab', { name: 'Arquivo', exact: true }).click();
   await expect(page.locator('.source-code')).toContainText('# Context');
   expect(readFileSync(join(project, 'AGENTS.md'), 'utf8')).toBe(before);
 
@@ -149,7 +149,7 @@ test('open, inspect, trace, annotate, audit, nested roots and create real files'
   );
   const created = page.getByRole('listitem', { name: 'Projeto created-architecture' });
   await created.getByRole('button', { name: 'Expandir pasta tool' }).click();
-  await expect(created.getByRole('button', { name: 'pesquisa.md' })).toBeVisible();
+  await expect(created.getByRole('button', { name: 'pesquisa.md', exact: true })).toBeVisible();
   expect(readdirSync(join(folder, 'created-architecture'))).not.toContain(
     'agent-architecture.json',
   );
@@ -268,9 +268,9 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
   await page.locator(`.search-results button[title="${entry}"]`).click();
   await page.getByRole('textbox', { name: 'Buscar arquivos' }).fill('');
   await expect(page.locator('.inspector h2')).toHaveText(basename(entry!), { timeout: 30000 });
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.relation-list').first()).toContainText(reference!.name);
-  await page.getByRole('button', { name: 'Arquivo', exact: true }).click();
+  await page.getByRole('tab', { name: 'Arquivo', exact: true }).click();
   const firstLine = readFileSync(entry!, 'utf8')
     .split('\n')
     .map((line) => line.trim())
@@ -306,7 +306,7 @@ test('Optional run on a real directory copy (AAE_REAL_COPY)', async ({ page }) =
   await page.getByRole('textbox', { name: 'Buscar arquivos' }).fill(reference!.relative);
   await page.locator(`.search-results button[title="${reference!.id}"]`).click();
   await expect(page.locator('.inspector h2')).toHaveText(reference!.name);
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.relation-list').last()).toContainText(basename(entry!));
   await page.screenshot({ path: test.info().outputPath('copia-real-espaco.png') });
   await page.getByLabel('Buscar arquivos').fill(basename(entry!));

@@ -224,6 +224,29 @@ class SameContext(Case):
 
 
 class SavedContext(Case):
+    def test_adopting_one_scan_preserves_the_other_project_across_a_restart(self):
+        folder, ws = self.tree({'a/AGENTS.md': 'One', 'b/AGENTS.md': 'Two'})
+        a, b = str(folder / 'a'), str(folder / 'b')
+        ws.open(a)
+        ws.open(b)
+        ws.adopt_reference()
+        before = ws.store.load_file(b)[2]
+        for root in (a, b):
+            (Path(root) / 'AGENTS.md').write_text('Changed')
+        ws.refresh()
+        for wrong in (None, '', False, [], str(folder), a + '/AGENTS.md'):
+            with self.assertRaises(ValueError):
+                ws.adopt_reference(wrong)
+        self.assertEqual(ws.delta['files']['totals']['changed'], 2)
+        delta = ws.adopt_reference(a)['delta']
+        self.assertEqual([item['root'] for item in delta['files']['changed']], [b])
+        self.assertEqual(ws.store.load_file(b)[2], before)
+        self.assertEqual(delta['roots'][0]['referenceAt'], delta['current']['at'])
+        self.assertNotEqual(delta['roots'][1]['referenceAt'], delta['current']['at'])
+        restored = Workspace(self.state)
+        self.assertEqual([item['root'] for item in restored.delta['files']['changed']], [b])
+        self.assertEqual(restored.adopt_reference()['delta']['files']['totals'], NO_FILES)
+
     def saved(self, root):
         path = self.state / readings.STORE / readings.ReferenceStore.name(root)
         return path, json.loads(gzip.decompress(path.read_bytes()))

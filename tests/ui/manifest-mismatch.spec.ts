@@ -57,7 +57,7 @@ test('manifest mismatch: both directions in the audit and the inspector, each li
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(auditTab(page, 'Avisos')).toHaveText('Avisos 2');
   const meaning = observationCodes['manifest-mismatch'].meaning;
-  await expect(page.locator('.audit-type-meaning')).toHaveText(meaning);
+  await expect(page.locator('.audit-choices .help-hint')).toHaveAccessibleDescription(meaning);
   await openAllAuditFiles(page);
   await expect(auditRows(page)).toHaveCount(2);
   const relation = auditRow(page, 'a/a.md → b/b.md');

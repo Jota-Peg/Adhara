@@ -249,6 +249,12 @@ export function SummaryContent({
 
   function scan() {
     const facts = scanFacts(model, chosen);
+    const externalMemory = model.external?.some(
+      (root) =>
+        root.role === 'memory' &&
+        root.harness.includes('claude-code') &&
+        (!only || root.linkedTo.includes(only.path)),
+    );
     const at = model.delta?.current.at;
     const when = at
       ? new Date(at).toDateString() === new Date().toDateString()
@@ -359,11 +365,22 @@ export function SummaryContent({
         {when && <p className="summary-meta">{when}</p>}
         <Block
           id="files"
-          title={t('Files listed')}
+          title={
+            several && only
+              ? t('Files listed in {project}', { project: only.name })
+              : t('Files listed')
+          }
           number={formatNumber(facts.listed)}
           rows={files}
         />
         <Block id="scan-apart" rows={others} />
+        {externalMemory && (
+          <p className="summary-meta">
+            {t(
+              'These totals cover project files. External Claude Code memory appears separately on the map.',
+            )}
+          </p>
+        )}
       </>
     );
   }

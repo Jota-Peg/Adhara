@@ -31,7 +31,10 @@ const firstLine = (page: Page) =>
       : [...document.querySelectorAll<HTMLElement>('.inspector .source-code > [data-line]')].map(
           (row) => [Number(row.dataset.line), row.getBoundingClientRect().top] as const,
         );
-    const shown = list.filter(([, top]) => top >= area.top - 1).sort((a, b) => a[0] - b[0]);
+    // A marker for the typing position after a newline is not a numbered line.
+    const shown = list
+      .filter(([line, top]) => line > 0 && top >= area.top - 1)
+      .sort((a, b) => a[0] - b[0]);
     return shown[0] ? { line: shown[0][0], top: shown[0][1] } : null;
   });
 
@@ -216,9 +219,9 @@ for (const size of WINDOWS) {
     });
     await page.keyboard.type('hostil.md');
     await page.keyboard.press('Control+s');
-    if (W === 1536) await expect(sentence(page)).toHaveText('Gravado · +1 −1 · 1 resolvida');
+    if (W === 1536) await expect(sentence(page)).toHaveText('Salvo · +1 −1 · 1 resolvida');
     else {
-      await expect(sentence(page)).toHaveText('Gravado · +1 −1');
+      await expect(sentence(page)).toHaveText('Salvo · +1 −1');
       await status(page).locator('.editor-status-more').click();
       await expect(page.locator('.dock-menu')).toContainText('1 resolvida');
       await page.keyboard.press('Escape');
@@ -262,10 +265,10 @@ test('with the changes in view, "nothing new to save" keeps the count of their s
   await expect(page.locator('.editor-text')).toBeVisible();
   await page.keyboard.type('hostil.md');
   await page.keyboard.press('Control+s');
-  await expect(sentence(page)).toContainText('Gravado · +1 −1');
+  await expect(sentence(page)).toContainText('Salvo · +1 −1');
   await toggleMarks(page);
   await page.keyboard.press('Control+s');
-  await expect(sentence(page)).toHaveText('Nada novo a gravar · +1 −1');
+  await expect(sentence(page)).toHaveText('Nada novo para salvar · +1 −1');
   await expect(page.locator('.marks-row .marks-sign')).toHaveText(['−', '+']);
   await close();
 });
@@ -287,21 +290,21 @@ test('a Ctrl+S during a save is kept, once: the text typed meanwhile is saved af
   await page.locator('.editor-text').press('Control+End');
   await page.keyboard.type('Um.\n');
   await page.keyboard.press('Control+s');
-  await expect(sentence(page)).toHaveText('Gravando…');
+  await expect(sentence(page)).toHaveText('Salvando…');
   await page.keyboard.type('Dois.\n');
   for (let index = 0; index < 3; index++) await page.keyboard.press('Control+s');
   await expect.poll(() => release.length).toBe(1);
   release[0]();
   await expect.poll(() => release.length).toBe(2);
-  await expect(sentence(page)).toHaveText('Gravando…');
-  await expect(sentence(page)).not.toContainText('Gravado');
+  await expect(sentence(page)).toHaveText('Salvando…');
+  await expect(sentence(page)).not.toContainText('Salvo');
   release[1]();
-  await expect(sentence(page)).toContainText('Gravado · +1 −0');
+  await expect(sentence(page)).toContainText('Salvo · +1 −0');
   expect(saves).toHaveLength(2);
   expect(saves[1].endsWith('Um.\nDois.\n')).toBe(true);
   expect(readFileSync(file, 'utf8')).toBe(`${COMPOSITION_AGENTS}Um.\nDois.\n`);
   await page.keyboard.type('Três.');
-  await expect(sentence(page)).toHaveText('Não gravado');
+  await expect(sentence(page)).toHaveText('Não salvo');
   await expect(status(page).getByRole('button', { name: 'Desfazer' })).toBeVisible();
   release = [];
   await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -328,7 +331,7 @@ test('the foot line speaks the language of the window, and keeps its height when
     await page.keyboard.type('hostil.md');
     await page.keyboard.press('Control+s');
     await expect(foot.locator('.editor-status')).toContainText(
-      pt ? 'Gravado · +1 −1 · L7 resolvida' : 'Saved · +1 −1 · L7 resolved',
+      pt ? 'Salvo · +1 −1 · L7 resolvida' : 'Saved · +1 −1 · L7 resolved',
     );
     expect((await foot.boundingBox())!.height).toBe(height);
     await close();
@@ -363,7 +366,7 @@ test('copying from the text with its changes gives empty lines as empty lines', 
   await close();
 });
 
-test('Gravar, which appears under the pointer that clicked Editar, does not look hovered until the pointer moves', async ({
+test('Salvar, which appears under the pointer that clicked Editar, does not look hovered until the pointer moves', async ({
   page,
 }) => {
   const { close } = await begin(page, WINDOWS[0]);
@@ -458,7 +461,7 @@ test('a discard in the conflict dialog is one click and can be undone, until the
   await expect(page.locator('.editor-text')).toHaveValue(mine);
   expect(readFileSync(file, 'utf8')).toBe(disk);
   await page.keyboard.press('Control+s');
-  const review = page.getByRole('dialog', { name: 'Gravar sobre a versão do disco?' });
+  const review = page.getByRole('dialog', { name: 'Salvar sobre a versão do disco?' });
   await expect(review).toBeVisible();
   await review.getByRole('button', { name: 'Cancelar' }).click();
   writeFileSync(file, readFileSync(file, 'utf8').replace('(outro programa)', '(outro, de novo)'));

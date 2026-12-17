@@ -77,6 +77,8 @@ async function mapOf(page: Page, path: string) {
   if ((await location(page).textContent()) !== path.split('/').at(-1)) {
     await expandDocs(page);
     await treeItem(page, path).click();
+    const focus = page.locator('.folder-map').getByRole('button', { name: 'Focar seleção' });
+    if (await focus.isVisible()) await focus.click();
   } else {
     await clickMarked(page);
   }
@@ -376,9 +378,23 @@ test.describe('one change per click', () => {
     await inspecting(page, 'AGENTS.md');
     await close(page);
     await expect(inspector(page)).toHaveCount(0);
+    const openSelected = page.getByRole('button', {
+      name: 'Abrir AGENTS.md no inspetor',
+      exact: true,
+    });
+    await treeItem(page, agents).focus();
+    await page.keyboard.press('Tab');
+    await expect(openSelected).toBeFocused();
+    await page.keyboard.press('Enter');
+    await inspecting(page, 'AGENTS.md');
+    await close(page);
+    await expect(inspector(page)).toHaveCount(0);
     const offer = tile(page, agents).locator('.tile-inspect');
     await expect(offer).toBeVisible();
-    await expect(offer).toHaveText('Abrir inspetor');
+    await expect(offer).toHaveAccessibleName('Abrir inspetor');
+    await expect(offer.locator('svg')).toBeVisible();
+    await offer.hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Abrir inspetor');
     expect((await offer.innerText()).trim().split(/\s+/).length).toBeLessThanOrEqual(3);
     await expect(page.locator('.tile-inspect')).toHaveCount(1);
     for (const next of ['claro', 'escuro']) {
@@ -405,14 +421,19 @@ test.describe('one change per click', () => {
     await tile(page, agents).locator('.tile-inspect').click();
     await inspecting(page, 'AGENTS.md');
     await close(page);
-    await page.locator(`.react-flow__node-file[data-id="${agents}"]`).focus();
+    await page
+      .locator('.react-flow__node-file')
+      .getByRole('button', { name: 'AGENTS.md', exact: true })
+      .focus();
     await page.keyboard.press('Enter');
     await inspecting(page, 'AGENTS.md');
     await close(page);
     await page.locator(`.react-flow__node-file[data-id="${guia}"]`).focus();
     await page.keyboard.press('Enter');
     await selectedWithoutInspector(page, 'guia.md');
-    await expect(page.locator(`.react-flow__node-file[data-id="${guia}"]`)).toBeFocused();
+    await expect(
+      page.locator('.react-flow__node-file').getByRole('button', { name: 'guia.md', exact: true }),
+    ).toBeFocused();
     await page.keyboard.press('Enter');
     await inspecting(page, 'guia.md');
     await close(page);
@@ -498,7 +519,7 @@ test.describe('one change per click', () => {
     await close(page);
     writeFileSync(passos, '# Passos\nAgora [Novo](novo-ausente.md).\n');
     await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
-    await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+    await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
     await page
       .locator('.changes-section[aria-label="Observações"] .change-row', {
         hasText: 'novo-ausente.md',
@@ -563,7 +584,7 @@ test.describe('one change per click', () => {
     await page.locator('.structure-open', { hasText: /^AGENTS\.md$/ }).click();
     const panel = inspector(page);
     await expect(panel).toBeVisible();
-    await page.getByRole('button', { name: 'Relações', exact: true }).dispatchEvent('click');
+    await page.getByRole('tab', { name: 'Relações', exact: true }).dispatchEvent('click');
     await expect(page.locator('.inspector-tabs button.active')).toHaveText('Relações');
     const enter = await panel.evaluate((element) => getComputedStyle(element));
     expect(enter.animationName).toBe('inspector-in');
@@ -703,7 +724,7 @@ test.describe('one change per click', () => {
     await page.locator('.inspector').getByRole('button', { name: 'Limpar destaque' }).click();
     await expect(page.locator('.highlight-line')).toHaveCount(0);
     await expect(page.locator('mark.line-target')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Relações', exact: true }).click();
+    await page.getByRole('tab', { name: 'Relações', exact: true }).click();
     await page.getByRole('button', { name: 'Evidência: Link Markdown na linha 2' }).click();
     await page.getByRole('button', { name: 'Ler evidência em AGENTS.md' }).click();
     await expect(line).toHaveAttribute('data-line', '2');
@@ -782,6 +803,13 @@ test.describe('one change per click', () => {
     await expect(page.locator('.explorer')).toBeVisible();
     await expect(inspector(page)).toHaveCount(0);
     await treeItem(page, passos).click();
+    await inspecting(page, 'passos.md');
+    await expect(page.locator('.explorer')).toBeHidden();
+    await close(page);
+    await runMoreAction(page, 'Mostrar explorador');
+    await treeItem(page, guia).click();
+    await selectedWithoutInspector(page, 'guia.md');
+    await treeItem(page, passos).click();
     await selectedWithoutInspector(page, 'passos.md');
     await expect(page.locator('.explorer')).toBeVisible();
     await treeItem(page, passos).click();
@@ -826,6 +854,8 @@ test.describe('one change per click', () => {
         await expect(inspector(page)).toBeVisible();
         await framed(page, 'clique duplo em ausente.md');
         await closeIfOpen(page);
+        // Take the next double-click coordinates from the expanded canvas.
+        await framed(page, 'ausente.md após fechar o inspetor');
         next = await neighbor(page);
         await page.mouse.dblclick(next.x, next.y);
         await at(page, next.id);

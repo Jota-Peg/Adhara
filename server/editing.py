@@ -10,6 +10,7 @@ import re
 import secrets
 import stat
 from pathlib import Path
+from typing import NamedTuple
 
 try:
     from .protected import (MESSAGE as PROTECTED_MESSAGE, STATE_FILE, _forms as protected_forms, contains,
@@ -131,7 +132,7 @@ def _listed(model, root):
     return True if root in _bases(model) else None
 
 
-def _target(model, root, path):
+def _target(model, root, path, *, deleting=False):
     if not isinstance(path, str) or not os.path.isabs(path) or '\x00' in path or os.path.normpath(path) != path:
         raise Refusal('not-in-workspace')
     listed = _listed(model, root)
@@ -149,7 +150,7 @@ def _target(model, root, path):
     name = os.path.basename(path)
     if name.casefold() in RESERVED_NAMES:
         raise Refusal('app-state', say('A file named {file} is never editable by the app, in any folder.', file=STATE_FILE))
-    if Path(name).suffix.lower() not in EDITABLE and name not in JSON_NAMES:
+    if (listed or not deleting) and Path(name).suffix.lower() not in EDITABLE and name not in JSON_NAMES:
         raise Refusal('not-editable-type')
     return name
 
@@ -227,16 +228,29 @@ def _unconsultable(form):
                                     'refused until the entry is fixed or leaves the list.', entry=entry, source=source, form=form))
 
 
+class PathGuards(NamedTuple):
+    protected: frozenset[Path]
+    states: set[Path]
+    identities: dict[tuple[int, int], str]
+
+    def code_for(self, path):
+        if contains(self.protected, path):
+            return 'protected'
+        if any(within(Path(path), state) for state in self.states):
+            return 'app-state'
+        return None
+
+
 def _guarded(target, state_dirs):
     try:
         protected = protected_paths()
     except ValueError as exc:
         raise Refusal('protected', say('{problem} Editing stays refused until the configuration is fixed.', problem=of(exc))) from None
-    if contains(protected, target):
-        raise Refusal('protected')
     states = _state_forms(state_dirs)
-    if any(within(Path(target), state) for state in states):
-        raise Refusal('app-state')
+    guards = PathGuards(protected, states, {})
+    code = guards.code_for(target)
+    if code:
+        raise Refusal(code)
     # A dangling link's missing target has no inode. Its path is still protected.
     dangling = set()
     for entry in protected:
@@ -245,7 +259,7 @@ def _guarded(target, state_dirs):
                 dangling.add(Path(entry).resolve())
             except (OSError, RuntimeError):
                 pass
-    identities = {}
+    identities = guards.identities
     for entry in protected:
         try:
             info = os.stat(entry)
@@ -265,7 +279,7 @@ def _guarded(target, state_dirs):
         except OSError:
             raise Refusal('app-state', say('Could not consult the state directory of the app.')) from None
         identities.setdefault((info.st_dev, info.st_ino), 'app-state')
-    return identities
+    return guards
 
 
 def _pin(components, identities):
@@ -461,7 +475,7 @@ def _synced(fd):
 
 def read_for_edit(model, root, path, state_dirs):
     name = _target(model, root, path)
-    identities = _guarded(path, state_dirs)
+    identities = _guarded(path, state_dirs).identities
     parent_fd, _ = _pin(Path(path).parts[1:-1], identities)
     try:
         _probe_lock(parent_fd)
@@ -472,11 +486,48 @@ def read_for_edit(model, root, path, state_dirs):
     return {'path': path, 'text': text, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data), 'eol': eol, 'bom': bom}
 
 
+def _still_in_place(path, parent_id):
+    folder = Path(path).parent
+    try:
+        by_path = os.stat(folder, follow_symlinks=False)
+        moved = (by_path.st_dev, by_path.st_ino) != parent_id or folder.resolve(strict=True) != folder
+    except (OSError, RuntimeError):
+        moved = True
+    if moved:
+        raise Refusal('folder-changed')
+
+
+def deletion(model, root, path, state_dirs, *, preview=False, base_sha256=None):
+    name = _target(model, root, path, deleting=True)
+    identities = _guarded(path, state_dirs).identities
+    parent_fd, parent_id = _pin(Path(path).parts[1:-1], identities)
+    try:
+        if not preview:
+            _lock(parent_fd)
+        data, info, _ = _read(parent_fd, name, identities)
+        digest = hashlib.sha256(data).hexdigest()
+        if preview:
+            return {'sha256': digest, 'bytes': len(data)}
+        if digest != base_sha256:
+            raise Refusal('conflict', say('The file changed on disk. Rescan and review it before deleting.'))
+        _still_the_same(parent_fd, name, info, digest)
+        _still_in_place(path, parent_id)
+        try:
+            os.unlink(name, dir_fd=parent_fd)
+        except OSError as exc:
+            if _identity_at(parent_fd, name) == (info.st_dev, info.st_ino):
+                raise Refusal('write-failed', say('Could not delete the file ({cause}).', cause=_cause(exc))) from None
+            raise Refusal('unconfirmed', say('Could not confirm the deletion. Rescan before trying again.')) from None
+        return {'durable': _synced(parent_fd)}
+    finally:
+        _close(parent_fd)
+
+
 def save(model, root, path, base_sha256, text, state_dirs):
     """Only an unconfirmed save may have replaced the file despite a refusal. Reread before retrying."""
     name = _target(model, root, path)
     _check_text(base_sha256, text)
-    identities = _guarded(path, state_dirs)
+    identities = _guarded(path, state_dirs).identities
     parent_fd, parent_id = _pin(Path(path).parts[1:-1], identities)
     temporary, replaced, pin = None, False, None
     try:
@@ -510,14 +561,7 @@ def save(model, root, path, base_sha256, text, state_dirs):
         temporary = candidate
         written, pin = _fill(fd, new, info, attributes)
         _still_the_same(parent_fd, name, info, previous)
-        folder = Path(path).parent
-        try:
-            by_path = os.stat(folder, follow_symlinks=False)
-            moved = (by_path.st_dev, by_path.st_ino) != parent_id or folder.resolve(strict=True) != folder
-        except (OSError, RuntimeError):
-            moved = True
-        if moved:
-            raise Refusal('folder-changed')
+        _still_in_place(path, parent_id)
         digest = hashlib.sha256(new).hexdigest()
         try:
             # Another writer can still change the file between the final check and this atomic rename.
@@ -655,24 +699,24 @@ def _too_wide(root, identity):
     return identity is not None and identity in {_identity(path) for path in paths}
 
 
-def _checked_root(model, root, state_dirs):
+def checked_root(model, root, state_dirs):
     if _listed(model, root) is None or not _available(root):
         raise Refusal('not-in-workspace', say('The project is not open or not available. Rescan the projects.'))
     if _too_wide(root, _identity(root)):
         raise Refusal('edit-not-granted', WIDE)
-    identities = _guarded(root, state_dirs)
-    fd, identity = _pin(Path(root).parts[1:], identities)
+    guards = _guarded(root, state_dirs)
+    fd, identity = _pin(Path(root).parts[1:], guards.identities)
     _close(fd)
-    return identity
+    return identity, guards
 
 
 def check_root(model, root, state_dirs):
-    _checked_root(model, root, state_dirs)
+    checked_root(model, root, state_dirs)
 
 
 def grant(model, root, state_dirs):
     try:
-        dev, ino = _checked_root(model, root, state_dirs)
+        (dev, ino), _ = checked_root(model, root, state_dirs)
     except Refusal as exc:
         if exc.code == 'protected' and str(exc) == MESSAGES['protected']:
             raise Refusal('protected', say('{refusal} {trade}', refusal=of(exc), trade=PROTECTED_TRADE)) from None
@@ -729,7 +773,7 @@ def honored(model, editing, state_dirs):
         if record is None or record.get('listed', False) != listed:
             continue
         try:
-            identity = _checked_root(model, root, state_dirs)
+            identity, _ = checked_root(model, root, state_dirs)
         except Refusal:
             continue
         if identity == (record['dev'], record['ino']):

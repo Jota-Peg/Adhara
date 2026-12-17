@@ -93,6 +93,7 @@ html .change-notice .icon-button {
 }
 
 html .changes-content {
+  container-type: inline-size;
   color: var(--text);
   background: var(--surface);
 }
@@ -117,6 +118,15 @@ html .changes-times {
   align-items: center;
   gap: 4px 12px;
 }
+html .changes-times .changes-scope {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 4px;
+  font-size: var(--fs-meta);
+  max-width: min(160px, 100%);
+}
 html .changes-times > svg {
   color: var(--accent);
 }
@@ -125,6 +135,10 @@ html .changes-times strong {
   font-weight: 600;
 }
 html .changes-content .changes-adopt {
+  max-width: min(240px, 44cqw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fs-meta);
   padding: 5px 9px;
   background: var(--surface);
@@ -209,6 +223,34 @@ html .changes-content .change-row > span:not(.change-tag) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+html .changes-content .changes-git:has(.changes-review) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+html[data-theme] .changes-content button.changes-review {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+html .changes-content button.changes-review:hover {
+  text-decoration-thickness: 2px;
+}
+html .changes-content .change-commit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 8px;
+  vertical-align: top;
+  color: var(--muted);
+}
 html .changes-content .change-row b {
   font-weight: 600;
 }
@@ -289,14 +331,137 @@ html .status-bar .status-link:focus-visible {
 
 html .changes-times .changes-origin {
   display: inline-block;
-  margin-left: 4px;
   color: var(--muted);
   font-size: var(--fs-meta);
   white-space: nowrap;
 }
-html .changes-times .changes-origin::before {
-  content: '· ';
+html .changes-times .changes-origin.unsaved::before {
+  content: ' · ';
+  margin-left: 4px;
 }
 html .changes-times .changes-origin.unsaved {
   color: var(--tone-warning);
+}
+
+@media (max-width: 690px) {
+  html .app-shell .tool-panel.tool-changes {
+    height: var(--bottom-height);
+  }
+}
+
+@container (max-width: 690px) {
+  html .changes-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    padding: 5px 10px;
+    position: static;
+  }
+  html .changes-times {
+    display: grid;
+    gap: 2px;
+  }
+  html .changes-times > svg {
+    display: none;
+  }
+}
+@container (max-width: 800px) {
+  html .changes-content .changes-context,
+  html .changes-content .changes-git {
+    margin: 0;
+    padding: 3px 10px;
+    font-size: var(--fs-meta);
+    line-height: 1.35;
+  }
+  html .changes-section > h3 {
+    padding: 5px 10px;
+  }
+  html .changes-content .change-row {
+    padding: 4px 10px;
+  }
+  html .changes-content .change-row small {
+    margin-top: 1px;
+  }
+}
+@container (max-width: 376px) {
+  html .changes-summary {
+    grid-template-columns: 1fr;
+  }
+  html .changes-actions {
+    justify-content: space-between;
+  }
+  html .changes-content .change-commit {
+    display: flex;
+    margin-inline-start: 0;
+  }
+}
+
+html .changes-times .changes-show-times {
+  display: none;
+}
+html .tool-changes .bottom-content {
+  container: comparison / size;
+}
+@media (max-height: 475px) {
+  html .main-pane:not([data-side-review]) > .tool-panel.tool-changes {
+    height: var(--bottom-height);
+  }
+  html .tool-changes .bottom-content {
+    --compact-comparison: true;
+  }
+}
+/* Keep the file list and findings together when the inspector leaves little room. */
+@container comparison style(--compact-comparison: true) or ((max-height: 265px) and (max-width: 690px)) {
+  html .changes-content .changes-summary {
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  html .changes-summary .changes-times {
+    display: flex;
+    flex: 1;
+    gap: 4px;
+  }
+  html .changes-summary .changes-times > svg {
+    display: none;
+  }
+  html .changes-times .changes-scope {
+    max-width: min(132px, 29cqw);
+  }
+  html .changes-times .changes-show-times {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    gap: 2px;
+    padding: 0 4px;
+    font-size: var(--fs-meta);
+    background: none;
+    color: var(--muted);
+    border: 0;
+    white-space: nowrap;
+  }
+  html .changes-times .changes-show-times[aria-expanded='true'] svg {
+    transform: rotate(90deg);
+  }
+  html .changes-show-times[aria-expanded='false'] ~ span:not(:has(.unsaved)) {
+    display: none;
+  }
+  html .changes-times > span {
+    flex-basis: 100%;
+  }
+  html .changes-content .change-row {
+    padding-block: 3px;
+    line-height: 1.35;
+  }
+  html .changes-section > h3 {
+    padding-block: 3px;
+  }
+  html .changes-files .change-row small:not(.change-commit + small) {
+    display: inline;
+    margin-inline-start: 6px;
+  }
+  html .changes-files .change-tag {
+    width: 54px;
+  }
 }

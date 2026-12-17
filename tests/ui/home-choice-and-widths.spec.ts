@@ -53,7 +53,7 @@ const shown = (page: Page) =>
     panes: centre.children.length,
   }));
 const fromTree = (page: Page, name: string) =>
-  page.getByRole('button', { name: `Voltar ao projeto ${name}`, exact: true }).click();
+  page.getByRole('button', { name: `Ir para o projeto ${name}`, exact: true }).click();
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -144,7 +144,9 @@ test('the view of a project has no ×; a filter opened as a view keeps its ×, w
   await expect(pane(page, paths.alfa)).toBeVisible();
   expect(await shown(page)).toEqual({ view: 'alfa', panes: 1 });
   await expect(
-    pane(page, paths.alfa).getByRole('button', { name: /Excluir|Esquecer|Forget|Close|Fechar/ }),
+    pane(page, paths.alfa).getByRole('button', {
+      name: /Remover|Excluir|Esquecer|Forget|Close|Fechar/,
+    }),
   ).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: /^(Minimizar|Restaurar|Fechar) vista/ }),
@@ -167,14 +169,14 @@ test('the view of a project has no ×; a filter opened as a view keeps its ×, w
   await expect(
     page
       .getByRole('dialog', { name: 'Abrir projeto' })
-      .getByRole('button', { name: 'Excluir o projeto beta do aplicativo…', exact: true }),
+      .getByRole('button', { name: 'Remover o projeto beta do aplicativo…', exact: true }),
   ).toBeVisible();
   await page.keyboard.press('Escape');
   await home(page).click();
   await expect(
     page
       .locator(`.home-row[data-project="${paths.beta}"]`)
-      .getByRole('button', { name: 'Excluir o projeto beta do aplicativo…', exact: true }),
+      .getByRole('button', { name: 'Remover o projeto beta do aplicativo…', exact: true }),
   ).toBeVisible();
 });
 
@@ -287,8 +289,7 @@ test('inspector: a saved width larger than the window is drawn within it, never 
     expect(await saved(page), `${width}: the preference stays`).toBe(3000);
   }
   await page.setViewportSize({ width: 749, height: 396 });
-  await expect(page.locator('.inspector')).toHaveCount(0);
-  await openLongFile(page);
+  await expect(page.locator('.inspector h2')).toHaveText('longo.md');
   await expect(page.locator('.explorer')).toBeHidden();
   const compact = await widths(page);
   expect(compact.inspector).toBe(Math.round(749 * 0.44));
@@ -309,24 +310,28 @@ async function overlaps(line: Locator) {
   return line.evaluate((row) => {
     const cells = [...row.children].filter((cell) => getComputedStyle(cell).display !== 'none');
     const extent = (cell: Element) => {
-      let left = cell.getBoundingClientRect().left,
-        right = cell.getBoundingClientRect().right;
+      let { left, right, top, bottom } = cell.getBoundingClientRect();
       for (const item of cell.querySelectorAll('*')) {
         const box = item.getBoundingClientRect();
         if (!box.width) continue;
         left = Math.min(left, box.left);
         right = Math.max(right, box.right);
+        top = Math.min(top, box.top);
+        bottom = Math.max(bottom, box.bottom);
       }
-      return { left, right };
+      return { left, right, top, bottom };
     };
     const found: string[] = [];
-    for (let index = 1; index < cells.length; index++) {
-      const a = extent(cells[index - 1]),
-        b = extent(cells[index]);
-      if (a.right > b.left + 0.5)
-        found.push(
-          `${cells[index - 1].className} × ${cells[index].className}: ${a.right - b.left}`,
-        );
+    // The class can wrap below the name. Check every pair in both dimensions.
+    const boxes = cells.map(extent);
+    for (const [i, a] of boxes.entries()) {
+      for (const [j, b] of boxes.entries()) {
+        if (j <= i) continue;
+        const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (width > 0.5 && height > 0.5)
+          found.push(`${cells[i].className} × ${cells[j].className}: ${width} × ${height}`);
+      }
     }
     return found;
   });
@@ -456,6 +461,8 @@ test.describe('1512×671 at 125%', () => {
     expect(await centreOverflow(page)).toEqual([]);
     await fromTree(page, 'beta');
     await expect(pane(page, paths.beta)).toBeVisible();
+    await expect(page.locator('.inspector')).toHaveCount(0);
+    await runMoreAction(page, 'Mostrar inspetor');
     expect(await aria(page)).toBe(single);
     expect(await centreOverflow(page)).toEqual([]);
     await page
@@ -470,6 +477,8 @@ test.describe('1512×671 at 125%', () => {
       .getByRole('button', { name: 'Auditoria', exact: true })
       .click();
     await fromTree(page, 'alfa');
+    await expect(page.locator('.inspector')).toHaveCount(0);
+    await runMoreAction(page, 'Mostrar inspetor');
     await page.setViewportSize({ width: 1024, height: 700 });
     await expect.poll(async () => (await widths(page)).center).toBeGreaterThanOrEqual(320);
     expect(await centreOverflow(page)).toEqual([]);

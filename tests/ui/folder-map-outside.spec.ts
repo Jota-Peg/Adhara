@@ -49,9 +49,7 @@ test('a folder whose single child holds every reference shows that child as a ca
   const skills = card(view, join(root, '.agents/skills'));
   await expect(skills.locator('.item-facts')).toHaveText('2 files · 2 inside');
   await expect(skills.locator('.tile-foot')).not.toContainText('↙');
-  await expect(view.locator('.folder-lane')).toHaveText(
-    'No references between the items of this folder.',
-  );
+  await expect(view.locator('.folder-lane')).toHaveText('One item in this folder.');
   await expect(view.locator('.folder-strip')).toHaveCount(0);
   await expect(view.locator('.react-flow__node-inbound')).toHaveCount(0);
   await expect(view.locator('.map-notes')).toHaveCount(0);
@@ -73,12 +71,10 @@ test('a folder with one unread file referenced from outside: the box from outsid
   const view = await mapOfFolder(page, root, 'tools');
   const script = card(view, join(root, 'tools/run.py'));
   await expect(script.locator('.item-facts')).toHaveText('other type');
-  await expect(view.locator('.folder-lane')).toHaveText(
-    'No references between the items of this folder.',
-  );
+  await expect(view.locator('.folder-lane')).toHaveText('One item in this folder.');
   expect(await folderSummary(page)).toMatchObject({ items: '1', written: '0', arrive: '3' });
   const box = view.locator('.react-flow__node-inbound');
-  await expect(box.locator('.tile-name')).toHaveText('Point to this folder');
+  await expect(box.locator('.tile-name')).toHaveText('Links to this folder');
   const group = box.locator('.inbound-group[data-kind="project"]');
   await expect(group.locator('.outside-kind')).toHaveText('Elsewhere in this project · 3');
   await expect(group.locator('.tile-path')).toHaveText(['docs/plan.md', 'AGENTS.md']);

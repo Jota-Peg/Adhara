@@ -43,6 +43,18 @@ class ReorderTests(unittest.TestCase):
         self.assertEqual([c['path'] for c in snapshot['savedCases']], [self.a, self.b, self.c])
         self.assertEqual([n['id'] for n in snapshot['nodes']], [n['id'] for n in Workspace(self.state).snapshot()['nodes']])
 
+    def test_reopen_restores_the_gap_before_scanning_and_preserves_later_changes(self):
+        self.ws.close(self.b)
+        restored = self.ws.open(self.b, before=self.c)
+        self.assertEqual(self.roots(restored), [self.a, self.b, self.c])
+        self.assertEqual(self.roots(Workspace(self.state).snapshot()), [self.a, self.b, self.c])
+        # Reopening after another window already did so must not move an active project.
+        self.assertEqual(self.roots(self.ws.open(self.b, before=self.a)), [self.a, self.b, self.c])
+        self.ws.close(self.a)
+        self.ws.close(self.b)
+        self.assertEqual(self.roots(self.ws.open(self.a, before=self.b)), [self.c, self.a])
+        self.assertEqual(self.roots(self.ws.open(self.b, replace=True, before=self.c)), [self.b])
+
     def test_identical_order_is_a_noop_without_rescan(self):
         from unittest.mock import patch
         with patch('workspace.scan') as scanner:

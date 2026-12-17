@@ -20,18 +20,19 @@ An agent's architecture lives in files that cite each other: instructions, memor
 - **Harness conventions.** A harness loads some files with no link to them. Adhara knows which from fixed, versioned tables for Claude Code and its plugins, Codex, Cursor, Antigravity and the `AGENTS.md` convention as the agents.md site describes it. Another harness that reads `AGENTS.md` may load other files. The scan starts from these files, so a rule that nothing links to still counts as reachable. The inspector names the harnesses whose conventions cover each file (“Conventions: Claude Code, Codex”), and a hook in the Claude Code settings or in a plugin appears as a **Hook** relation to its script.
 - **Trace.** The shortest path between two files, following the direction of the references or in both directions.
 - **Audit.** Missing and ambiguous references with their candidates, targets that exist only above the opened directory, references resolved by name in another project inside the opened folder, hook scripts that are not executable, invalid manifests, reading limits, documents with no path from the entry points or from the files a harness loads on its own, and structural signals such as cycles, repeated references and files with many outgoing links.
-- **Context.** What a session of each harness, started at the project or at one of its folders, loads by itself, with sizes: at the start, then by description only, on demand and as configuration, and what stays out and why. It includes the files the harness reads outside the project, such as the user's folder and Claude Code's memory.
+- **Context.** What a session of each harness, started at the project or at one of its folders, loads by itself, with sizes: at the start, then by description only, on demand and as configuration, and what stays out and why. It includes the files the harness reads outside the project, such as the user's folder and Claude Code's memory. On the project map you can open the memory index and individual notes directly.
 - **Summary.** Counts from the scan, in two tabs under the **Summary** button of the top bar: **Scan** and **References**.
-- **Changes.** What changed on disk since a saved scan, by file, relation and observation. The saved scan survives restarts and moves forward only when you click **Save current scan**.
+- **Compare scans.** What changed on disk since a saved scan, by file, relation and observation. The comparison survives restarts. Choose when to save a new scan for one project or all open projects. A Git commit leaves the saved scan unchanged.
 - **New architecture.** Creates a new directory from explicit primitives and relations, which you review before anything is written. It never overwrites an existing directory.
 - **Edit (off by default).** In the inspector you can fix an existing Markdown document or a JSON configuration file such as `settings.json` or `.mcp.json`, in a project or among the files a harness reads outside it. Each project, and each place outside the projects, has its own permission to edit. Each save checks the file's hash on disk, so it never silently overwrites changes made by another program. You can undo the last save. The app keeps no versions, so use Git for history.
+- **Delete and commit.** Review which files link to a document before permanently deleting it. With Git installed, choose which saved document changes to commit on the current branch. The commit stays local.
 - **CLI.** `aae` audits, gates CI, compares audits, binds requirements to content and inventories files.
 
 ![Context view in the dark theme, Claude Code tab: CLAUDE.md and the AGENTS.md it imports at the start, with a SessionStart hook, a skill by description only, a rule with paths on demand, two hooks of settings.json under configuration, and a subagent with no name that does not enter](docs/images/context.png)
 
 <sub>The Context view of the same example: what a Claude Code session started at its root loads by itself.</sub>
 
-The interface is in English, with Portuguese under **More › Português**, and opens in the dark theme. The [user guide](docs/user-guide.md) walks through it in full.
+Adhara opens in the dark theme and uses Portuguese for browsers set to Portuguese, English otherwise. Switch languages on Home or under **More**. The [user guide](docs/user-guide.md) walks through it in full.
 
 ## A hygiene routine with the CLI
 
@@ -210,7 +211,7 @@ The [user guide](docs/user-guide.md#installation-state-and-removal) covers state
 
 Reading is local and offline. Inspecting a directory never writes into it or executes what it reads, and the local server listens only on `127.0.0.1`. With a project open, the app also reads the files a harness documents outside it, by fixed paths and patterns, never by walking a folder: in the user's folder of each harness, in Claude Code's memory for the project, and in the folders above the project that are below your home folder. It never reads credentials, history or sessions there.
 
-The app writes to your files in only two cases. Creating a new directory writes it after you review it, and the new directory may be inside an open project. Saving a file you edit, with editing allowed for its place, writes through a temporary file in the file's folder: a Markdown document or a JSON configuration file, in an open project or among the files a harness reads outside it.
+Creating a directory requires review. Saving a file requires editing permission for its location. You can authorize deletion of one file while keeping editing off. Adhara asks for confirmation before every deletion. A local Git commit requires editing permission for the open project, a file selection and a message. Adhara never pushes commits.
 
 [SECURITY.md](SECURITY.md) describes what the server's guard covers and what it does not.
 

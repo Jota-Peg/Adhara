@@ -30,7 +30,7 @@ function projects() {
   return { a, b };
 }
 
-test('edit drafts: a draft survives another file, a reading and a rename; the bar lists it with Copiar, Gravar and Descartar', async ({
+test('edit drafts: a draft survives another file, a reading and a rename; the bar lists it with Copiar, Salvar and Descartar', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -46,7 +46,7 @@ test('edit drafts: a draft survives another file, a reading and a rename; the ba
     await editorText(page, 'a.md').fill('# A\n\nTexto de a, editado.\n');
     const bar = page.locator('.status-bar');
     await expect(bar.locator('[data-key="editing"]')).toHaveText(
-      'Edição ligada: loja · 1 não gravado',
+      'Edição ligada: loja · 1 não salvo',
     );
 
     await selectFile(page, join(a, 'b.md'));
@@ -64,16 +64,16 @@ test('edit drafts: a draft survives another file, a reading and a rename; the ba
     renameSync(join(a, 'b.md'), join(a, 'c.md'));
     await page.getByRole('button', { name: 'Reler projetos' }).click();
     await expect(bar.locator('[data-key="editing"]')).toHaveText(
-      'Edição ligada: loja · 2 não gravados',
+      'Edição ligada: loja · 2 não salvos',
     );
 
-    await bar.getByRole('button', { name: 'Edição ligada: loja · 2 não gravados' }).click();
-    await page.getByRole('menuitem', { name: '2 documentos não gravados' }).click();
-    const list = page.getByRole('dialog', { name: 'Documentos não gravados' });
+    await bar.getByRole('button', { name: 'Edição ligada: loja · 2 não salvos' }).click();
+    await page.getByRole('menuitem', { name: '2 documentos não salvos' }).click();
+    const list = page.getByRole('dialog', { name: 'Documentos não salvos' });
     const itemA = list.locator('.pending-item', { hasText: 'a.md' });
     const itemB = list.locator('.pending-item', { hasText: 'b.md' });
-    await expect(itemA.locator('.pending-state')).toHaveText('Não gravado');
-    await expect(itemA.getByRole('button')).toHaveText(['Abrir', 'Copiar', 'Gravar', 'Descartar']);
+    await expect(itemA.locator('.pending-state')).toHaveText('Não salvo');
+    await expect(itemA.getByRole('button')).toHaveText(['Abrir', 'Copiar', 'Salvar', 'Descartar']);
     await expect(itemB.locator('.pending-state')).toHaveText('Fora da leitura atual');
     await expect(itemB.getByRole('button')).toHaveText(['Mostrar texto', 'Copiar', 'Descartar']);
     await itemB.getByRole('button', { name: 'Mostrar texto' }).click();
@@ -85,9 +85,9 @@ test('edit drafts: a draft survives another file, a reading and a rename; the ba
       '# B\n\nTexto de b, editado.\n',
     );
     await itemB.getByRole('button', { name: 'Descartar' }).click();
-    const question = page.getByRole('dialog', { name: 'Descartar o texto não gravado de b.md?' });
+    const question = page.getByRole('dialog', { name: 'Descartar o texto não salvo de b.md?' });
     await expect(question).toContainText(
-      'O arquivo no disco não muda; o texto digitado aqui se perde.',
+      'Só o rascunho será descartado. O arquivo no disco continuará como está.',
     );
     await expect(question.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await page.keyboard.press('Escape');
@@ -97,9 +97,9 @@ test('edit drafts: a draft survives another file, a reading and a rename; the ba
     await question.getByRole('button', { name: 'Descartar' }).click();
     await expect(list.locator('.pending-item')).toHaveCount(1);
     expect(() => readFileSync(join(a, 'b.md'))).toThrow();
-    await itemA.getByRole('button', { name: 'Gravar' }).click();
+    await itemA.getByRole('button', { name: 'Salvar' }).click();
     await expect(list.locator('.pending-item')).toHaveCount(0);
-    await expect(list).toContainText('Nenhum documento não gravado.');
+    await expect(list).toContainText('Nenhum documento não salvo.');
     expect(readFileSync(join(a, 'a.md'), 'utf8')).toBe('# A\n\nTexto de a, editado.\n');
     await page.keyboard.press('Escape');
     await expect(bar.locator('[data-key="editing"]')).toHaveText('Edição ligada: loja');
@@ -125,7 +125,7 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await page.goto('/');
     await selectFile(page, join(a, 'a.md'));
     await startEditing(page, 'a.md');
-    await editorText(page, 'a.md').fill('# A\n\nNão gravado.\n');
+    await editorText(page, 'a.md').fill('# A\n\nNão salvo.\n');
 
     const asked: string[] = [];
     page.once('dialog', (dialog) => {
@@ -139,13 +139,13 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await page.getByRole('button', { name: 'Fechar loja', exact: true }).click();
     const remove = page.getByRole('dialog', { name: 'Fechar o projeto?' });
     await expect(remove).toContainText(
-      '1 documento tem edição não gravada em loja. Ele continua na lista de documentos não gravados, só para copiar.',
+      '1 documento tem edição não salva em loja. Ele continua na lista de documentos não salvos, só para copiar.',
     );
     await expect(remove.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(remove).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Fechar loja', exact: true })).toBeVisible();
-    await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nNão gravado.\n');
+    await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nNão salvo.\n');
 
     await runProjectsAction(page, 'Abrir projeto');
     const cases = page.getByRole('dialog', { name: 'Abrir projeto' });
@@ -162,11 +162,11 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await expect(page.locator('.root-section')).toHaveCount(2);
 
     const bar = page.locator('.status-bar');
-    await bar.getByRole('button', { name: 'Edição ligada: loja · 1 não gravado' }).click();
+    await bar.getByRole('button', { name: 'Edição ligada: loja · 1 não salvo' }).click();
     await page.getByRole('menuitem', { name: 'Desligar edição em loja' }).click();
     const off = page.getByRole('dialog', { name: 'Desligar a edição em loja?' });
     await expect(off).toContainText(
-      '1 documento tem edição não gravada em loja. Ele continua na lista de documentos não gravados; para gravá-lo, ligue a edição de novo.',
+      '1 documento tem edição não salva em loja. Ele continua na lista de documentos não salvos; para salvá-lo, ligue a edição de novo.',
     );
     await expect(off.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await off.getByRole('button', { name: 'Cancelar' }).click();
@@ -177,11 +177,11 @@ test('edit drafts: closing the window, removing the project, switching projects 
     await expect(page.locator('.root-section')).toHaveCount(1);
     await expect(summaryTool(page)).toBeVisible();
     await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
-    await expect(bar.locator('[data-key="unsaved"]')).toHaveText('1 não gravado');
-    await bar.getByRole('button', { name: '1 não gravado' }).click();
-    const list = page.getByRole('dialog', { name: 'Documentos não gravados' });
+    await expect(bar.locator('[data-key="unsaved"]')).toHaveText('1 não salvo');
+    await bar.getByRole('button', { name: '1 não salvo' }).click();
+    const list = page.getByRole('dialog', { name: 'Documentos não salvos' });
     await expect(list.locator('.pending-state')).toHaveText('Fora da leitura atual');
-    await expect(list.getByRole('button', { name: 'Gravar' })).toHaveCount(0);
+    await expect(list.getByRole('button', { name: 'Salvar' })).toHaveCount(0);
     expect(readFileSync(join(a, 'a.md'), 'utf8')).toBe('# A\n\nTexto de a.\n');
     expect(errors).toEqual([]);
   } finally {
@@ -198,14 +198,14 @@ test('edit drafts: closing the window, removing the project, switching projects 
 });
 
 const forgetButton = (scope: Locator, name: string) =>
-  scope.getByRole('button', { name: `Excluir o projeto ${name} do aplicativo…`, exact: true });
+  scope.getByRole('button', { name: `Remover o projeto ${name} do aplicativo…`, exact: true });
 const forgetDialog = (page: Page, name: string) =>
-  page.getByRole('dialog', { name: `Excluir ${name} do aplicativo?`, exact: true });
+  page.getByRole('dialog', { name: `Remover ${name} do aplicativo?`, exact: true });
 const UNSAVED_STAYS =
-  '1 documento deste projeto tem edição não gravada. Ele continua na lista de documentos não gravados, só para copiar: com o projeto fora do aplicativo, não pode ser gravado no arquivo.';
+  '1 documento deste projeto tem edição não salva. Ele continua na lista de documentos não salvos, só para copiar: com o projeto fora do aplicativo, não pode ser salvo no arquivo.';
 
 for (const where of ['Home', 'Abrir projeto'] as const)
-  test(`edit drafts: Excluir from the × of ${where === 'Home' ? 'a row of Home' : 'a project in Abrir projeto'} says, in the same dialog, that an unsaved document stays only to copy; Cancelar keeps everything; confirmed, the draft stays in the list and Copiar works`, async ({
+  test(`edit drafts: Remover from the × of ${where === 'Home' ? 'a row of Home' : 'a project in Abrir projeto'} says, in the same dialog, that an unsaved document stays only to copy; Cancelar keeps everything; confirmed, the draft stays in the list and Copiar works`, async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -258,23 +258,23 @@ for (const where of ['Home', 'Abrir projeto'] as const)
 
       let dialog = await ask(a);
       await expect(dialog.locator('.confirm-body > p')).toHaveCount(1);
-      await expect(dialog).not.toContainText('edição não gravada');
+      await expect(dialog).not.toContainText('edição não salva');
       await dialog.getByRole('button', { name: 'Cancelar' }).click();
       await expect(dialog).toHaveCount(0);
       await views();
 
-      const text = '# A\n\nNão gravado, e o projeto sai do aplicativo.\n';
+      const text = '# A\n\nNão salvo, e o projeto sai do aplicativo.\n';
       await selectFile(page, join(a, 'a.md'));
       await editorText(page, 'a.md').fill(text);
       const bar = page.locator('.status-bar');
       await expect(bar.locator('[data-key="editing"]')).toHaveText(
-        'Edição ligada: loja · 1 não gravado',
+        'Edição ligada: loja · 1 não salvo',
       );
       const before = await workspace();
 
       dialog = await ask(b);
       await expect(dialog.locator('.confirm-body > p')).toHaveCount(1);
-      await expect(dialog).not.toContainText('edição não gravada');
+      await expect(dialog).not.toContainText('edição não salva');
       await dialog.getByRole('button', { name: 'Cancelar' }).click();
       await expect(dialog).toHaveCount(0);
       await views();
@@ -285,7 +285,7 @@ for (const where of ['Home', 'Abrir projeto'] as const)
       await expect(dialog).toHaveCount(0);
       expect(await workspace()).toEqual(before);
       await expect(bar.locator('[data-key="editing"]')).toHaveText(
-        'Edição ligada: loja · 1 não gravado',
+        'Edição ligada: loja · 1 não salvo',
       );
       expect(readFileSync(join(a, 'a.md'), 'utf8')).toBe('# A\n\nTexto de a.\n');
       await views();
@@ -293,7 +293,7 @@ for (const where of ['Home', 'Abrir projeto'] as const)
       await expect(editorText(page, 'a.md')).toHaveValue(text);
 
       dialog = await ask(a);
-      await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
+      await dialog.getByRole('button', { name: 'Remover projeto' }).click();
       await expect(dialog).toHaveCount(0);
       if (where === 'Abrir projeto') await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -304,9 +304,9 @@ for (const where of ['Home', 'Abrir projeto'] as const)
       await expect(page.locator(`.scope-pane[data-scope="${a}"]`)).toHaveCount(0);
       await expect(summaryTool(page)).toBeVisible();
       await expect(bar.locator('[data-key="editing"]')).toHaveCount(0);
-      await expect(bar.locator('[data-key="unsaved"]')).toHaveText('1 não gravado');
-      await bar.getByRole('button', { name: '1 não gravado' }).click();
-      const list = page.getByRole('dialog', { name: 'Documentos não gravados' });
+      await expect(bar.locator('[data-key="unsaved"]')).toHaveText('1 não salvo');
+      await bar.getByRole('button', { name: '1 não salvo' }).click();
+      const list = page.getByRole('dialog', { name: 'Documentos não salvos' });
       const item = list.locator('.pending-item');
       await expect(item).toHaveCount(1);
       await expect(item.locator('.pending-state')).toHaveText('Fora da leitura atual');
@@ -341,7 +341,7 @@ test('edit drafts: editing turned off in another window; the save offers to allo
     await other.locator('.status-bar').getByRole('button', { name: 'Edição ligada: loja' }).click();
     await other.getByRole('menuitem', { name: 'Desligar edição em loja' }).click();
     await expect(other.locator('.status-bar [data-key="editing"]')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(outcome(page)).toContainText('Edição desligada neste projeto');
     expect(await outcome(page).locator('.editor-status-text').getAttribute('title')).toContain(
       'A edição não está ligada no projeto aberto que contém este arquivo.',
@@ -349,14 +349,14 @@ test('edit drafts: editing turned off in another window; the save offers to allo
     await expect(page.locator('.status-bar [data-key="editing"]')).toHaveCount(0);
     expect(readFileSync(join(a, 'a.md'), 'utf8')).toBe('# A\n\nTexto de a.\n');
     await expect(editorText(page, 'a.md')).toHaveValue('# A\n\nDepois de desligar.\n');
-    await outcome(page).getByRole('button', { name: 'Permitir e gravar' }).click();
+    await outcome(page).getByRole('button', { name: 'Permitir e salvar' }).click();
     const dialog = page.getByRole('dialog', {
-      name: 'Permitir que o app grave nos documentos de loja?',
+      name: 'Permitir edição em loja?',
     });
     await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     expect(readFileSync(join(a, 'a.md'), 'utf8')).toBe('# A\n\nTexto de a.\n');
     await dialog.getByRole('button', { name: 'Permitir edição' }).click();
-    await expect(outcome(page)).toContainText('Gravado · ');
+    await expect(outcome(page)).toContainText('Salvo · ');
     expect(readFileSync(join(a, 'a.md'), 'utf8')).toBe('# A\n\nDepois de desligar.\n');
     await expect(page.locator('.status-bar [data-key="editing"]')).toHaveText(
       'Edição ligada: loja',

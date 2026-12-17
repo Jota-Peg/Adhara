@@ -197,7 +197,7 @@ class GrantTests(Fixture, unittest.TestCase):
         self.assertEqual(self.assertRefusal(answer, 400, 'invalid-json'),
                          'The text is not valid JSON: line 3, column 3. Nothing was saved.')
         self.assertEqual(portuguese(answer[1]['error'], answer[1]['errorPhrase']),
-                         'O texto não é JSON válido: linha 3, coluna 3. Nada foi gravado.')
+                         'O texto não é JSON válido: linha 3, coluna 3. Nada foi salvo.')
         self.assertEqual(settings.read_bytes(), before)
         self.assertEqual(self.save('{"a": 2}\n', settings)[0], 200)
 
@@ -523,9 +523,9 @@ class HTTPBoundaryTests(Fixture, unittest.TestCase):
         self.assertEqual(answer['errorPhrase']['params'], {'cause': os.strerror(errno.ENOENT), 'temporary': removed[0]})
         said = portuguese(answer['error'], answer['errorPhrase'])
         self.assertEqual(said, f'Não foi possível confirmar se o arquivo foi trocado ({os.strerror(errno.ENOENT)}). '
-                               'Releia o arquivo antes de gravar de novo. O temporário desta gravação se chamava '
+                               'Releia o arquivo antes de salvar de novo. O temporário desta gravação se chamava '
                                f'{removed[0]}; se ele ainda estiver na pasta, não foi apagado.')
-        self.assertNotIn('Nada foi gravado', said)
+        self.assertNotIn('Nada foi salvo', said)
         self.assertEqual(self.doc.read_bytes(), b'# Guia\n\nTexto.\n')
 
     def hold_folder(self):

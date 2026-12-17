@@ -351,8 +351,23 @@
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 739px) {
   .top-view-mode .view-mode button > span {
     display: none;
   }
+}
+@media (min-width: 740px) {
+  .top-view-mode .view-mode button {
+    padding-inline: 10px;
+    min-height: 26px;
+  }
+  .top-view-mode .view-mode button > svg {
+    display: none;
+  }
+}
+
+html[data-theme='light'] .top-view-mode .view-mode button[aria-pressed='true'] {
+  background: var(--scope-soft);
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
 }

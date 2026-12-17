@@ -79,7 +79,7 @@ async function addDirectory(page: Page, path: string) {
   await page.getByRole('button', { name: 'Abrir esta pasta' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
-    page.getByRole('region', { name: `Painel da pasta ${path}`, exact: true }),
+    page.getByRole('region', { name: `Painel da pasta ${path.split('/').at(-1)}`, exact: true }),
   ).toBeVisible();
 }
 async function removeFromTree(page: Page, path: string) {
@@ -94,13 +94,13 @@ async function forgetFromOpenProject(page: Page, path: string) {
   const cases = page.getByRole('dialog', { name: 'Abrir projeto' });
   await cases
     .locator('.saved-case', { hasText: path })
-    .getByRole('button', { name: `Excluir o projeto ${nameOf(path)} do aplicativo…`, exact: true })
+    .getByRole('button', { name: `Remover o projeto ${nameOf(path)} do aplicativo…`, exact: true })
     .click();
   const confirmation = page.getByRole('dialog', {
-    name: `Excluir ${nameOf(path)} do aplicativo?`,
+    name: `Remover ${nameOf(path)} do aplicativo?`,
     exact: true,
   });
-  await confirmation.getByRole('button', { name: 'Excluir projeto', exact: true }).click();
+  await confirmation.getByRole('button', { name: 'Remover projeto', exact: true }).click();
   await expect(confirmation).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -122,15 +122,15 @@ test('opening a project after Home keeps a view for the project already open', a
   expect(await expectOneViewPerProject(page, 'gama after Home')).toEqual([alfa, gama]);
   expect(await shown(page)).toBe(gama);
   await page
-    .getByRole('button', { name: `Voltar ao projeto ${nameOf(alfa)}`, exact: true })
+    .getByRole('button', { name: `Ir para o projeto ${nameOf(alfa)}`, exact: true })
     .click();
   await expect.poll(() => shown(page)).toBe(alfa);
   await page
-    .getByRole('button', { name: `Voltar ao projeto ${nameOf(gama)}`, exact: true })
+    .getByRole('button', { name: `Ir para o projeto ${nameOf(gama)}`, exact: true })
     .click();
   await expect.poll(() => shown(page)).toBe(gama);
   await expect(
-    page.locator('.map-workspace').getByRole('button', { name: /^Excluir o projeto / }),
+    page.locator('.map-workspace').getByRole('button', { name: /^Remover o projeto / }),
   ).toHaveCount(0);
   await close();
 });
@@ -144,7 +144,10 @@ test('removing a project that is a folder of another open project does not bring
   await addDirectory(page, alfa);
   await addDirectory(page, beta);
   expect(await expectOneViewPerProject(page, 'alfa and beta')).toEqual([alfa, beta]);
-  const betaPane = page.getByRole('region', { name: `Painel da pasta ${beta}`, exact: true });
+  const betaPane = page.getByRole('region', {
+    name: `Painel da pasta ${beta.split('/').at(-1)}`,
+    exact: true,
+  });
   await betaPane.locator('.structure-open', { hasText: 'notas.md' }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('notas.md');
   await forgetFromOpenProject(page, beta);
@@ -221,7 +224,7 @@ test('random sequences of open, remove, switch, reread and reload keep every pro
         else
           await page
             .locator(`[data-root-header="${path}"]`)
-            .getByRole('button', { name: `Voltar ao projeto ${nameOf(path)}`, exact: true })
+            .getByRole('button', { name: `Ir para o projeto ${nameOf(path)}`, exact: true })
             .click();
         await expect.poll(() => shown(page), { message: context() }).toBe(path);
       } else if (action === 'reread') {
@@ -268,7 +271,7 @@ test('an arrangement of views saved by an earlier version loads without an error
   await expect(page.locator('.map-workspace > *')).toHaveCount(1);
   await expect(page.locator('.workspace-view-strip')).toHaveCount(0);
   await page
-    .getByRole('button', { name: `Voltar ao projeto ${nameOf(gama)}`, exact: true })
+    .getByRole('button', { name: `Ir para o projeto ${nameOf(gama)}`, exact: true })
     .click();
   await expect(page.locator('.map-workspace > .scope-pane')).toHaveAttribute('data-scope', gama);
   await page.getByRole('button', { name: 'Explorador', exact: true }).click();

@@ -79,13 +79,16 @@ test('harness conventions: the Agents class, the convention label in the inspect
   ).toHaveAttribute('title', 'Agente');
   await files.first().click();
   await expect(page.locator('.inspector h2')).toHaveText('revisor.md');
-  const conventions = async () =>
-    (await fileFacts(page)).filter((fact) => fact.startsWith('Convenções'));
+  const conventions = async () => {
+    expect((await fileFacts(page)).filter((fact) => fact.startsWith('Convenções'))).toEqual([]);
+    await page.getByRole('tab', { name: 'Relações', exact: true }).click();
+    return page.locator('.inspector .relation-conventions').allTextContents();
+  };
   expect(await conventions()).toEqual(['Convenções: Claude Code, Cursor']);
   await page
     .locator('.inspector')
     .screenshot({ path: test.info().outputPath('agent-inspector.png') });
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.inspector .logical-object')).toHaveText('revisorAgente');
 
   await classes.selectOption('entry');
@@ -103,7 +106,7 @@ test('harness conventions: the Agents class, the convention label in the inspect
       hasText: 'Script de hook sem permissão de execução',
     }),
   ).toHaveCount(1);
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const outgoing = page.locator('.inspector .relation-list').first();
   for (const name of ['guarda.py', 'sem-bit.sh'])
     await expect(

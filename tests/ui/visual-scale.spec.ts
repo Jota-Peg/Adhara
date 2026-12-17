@@ -53,7 +53,7 @@ async function openWorkspace(page: Page, root: string) {
   await page.getByRole('button', { name: 'Explorador', exact: true }).click();
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
   await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
-  await page.locator('.inspector').getByRole('button', { name: 'Relações' }).click();
+  await page.locator('.inspector').getByRole('tab', { name: 'Relações' }).click();
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
   await expect(page.locator('.audit-observations .file-observation').first()).toBeVisible();
 }
@@ -109,7 +109,7 @@ test('the interface is drawn in the bundled Inter, with two weights, and file te
   const root = fixture();
   const close = await openOnly(page, [root]);
   await openWorkspace(page, root);
-  await page.locator('.inspector').getByRole('button', { name: 'Arquivo', exact: true }).click();
+  await page.locator('.inspector').getByRole('tab', { name: 'Arquivo', exact: true }).click();
   expect(await page.evaluate(() => document.fonts.check("12px 'Inter Variable'"))).toBe(true);
   const fonts = await page.evaluate(() =>
     [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family),

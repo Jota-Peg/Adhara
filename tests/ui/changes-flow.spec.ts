@@ -48,14 +48,15 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler" shows t
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const top = page.getByRole('button', { name: 'Reler projetos', exact: true });
-    await expect(top).toContainText('Reler');
-    await expect(top).toHaveAttribute('title', 'Lê de novo os arquivos do disco');
+    await expect(top.locator('svg')).toBeVisible();
+    await top.hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Reler projetos');
 
     writeFileSync(join(root, 'contrato.md'), '# Contrato\nNova cláusula.\n');
     writeFileSync(join(root, 'novo.md'), '# Novo\n');
     rmSync(join(root, 'apagar.md'));
 
-    await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+    await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
     const empty = page.locator('.changes-empty');
     await expect(empty).toHaveText('Nenhuma alteração.');
     await expect(empty.locator('svg')).toHaveCount(0);
@@ -121,8 +122,8 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler" shows t
       'broken',
     );
     await expect(
-      page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
-    ).toHaveText('5');
+      page.getByRole('button', { name: 'Comparar leituras', exact: true }).locator('.dock-count'),
+    ).toHaveText('3');
     await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeEnabled();
     for (const [theme, next] of [
       ['dark', 'claro'],
@@ -148,7 +149,7 @@ test('changes flow: edits outside, the panel asks for a reading, "Reler" shows t
     await expect(page.locator('.tool-panel')).not.toContainText(/Leitura de .+ salva\./);
     await expect(page.locator('.changes-section')).toHaveCount(0);
     await expect(
-      page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
+      page.getByRole('button', { name: 'Comparar leituras', exact: true }).locator('.dock-count'),
     ).toHaveCount(0);
     expect(readFileSync(join(root, 'contrato.md'), 'utf8')).toBe('# Contrato\nNova cláusula.\n');
     expect(readFileSync(join(root, 'AGENTS.md'), 'utf8')).toBe(files['AGENTS.md']);

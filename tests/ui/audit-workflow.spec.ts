@@ -45,7 +45,7 @@ async function laboratory(page: Page) {
     },
     async notes(name = 'AGENTS.md') {
       await this.select(name);
-      await page.getByRole('button', { name: 'Anotações', exact: true }).click();
+      await page.getByRole('tab', { name: 'Anotações', exact: true }).click();
     },
     async saved(name = 'AGENTS.md') {
       return (await (await page.request.get('/api/workspace', { headers })).json()).notes[

@@ -103,7 +103,7 @@ The installer writes outside the repository (`~/.local/share/adhara`, `~/.local/
 
 ## Language
 
-The interface is written in English, directly in the code. Portuguese is an optional pack, `src/i18n/pt-BR.ts`, chosen in the **More** menu › Português/English and kept per browser in `localStorage['aae-lang']`, without consulting the browser's language; what the pack lacks appears in English. The documentation, commit messages, identifiers, comments and docstrings are in English.
+The interface is written in English, directly in the code. Portuguese is an optional pack, `src/i18n/pt-BR.ts`, used by default for Portuguese browsers. The language switch on Home and in **More** overrides the default and stores the choice in `localStorage['aae-lang']`. Missing translations appear in English. The documentation, commit messages, identifiers, comments and docstrings are in English.
 
 ### Interface text
 
@@ -128,7 +128,7 @@ import { t } from './i18n'; // outside a component (pure functions): the languag
 - **Context:** only when the same English phrase needs two translations: `t('Open', { context: 'state' })`, which in the pack is `'[state] Open'`.
 - **Re-rendering:** a component that shows text calls `useI18n()` or receives the text from its caller. `t`, `plural` and `rich` change identity with the language: include them in the dependencies of `useMemo` and `useCallback`.
 - **Outside `t()`:** what does not change with the language, such as paths, file names, contract codes (`broken`, `outside-root`), shortcuts (`Ctrl+B`) and the name of each language in the selector, which always appears in its own language.
-- **Tests:** `tests/ui/i18n.spec.ts` (core, pack and `i18n:check`), `tests/ui/language.spec.ts` (the language on screen, and no Portuguese in the default interface), `tests/ui/portuguese-source.spec.ts` (no Portuguese in the texts of `src/` outside the pack, no browser); the detector of the two, `tests/ui/portuguese.ts`, uses the pack itself as the inventory of Portuguese; `src/i18n/typecheck.ts` makes the build fail if the types of `t()` loosen.
+- **Tests:** `tests/ui/i18n.spec.ts` (core, pack and `i18n:check`), `tests/ui/language.spec.ts` (the language on screen, and no Portuguese in the English interface), `tests/ui/portuguese-source.spec.ts` (no Portuguese in the texts of `src/` outside the pack, no browser); the detector of the two, `tests/ui/portuguese.ts`, uses the pack itself as the inventory of Portuguese; `src/i18n/typecheck.ts` makes the build fail if the types of `t()` loosen.
 
 ### Portuguese pack
 

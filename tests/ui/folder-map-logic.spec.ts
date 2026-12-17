@@ -1146,12 +1146,28 @@ test('folder map room: arrows with as many references come in at rest from the s
   checkRoutes(layout);
 });
 
+test('a deleted document stays a missing reference without counting as an incoming link to its old folder', () => {
+  const reading = fixture();
+  reading.nodes.push(node('/r/docs/removed.md', 'unresolved', 'missing'));
+  reading.edges.push(edge('/r/notes.md', '/r/docs/removed.md'));
+  expect(folderBoundary(reading, '/r/docs').into).toBe(1);
+  const sums = folderSums(reading, '/r');
+  expect(sums.items.find((item) => item.id === '/r/docs')?.referencedBy).toBe(1);
+  expect(sums.items.find((item) => item.id === '/r/notes.md')).toMatchObject({
+    pointsTo: 0,
+    missingTargets: 1,
+  });
+});
+
 test('folder boundary: distinct files outside each folder that it references, and that reference it', () => {
   const m = fixture();
-  expect(folderBoundary(m, '/r/docs')).toEqual({ out: 2, into: 1 });
-  expect(folderBoundary(m, '/r/docs/sub')).toEqual({ out: 0, into: 1 });
-  expect(folderBoundary(m, '/r/lonely')).toEqual({ out: 0, into: 0 });
-  expect(folderBoundary(m, '/r')).toEqual({ out: 1, into: 1 });
+  expect(folderBoundary(m, '/r/docs')).toEqual({ out: 2, into: 1, missing: 0 });
+  expect(folderBoundary(m, '/r/docs/sub')).toEqual({ out: 0, into: 1, missing: 0 });
+  expect(folderBoundary(m, '/r/lonely')).toEqual({ out: 0, into: 0, missing: 0 });
+  expect(folderBoundary(m, '/r')).toEqual({ out: 1, into: 1, missing: 0 });
+  const changed = fixture();
+  changed.edges.push(edge('/r/docs/a.md', '/r/missing.md'), edge('/r/docs/b.md', '/r/missing.md'));
+  expect(folderBoundary(changed, '/r/docs')).toEqual({ out: 2, into: 1, missing: 1 });
 });
 
 test('folder map cards: ↙ and ↗ count files, the numbers of the Structure, not the references summed by the arrows', () => {
@@ -1159,7 +1175,12 @@ test('folder map cards: ↙ and ↗ count files, the numbers of the Structure, n
   const item = (id: string) => sums.items.find((entry) => entry.id === id)!;
   expect(item('/r/docs')).toMatchObject({ incoming: 2, referencedBy: 1, pointsTo: 2 });
   expect(item('/r/notes.md')).toMatchObject({ incoming: 3, referencedBy: 2, pointsTo: 0 });
-  expect(item('/r/AGENTS.md')).toMatchObject({ outgoing: 4, referencedBy: 1, pointsTo: 5 });
+  expect(item('/r/AGENTS.md')).toMatchObject({
+    outgoing: 4,
+    referencedBy: 1,
+    pointsTo: 4,
+    missingTargets: 1,
+  });
   expect(item('/r/lonely')).toMatchObject({ referencedBy: 0, pointsTo: 0 });
   const docs = folderSums(fixture(), '/r/docs');
   expect(docs.items.find((entry) => entry.id === '/r/docs/a.md')).toMatchObject({

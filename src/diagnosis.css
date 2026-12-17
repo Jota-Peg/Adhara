@@ -4,7 +4,7 @@
   --kind-skill: #76519a;
   --kind-agent: #9c3f6b;
   --kind-manifest: #56677a;
-  --tone-problem: #9a4a12;
+  --tone-problem: #a43138;
   --tone-warning: #7a5900;
   --tone-info: var(--muted);
   --banner-bg: #fff4e5;
@@ -16,7 +16,7 @@
   --kind-skill: #c9b0e6;
   --kind-agent: #eaa6c6;
   --kind-manifest: #a9bccd;
-  --tone-problem: #f0b27a;
+  --tone-problem: #ff9fa6;
   --tone-warning: #e8d17e;
   --tone-info: var(--muted);
   --banner-bg: #3b2d24;
@@ -122,12 +122,58 @@ html .tree-file-row,
 html .tree-directory-row {
   position: relative;
 }
+html .tree-file-row {
+  --marker-room: 0px;
+  --inspect-room: 0px;
+}
+html .tree-file-row.has-marker {
+  --marker-room: 36px;
+}
+html .tree-file-row.has-marker > .tree-item:has(.git-file-status) {
+  gap: 3px;
+}
+html .tree-file-row:has(> .tree-inspect) {
+  --inspect-room: 24px;
+}
+html[data-theme] .tree-file-row > :is(.tree-actions, .tree-inspect) {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: calc(28px + var(--marker-room));
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  border: 0;
+  background: transparent;
+}
+html[data-theme] .tree-file-row > .tree-actions {
+  right: 4px;
+  color: var(--muted);
+}
+/* Keep a stable target for the first click, even before the row receives hover. */
+html[data-theme] .tree-file-row:not(:hover, :focus-within, :has(> .selected)) > .tree-actions {
+  color: var(--muted);
+  opacity: 0.72;
+}
+html[data-theme] .tree-file-row > :is(.tree-actions, .tree-inspect):hover {
+  background: var(--scope-soft);
+  color: var(--text);
+}
+html .tree-file-row:has(> .tree-actions) > .tree-item {
+  padding-right: calc(30px + var(--marker-room) + var(--inspect-room));
+}
 html .tree-marker {
   position: absolute;
   right: 8px;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
+}
+html .tree-file-row > .tree-marker {
+  right: 32px;
 }
 html .has-marker > .tree-item {
   padding-right: 44px;
@@ -214,7 +260,6 @@ html .audit-project small {
   color: var(--muted);
   font-size: var(--fs-meta);
 }
-html .audit-project button,
 html .audit-explain,
 html .expected-button,
 html .expected-note button,
@@ -227,10 +272,6 @@ html .diagnosis-candidates button {
   font-size: var(--fs-meta);
   padding: 2px 4px;
 }
-html .audit-project button {
-  margin-left: auto;
-}
-html .audit-project button:hover,
 html .audit-explain:hover,
 html .expected-button:hover,
 html .expected-note button:hover,
@@ -811,19 +852,8 @@ html .audit-type-name {
   font-weight: 600;
   color: var(--text);
 }
-html .audit-type-meaning {
-  margin: 0;
-  padding: 0 16px 8px;
-  font-size: var(--fs-meta);
-  line-height: 1.5;
-  color: var(--muted);
-  background: var(--surface);
-}
-html .audit-type-meaning > p {
-  margin: 0;
-}
-html .audit-type-meaning > p + p {
-  margin-top: 4px;
+html .audit-type-name + select {
+  margin-left: auto;
 }
 html .audit-empty {
   padding: 8px 16px;
@@ -878,7 +908,6 @@ html[data-theme]
     .expected-note button,
     .diagnosis-link,
     .diagnosis-candidates button,
-    .audit-project button,
     .observations-toggle,
     .observation-more,
     .load-more,
@@ -897,7 +926,6 @@ html[data-theme]
     .expected-note button,
     .diagnosis-link,
     .diagnosis-candidates button,
-    .audit-project button,
     .observations-toggle,
     .observation-more,
     .load-more,
@@ -941,15 +969,18 @@ html[data-theme] :is(.file-observations, .audit-observations) button.observation
   min-height: 24px;
 }
 
-@media (max-height: 600px) {
+@media (max-height: 600px), (max-width: 559px) {
   html .app-shell .tool-panel.tool-audit {
-    min-height: 172px;
+    min-height: 144px;
+    height: min(var(--bottom-height), 31vh);
   }
-  html .tool-panel .audit-type-meaning {
-    padding-bottom: 4px;
+  html .tool-audit[data-reviewing-deletion] .audit-project[data-in-selector] {
+    display: none;
+  }
+  html .app-shell .tool-audit[data-reviewing-deletion] {
+    min-height: 124px;
   }
   html .tool-panel .audit-summary {
-    position: static;
     padding-top: 3px;
     padding-bottom: 3px;
     row-gap: 3px;
@@ -957,8 +988,17 @@ html[data-theme] :is(.file-observations, .audit-observations) button.observation
   html .tool-panel .audit-summary .audit-choices {
     flex-basis: auto;
   }
+  html .tool-panel .audit-summary .audit-choices:has(.audit-type-name + select) {
+    flex-grow: 1;
+  }
   html .tool-panel .audit-summary > .tool-panel-close {
-    order: 1;
+    position: absolute;
+    top: 3px;
+    right: 6px;
+  }
+  html .tool-panel .audit-summary {
+    position: relative;
+    padding-right: 34px;
   }
   html .tool-panel .audit-summary select {
     padding-top: 2px;
@@ -969,4 +1009,23 @@ html[data-theme] :is(.file-observations, .audit-observations) button.observation
     padding-top: 2px;
     padding-bottom: 2px;
   }
+}
+
+html .audit-counting button {
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  padding: 0 4px;
+  text-decoration: underline;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+html .audit-observations .audit-jump {
+  max-width: 100%;
+  min-height: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-ui);
 }

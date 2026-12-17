@@ -38,8 +38,11 @@ async function openOnly(page: Page, root: string) {
     await page.request.post('/api/close', { headers, data: { path: root } });
   };
 }
-const openAudit = (page: Page) =>
-  page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
+async function openAudit(page: Page) {
+  const toggle = page.getByRole('button', { name: 'Auditoria', exact: true }).first();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
 
 async function tabCount(page: Page, name: string) {
   const tab = auditTab(page, name);
@@ -164,20 +167,25 @@ test('audit levels (b, c): 20 files and 10 lines at a time, and the meaning of a
 
   const meaning = observationCodes.broken.meaning;
   const panel = page.locator('.audit-content');
-  await expect(page.locator('.audit-type-meaning')).toHaveText(meaning);
-  await expect(panel.getByText(meaning, { exact: true })).toHaveCount(1);
+  const help = panel.getByRole('button', { name: 'Sobre esta observação' });
+  await expect(help).toHaveAccessibleDescription(meaning);
+  await help.click();
+  await expect(page.getByRole('tooltip')).toHaveText(meaning);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(panel.getByText(meaning, { exact: true })).toHaveCount(0);
   const first = auditRows(page).first();
   await expect(first.locator('.file-observation-open')).toHaveText('falta-0.md');
   await expect(panel.locator('.audit-observations')).not.toContainText('Destino não encontrado');
   await expect(panel.locator('.audit-observations')).not.toContainText('problema');
   await openAuditDetail(first);
-  await expect(panel.getByText(meaning, { exact: true })).toHaveCount(1);
+  await expect(panel.getByText(meaning, { exact: true })).toHaveCount(0);
   await expect(first.locator('.diagnosis-meaning')).toHaveCount(0);
   await openAllAuditFiles(page);
-  await expect(panel.getByText(meaning, { exact: true })).toHaveCount(1);
+  await expect(panel.getByText(meaning, { exact: true })).toHaveCount(0);
 
   await showAudit(page, 'Todas');
-  await expect(page.locator('.audit-type-meaning')).toHaveCount(0);
+  await expect(page.locator('.audit-choices .help-hint')).toHaveCount(0);
   await expect(panel.getByText(meaning, { exact: true })).toHaveCount(0);
   await expect(auditRow(page, 'falta-0.md').locator('.file-observation-type')).toHaveText(
     'Referência ausente',
@@ -309,7 +317,9 @@ test('audit levels (g): "Leitura parcial" opens the warnings on the limits, and 
   await clickSummary(page, 'scan', 'limit');
   await expect(auditTab(page, 'Avisos')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Tipo de observação')).toHaveValue('limit');
-  await expect(page.locator('.audit-type-meaning')).toHaveText(observationCodes.limit.meaning);
+  await expect(page.locator('.audit-choices .help-hint')).toHaveAccessibleDescription(
+    observationCodes.limit.meaning,
+  );
   await expect(auditFiles(page)).toHaveCount(1);
   await expect(auditFiles(page).locator('.observation-group-head')).toContainText('grande.md');
   await expect(auditRows(page)).toHaveCount(1);
@@ -339,7 +349,7 @@ test('audit levels (h): in the Relações tab, two citations of one file are one
   const close = await openOnly(page, root);
   await enterProject(page);
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const rows = page.locator('.relation-list').first().locator('.relation-row');
   await expect(rows).toHaveCount(2);
   const inicio = rows.filter({ hasText: 'inicio.md' });
@@ -351,7 +361,7 @@ test('audit levels (h): in the Relações tab, two citations of one file are one
   await inicio.getByRole('button', { name: 'Evidência: Link Markdown na linha 3' }).click();
   await expect(page.locator('.evidence-item')).toHaveCount(1);
   await expect(page.locator('.evidence-item')).toContainText('[De novo](fluxos/inicio.md)');
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await inicio.getByRole('button', { name: 'Evidência: Link Markdown na linha 2' }).click();
   await expect(page.locator('.evidence-item')).toHaveCount(1);
   await expect(page.locator('.evidence-item')).toContainText('[Início](fluxos/inicio.md)');

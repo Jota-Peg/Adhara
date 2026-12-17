@@ -2975,6 +2975,18 @@ def with_external(model, collected):
             (facts['codex'] if key.endswith('.toml') else facts['settings'])[key] = outside[key]
         facts['repository'] = {root: collected['repositories'][root] for root in roots if root in collected['repositories']}
         facts['bases'] = bases
+        # An open root may already own the memory directory. Reuse its inventory without a second read or grant.
+        if collected.get('openedMemory'):
+            mapped = {base: {'folder': base, 'linkedTo': linked, 'files': []}
+                      for base, linked in collected['openedMemory'].items()}
+            for record in model['nodes']:
+                folder, name = posixpath.split(record['path'])
+                if (folder in mapped and record.get('root') and record['status'] == 'resolved' and record['kind'] not in NOT_FILES
+                        and name.endswith('.md') and not name.startswith('.') and not found.denied(None, name)):
+                    mapped[folder]['files'].append(record['id'])
+            facts['openedMemory'] = list(mapped.values())
+        if collected.get('emptyMemorySlugs'):
+            facts['emptyMemorySlugs'] = collected['emptyMemorySlugs']
         facts['memory'] = [{'folder': item['base'], 'linkedTo': linked_roots(item), 'source': item.get('source'), 'slug': item.get('slug'),
                             'via': item.get('via'), 'grade': item.get('grade')} for item in collected['lists'] if item['role'] == 'memory']
         facts['managed'] = [{'name': item['name'], 'base': item['base'], 'harness': [name for name in item['harness'] if name in HARNESS_TABS],

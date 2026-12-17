@@ -160,7 +160,7 @@ test.afterAll(() => {
 for (const size of WINDOWS) {
   const W = size.width;
   test.describe(`${W}×${size.height}`, () => {
-    test(`entering by Editar: nothing moves; Gravar in the place of Editar; the state line ${W}`, async ({
+    test(`entering by Editar: nothing moves; Salvar in the place of Editar; the state line ${W}`, async ({
       page,
     }) => {
       const { close } = await begin(page, size);
@@ -185,7 +185,7 @@ for (const size of WINDOWS) {
       expect(after.map).toBe(before.map);
       note(`inspector-after-entering ${W}`, after.inspector);
       expect(before.actions.map((each) => each.text)[1]).toBe('Editar');
-      expect(after.actions.map((each) => each.text)[1]).toBe('Gravar');
+      expect(after.actions.map((each) => each.text)[1]).toBe('Salvar');
       expect(after.actions.map((each) => each.box)).toEqual(before.actions.map((each) => each.box));
       expect(after.head).toEqual(before.head);
       await expect(page.locator('.editor-status .editor-status-marks')).toHaveAttribute(
@@ -235,7 +235,9 @@ for (const size of WINDOWS) {
       );
       expect(samples.every(([, scroll]) => scroll === samples[0][1])).toBe(true);
       expect(after.scroll).toBe(before.scroll);
-      expect(sameLines(before, after)).toBeGreaterThanOrEqual(W === 1536 ? 20 : 8);
+      expect(sameLines(before, after)).toBeGreaterThanOrEqual(
+        W === 1536 ? COMPOSITION_AGENTS.trimEnd().split('\n').length : 8,
+      );
       if (W === 1536)
         expect(after.editor!.box.y + after.editor!.box.height).toBeCloseTo(after.status!.y, 0);
       expect(textInView(after)).toBeGreaterThanOrEqual(160);
@@ -262,7 +264,7 @@ for (const size of WINDOWS) {
       expect(editing.head).toEqual(before.head);
       expect(before.foot).not.toBeNull();
       expect(editing.foot).toEqual(before.foot);
-      note(`entering-by-line ${W} 20 lines`, { before: before.lines[7], editor: editing.lines[7] });
+      note(`entering-by-line ${W}`, { before: before.lines[7], editor: editing.lines[7] });
       expect(
         await editorText(page, 'AGENTS.md').evaluate((area: HTMLTextAreaElement) =>
           area.value.slice(area.selectionStart, area.selectionEnd),
@@ -279,7 +281,7 @@ for (const size of WINDOWS) {
         '7',
       );
       await expect(page.locator('.inspector .edit-button')).toBeFocused();
-      note(`leaving-scroll ${W} 20 lines`, { scroll: [before.scroll, after.scroll] });
+      note(`leaving-scroll ${W}`, { scroll: [before.scroll, after.scroll] });
       await close();
     });
 
@@ -399,28 +401,28 @@ for (const size of WINDOWS) {
         await route.continue();
       });
       await page.keyboard.press('Control+s');
-      await expect(page.locator('.editor-status .editor-status-text')).toHaveText('Gravando…');
+      await expect(page.locator('.editor-status .editor-status-text')).toHaveText('Salvando…');
       await same('saving');
       release();
       await expect(page.locator('.editor-status')).toContainText(
-        W === 1536 ? 'Gravado · +1 −1 · L7 resolvida' : 'Gravado · +1 −1',
+        W === 1536 ? 'Salvo · +1 −1 · L7 resolvida' : 'Salvo · +1 −1',
       );
       await page.unroute('**/api/edit/save');
       const saved = await same('saved');
       note(`save-outcome ${W}`, { foot: saved.foot, scroll: saved.scroll });
       const list = await openObservations(page);
       await expect(list.locator('.file-observation-resolved')).toHaveText('resolvida');
-      await expect(page.locator('.editor-status')).toContainText('Gravado · +1 −1');
+      await expect(page.locator('.editor-status')).toContainText('Salvo · +1 −1');
       await expect(page.locator('.editor-status')).not.toContainText('resolvida');
       await count.click();
       await expect(list).toBeHidden();
       await same('the list opened and closed', saved);
       await page.locator('.editor-text').focus();
       await page.keyboard.press('Control+s');
-      await expect(page.locator('.editor-status')).toContainText('Nada novo a gravar');
+      await expect(page.locator('.editor-status')).toContainText('Nada novo para salvar');
       await same('nothing new');
       await page.locator('.editor-status').getByRole('button', { name: 'Desfazer' }).click();
-      await expect(page.locator('.editor-status')).toContainText('Gravação desfeita');
+      await expect(page.locator('.editor-status')).toContainText('Texto anterior restaurado');
       await expect(count).toHaveText(counted);
       await same('undo');
       await page.keyboard.type(' ');
@@ -509,16 +511,16 @@ for (const size of WINDOWS) {
         });
         await save();
         await expect(page.locator('.editor-status .editor-status-text')).toHaveText(
-          pt ? 'Gravando…' : 'Saving…',
+          pt ? 'Salvando…' : 'Saving…',
         );
         await whole(`${language} saving`, []);
         release();
-        await expect(page.locator('.editor-status')).toContainText(pt ? 'Gravado' : 'Saved');
+        await expect(page.locator('.editor-status')).toContainText(pt ? 'Salvo' : 'Saved');
         await page.unroute('**/api/edit/save');
         await whole(`${language} saved`, [pt ? 'Desfazer' : 'Undo']);
         await page.keyboard.press('Control+s');
         await expect(page.locator('.editor-status')).toContainText(
-          pt ? 'Nada novo a gravar' : 'Nothing new to save',
+          pt ? 'Nada novo para salvar' : 'Nothing new to save',
         );
         await whole(`${language} nothing new`, [pt ? 'Desfazer' : 'Undo']);
         await page
@@ -526,7 +528,7 @@ for (const size of WINDOWS) {
           .getByRole('button', { name: pt ? 'Desfazer' : 'Undo' })
           .click();
         await expect(page.locator('.editor-status')).toContainText(
-          pt ? 'Gravação desfeita' : 'Save undone',
+          pt ? 'Texto anterior restaurado' : 'Previous text restored',
         );
         await whole(`${language} undone`, []);
         for (const code of [
@@ -566,7 +568,7 @@ for (const size of WINDOWS) {
           const action =
             code === 'edit-not-granted'
               ? pt
-                ? 'Permitir e gravar'
+                ? 'Permitir e salvar'
                 : 'Allow and save'
               : ['not-in-workspace', 'not-regular', 'folder-changed'].includes(code)
                 ? pt
@@ -590,11 +592,11 @@ for (const size of WINDOWS) {
           .getByRole('button', { name: pt ? 'Tentar de novo' : 'Try again' })
           .click();
         await expect(page.locator('.editor-status')).toContainText(
-          pt ? 'Não gravado; o disco não mudou' : 'Not saved; the disk did not change',
+          pt ? 'Não salvo; o disco não mudou' : 'Not saved; the disk did not change',
         );
-        await whole(`${language} not saved`, [pt ? 'Gravar' : 'Save']);
+        await whole(`${language} not saved`, [pt ? 'Salvar' : 'Save']);
         await page.keyboard.press('Control+s');
-        await expect(page.locator('.editor-status')).toContainText(pt ? 'Gravado' : 'Saved');
+        await expect(page.locator('.editor-status')).toContainText(pt ? 'Salvo' : 'Saved');
         const path = await page.locator('.inspector .inspector-head h2').getAttribute('title');
         writeFileSync(path!, `${readFileSync(path!, 'utf8')}de outro programa\n`);
         await save();
@@ -616,7 +618,7 @@ for (const size of WINDOWS) {
         });
         const slow = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
         await save();
-        await expect(page.locator('.editor-status')).toContainText(pt ? 'Gravado' : 'Saved');
+        await expect(page.locator('.editor-status')).toContainText(pt ? 'Salvo' : 'Saved');
         await slow;
         await expect(page.locator('.editor-status')).not.toContainText(
           pt ? 'relendo' : 'rescanning the',
@@ -684,7 +686,7 @@ for (const size of WINDOWS) {
       await expect(page.locator('.editor-text')).toBeVisible();
       await page.keyboard.type('hostil.md');
       await page.keyboard.press('Control+s');
-      await expect(page.locator('.editor-status')).toContainText('Gravado');
+      await expect(page.locator('.editor-status')).toContainText('Salvo');
       await still(page);
       const inside = async (locator: Locator) =>
         locator.evaluate((element) => {
@@ -761,7 +763,7 @@ for (const size of WINDOWS) {
       await expect(page.locator('.editor-text')).toBeVisible();
       await page.keyboard.type('x');
       await page.keyboard.press('Control+s');
-      await expect(page.locator('.editor-status')).toContainText('Gravado');
+      await expect(page.locator('.editor-status')).toContainText('Salvo');
       const shapes = await page.evaluate(() => {
         const found: string[] = [];
         for (const element of document.querySelectorAll<HTMLElement>('.inspector *')) {

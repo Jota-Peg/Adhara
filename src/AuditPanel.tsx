@@ -1,3 +1,4 @@
+import { HelpHint } from './MenuButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import {
@@ -9,6 +10,7 @@ import {
   GitBranch,
 } from 'lucide-react';
 import type { ExternalRoot, Issue, Model, Root, Signal } from './types';
+import { writtenPath } from './tracePath';
 import { externalLabel, withheldText } from './context';
 import { scopeKinds, unresolvedReferenceCodes } from './types';
 import type { CodeInfo, Tone } from './observations';
@@ -18,6 +20,7 @@ import {
   diagnose,
   inconclusive,
   inconclusiveNote,
+  inProject,
   issueInfo,
   nodeIndex,
   projectOf,
@@ -193,23 +196,23 @@ export default function AuditPanel({
     const listRoot = path ? nodes.get(path)?.listRoot : undefined;
     return listRoot ? model.external?.find((base) => base.path === listRoot) : undefined;
   };
-  const inProject = (path: string | null | undefined) =>
-    !only ||
-    !path ||
-    projectOf(model.roots, path)?.path === only.path ||
-    !!baseOf(path)?.linkedTo.includes(only.path);
   const issuesHere = useMemo(
-    () => split.issues.filter((item) => inProject(item.node)),
+    () => split.issues.filter((item) => inProject(model, only, item.node)),
     [split.issues, only],
   );
   const signalsHere = useMemo(
-    () => split.signals.filter((item) => inProject(item.node)),
+    () => split.signals.filter((item) => inProject(model, only, item.node)),
     [split.signals, only],
   );
   const perTone = useMemo(() => {
     const counts: Record<Tone, number> = { problem: 0, warning: 0, info: 0 };
-    for (const item of issuesHere) counts[issueInfo(item).tone]++;
-    return counts;
+    const subjects = new Set<string>();
+    for (const item of issuesHere) {
+      const info = issueInfo(item);
+      counts[info.tone]++;
+      if (info.tone === 'info') subjects.add(info.title);
+    }
+    return { ...counts, infoSubjects: [...subjects].join(' · ') || undefined };
   }, [issuesHere]);
   const level: AuditLevel = view.level || tones.find((tone) => perTone[tone] > 0) || 'all';
   const seen = useRef({ model: chosenIn ?? model, project: only?.path });
@@ -348,7 +351,7 @@ export default function AuditPanel({
   });
   const expectedItems = (signalView ? split.expectedSignals : split.expectedIssues).filter(
     (item) =>
-      inProject(item.node) &&
+      inProject(model, only, item.node) &&
       (signalView || inLevel(item as Issue)) &&
       ofType(view.type, item.code),
   );
@@ -384,7 +387,11 @@ export default function AuditPanel({
     const node = nodes.get(id);
     return node?.listRoot ? node.relative : projectPath(model.roots, id);
   };
-  const unreachable = split.issues.some((item) => item.code === 'unreachable');
+  const unreachable = items.some((item) => item.code === 'unreachable');
+  const unreferenced = issuesHere.filter(
+    (item) => item.code === 'unreachable' && item.class === 'orphan' && item.node,
+  );
+  const examples = unreferenced.slice(0, 3);
   const observed = issuesHere.length;
   const levels: AuditLevel[] = [
     ...tones.filter((tone) => perTone[tone] > 0 || level === tone),
@@ -441,6 +448,8 @@ export default function AuditPanel({
               key={value}
               role="tab"
               data-level={value}
+              title={value === 'info' ? perTone.infoSubjects : undefined}
+              aria-description={value === 'info' ? perTone.infoSubjects : undefined}
               aria-selected={level === value}
               tabIndex={tabStop === value ? 0 : -1}
               className={`audit-level${level === value ? ' active' : ''}${value !== 'all' ? ` tone-${value}` : ''}`}
@@ -513,6 +522,7 @@ export default function AuditPanel({
             ) : (
               types[0] && <strong className="audit-type-name">{types[0][1]}</strong>
             )}
+            {meaning && <HelpHint label={t('About this observation')}>{meaning}</HelpHint>}
             {several && (
               <select
                 aria-label={t('Audit project')}
@@ -538,7 +548,6 @@ export default function AuditPanel({
           </p>
         )}
       </div>
-      {meaning && <p className="audit-type-meaning">{meaning}</p>}
       {!observed && !signalView ? (
         <p className="empty-small audit-empty">
           {only
@@ -567,6 +576,9 @@ export default function AuditPanel({
               {newProject && (
                 <div
                   className="audit-project"
+                  data-in-selector={
+                    (!!only && root?.path === only.path && !group.base) || undefined
+                  }
                   title={
                     root
                       ? t('Project: {path}', { path: root.path })
@@ -585,9 +597,6 @@ export default function AuditPanel({
                           ? t('Outside open projects', { context: 'audit' })
                           : t('All projects')}
                   </strong>
-                  {only && (
-                    <button onClick={() => setProject(allProjects)}>{t('All projects')}</button>
-                  )}
                 </div>
               )}
               <div className="observation-group audit-file-group" data-audit-file={group.key}>
@@ -747,6 +756,18 @@ export default function AuditPanel({
                             </div>
                             {detail && (
                               <div className="occurrence-detail">
+                                {item.node && item.line && item.line > 0 ? (
+                                  <button
+                                    className="text-button audit-jump"
+                                    title={item.node}
+                                    onClick={() => onOpen(item)}
+                                  >
+                                    {t('Open {name} at line {line}', {
+                                      name: name(item.node),
+                                      line: item.line,
+                                    })}
+                                  </button>
+                                ) : null}
                                 {signalView ? (
                                   <>
                                     {formKey && (
@@ -849,39 +870,57 @@ export default function AuditPanel({
           </button>
         )}
       </div>
-      {unreachable && (
+      {unreachable && (!only || examples.length > 0) && (
         <p className="audit-counting">
-          {reach
+          {only
             ? plural(
-                reach.starts.length,
-                'No path from the {count} starting point: {causes}.',
-                'No path from the {count} starting points: {causes}.',
-                {
-                  causes: [
-                    reach.orphans &&
-                      plural(
-                        reach.orphans,
-                        '{count} file that no file references (orphan)',
-                        '{count} files that no file references (orphans)',
-                      ),
-                    reach.islands &&
-                      plural(
-                        reach.islands,
-                        '{count} file referenced only by files without a path',
-                        '{count} files referenced only by files without a path',
-                      ),
-                    reach.exempt &&
-                      plural(
-                        reach.exempt,
-                        '{count} exempt by the declared scope',
-                        '{count} exempt by the declared scope',
-                      ),
-                  ]
-                    .filter(Boolean)
-                    .join(', '),
-                },
+                unreferenced.length,
+                'No other file links to {count} file in {project}.',
+                'No other file links to {count} files in {project}.',
+                { project: only.name },
               )
-            : t('No entry point: reachability was not computed.')}
+            : reach && reach.orphans && !reach.islands && !reach.exempt
+              ? plural(
+                  reach.orphans,
+                  'No other file links to {count} file.',
+                  'No other file links to {count} files.',
+                )
+              : reach
+                ? plural(
+                    reach.starts.length,
+                    'Following links from {count} starting file leaves some files out. {causes}.',
+                    'Following links from {count} starting files leaves some files out. {causes}.',
+                    {
+                      causes: [
+                        reach.orphans &&
+                          plural(
+                            reach.orphans,
+                            '{count} file with no incoming links',
+                            '{count} files with no incoming links',
+                          ),
+                        reach.islands &&
+                          plural(
+                            reach.islands,
+                            '{count} file referenced only by files without a path',
+                            '{count} files referenced only by files without a path',
+                          ),
+                        reach.exempt &&
+                          plural(
+                            reach.exempt,
+                            '{count} exempt by the declared scope',
+                            '{count} exempt by the declared scope',
+                          ),
+                      ]
+                        .filter(Boolean)
+                        .join(', '),
+                    },
+                  )
+                : t('No entry point: reachability was not computed.')}
+          {examples.map((issue) => (
+            <button key={issue.id} title={issue.node!} onClick={() => onSelect(issue.node!)}>
+              {several ? writtenPath(model, issue.node!) : name(issue.node!)}
+            </button>
+          ))}
         </p>
       )}
       {source && (

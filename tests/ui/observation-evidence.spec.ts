@@ -107,7 +107,7 @@ test('observations: each reference of a line opens its own evidence, and the foo
   await expect(named).toContainText('notas.md');
   await expect(named).not.toContainText('checklist.md');
   await expect(page.locator('.highlight-line')).toHaveAttribute('data-line', '7');
-  await page.getByRole('button', { name: 'Evidências', exact: true }).click();
+  await page.getByRole('tab', { name: 'Evidências', exact: true }).click();
   await expect(page.locator('.evidence-item')).toHaveCount(1);
   await expect(page.locator('.evidence-item')).toContainText('[notas](notas.md)');
 

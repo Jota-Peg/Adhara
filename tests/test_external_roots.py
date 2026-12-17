@@ -66,6 +66,37 @@ class Home(unittest.TestCase):
 
 
 class ListRootsTests(Home):
+    def test_a_known_slug_without_memory_is_only_a_map_fact(self):
+        folder = self.memory().parent
+        self.write(folder / 'session.jsonl')
+        self.write(folder / 'private.md')
+        model = self.scan()
+        facts = model['stats']['conventions']['facts']
+        self.assertEqual(facts['emptyMemorySlugs'], {str(self.project): str(folder)})
+        self.assertFalse(facts['memory'])
+        self.assertFalse(self.listed(model))
+        self.assertFalse(model['external'])
+        self.assertNotIn('emptyMemorySlugs', self.scan(external=False)['stats']['conventions']['facts'])
+        self.memory().symlink_to(self.project, target_is_directory=True)
+        self.assertNotIn('emptyMemorySlugs', self.scan()['stats']['conventions']['facts'])
+
+
+    def test_opening_the_memory_directory_keeps_one_inventory_and_a_link_from_its_project(self):
+        memory = self.memory()
+        index = self.write(memory / 'MEMORY.md', '[One](one.md)')
+        leaf = self.write(memory / 'one.md')
+        self.write(memory / '.private.md')
+        self.write(memory / 'nested' / 'other.md')
+        self.write(memory / 'other.txt')
+        (memory / 'link.md').symlink_to(leaf)
+        model = self.scan(self.project, memory)
+        self.assertFalse(self.listed(model))
+        facts = model['stats']['conventions']['facts']
+        self.assertEqual(facts['openedMemory'], [{'folder': str(memory), 'linkedTo': [str(self.project)],
+                                                  'files': [str(index), str(leaf)]}])
+        self.assertEqual(self.nodes(model)[str(leaf)]['root'], str(memory))
+        self.assertEqual(opened_only(model), self.scan(self.project, memory, external=False))
+
     def test_the_lists_are_never_roots_and_their_files_belong_to_none(self):
         self.write(self.claude / 'CLAUDE.md', '# User\n')
         self.write(self.memory() / 'MEMORY.md', '# Memory\n')

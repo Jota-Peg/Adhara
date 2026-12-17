@@ -154,16 +154,24 @@ test('structure first: opening a project selects no file and lists the folder un
   await expect(spoken(script)).toHaveText(['aponta para: outro tipo', 'citado por 0 arquivos']);
   await expect(row(structure, 'CLAUDE.md').locator('.structure-state')).toHaveCount(0);
   const references = row(structure, 'CLAUDE.md').locator('.structure-count');
-  await expect(count(row(structure, 'CLAUDE.md'))).toHaveText(['6', '1']);
+  // The sixth target, docs/deploy.md, is missing.
+  await expect(count(row(structure, 'CLAUDE.md'))).toHaveText(['5 · 1 ausente', '1'], {
+    useInnerText: true,
+  });
   await expect(spoken(row(structure, 'CLAUDE.md'))).toHaveText([
-    'aponta para 6 arquivos',
+    'aponta para 5 arquivos · 1 destino ausente',
     'citado por 1 arquivo',
   ]);
   await expect(count(row(structure, 'AGENTS.md'))).toHaveText(['1', '0']);
   await expect(count(row(structure, 'package.json'))).toHaveText(['0', '0']);
   await expect(row(structure, 'package.json').locator('.structure-count.is-zero')).toHaveCount(2);
   await expect(row(structure, 'servicos').locator('.structure-items')).toHaveText('1 item');
-  await expect(count(row(structure, 'servicos'))).toHaveText(['0', '1']);
+  await expect(count(row(structure, 'servicos'))).toHaveText(['0', '1 de fora']);
+  await expect(row(structure, 'servicos').locator('.structure-outside')).toBeVisible();
+  await expect(row(structure, 'servicos').locator('.structure-count').last()).toHaveAttribute(
+    'title',
+    'citado por 1 arquivo fora da pasta',
+  );
   await expect(spoken(row(structure, 'servicos'))).toHaveText([
     'aponta para 0 arquivos fora da pasta',
     'citado por 1 arquivo fora da pasta',
@@ -324,7 +332,7 @@ test('structure first: a file in a folder with its own entry stays in the one vi
     .click();
   await page.getByRole('button', { name: 'Estrutura de loja', exact: true }).click();
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
-  await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+  await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
   await page.getByRole('button', { name: 'Recolher painel inferior' }).click();
   await expect(page.locator('.scope-pane')).toHaveCount(1);
   await expect(page.locator('[data-view-id]')).toHaveCount(0);

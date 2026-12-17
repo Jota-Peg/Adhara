@@ -19,14 +19,36 @@ html .app-header .brand .brand-mark {
   width: 38px;
   height: 20px;
 }
-html .app-header .history-controls {
-  display: flex;
-  flex: none;
-  margin: 0;
+@media (min-width: 740px) and (max-width: 839px) {
+  html .app-header .brand .brand-mark {
+    width: 30px;
+  }
+  html .app-header .history-controls .icon-button,
+  html .app-header .breadcrumbs > .icon-button {
+    padding-inline: 4px;
+  }
+  html .app-shell .app-header :is(.summary-button, .reread-button, .bar-menu) {
+    padding-inline: 4px;
+    font-size: var(--fs-meta);
+  }
 }
-
+@media (min-width: 740px) and (max-width: 799px) {
+  html .app-shell .app-header:has(.crumb-inspect, .crumb-file) {
+    gap: 1px;
+  }
+  html .app-header:has(.crumb-inspect, .crumb-file) .brand {
+    padding-inline: 0;
+  }
+  html .app-header:has(.crumb-inspect, .crumb-file) .history-controls .icon-button,
+  html .app-header:has(.crumb-inspect, .crumb-file) .breadcrumbs button {
+    padding-inline: 2px;
+  }
+  html .app-header:has(.crumb-inspect, .crumb-file) .breadcrumb-segments button {
+    font-size: var(--fs-meta);
+  }
+}
 html .app-header .breadcrumbs {
-  flex: 0 1 auto;
+  flex: 0 1 100%;
   min-width: 28px;
   gap: 2px;
   overflow: hidden;
@@ -56,6 +78,20 @@ html .app-header .breadcrumbs .breadcrumb-segments > .breadcrumb-segments:last-c
 
 html .app-header .breadcrumbs .breadcrumb-segments > .breadcrumb-segments:last-child > button {
   max-width: none;
+}
+html[data-theme] .app-header .crumb-inspect {
+  flex: none;
+  gap: 4px;
+  padding: 3px 5px;
+  font-size: var(--fs-meta);
+}
+html .app-header .crumb-file {
+  display: flex;
+}
+html .app-header .crumb-file > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 html .app-header .breadcrumbs .breadcrumb-segments > .breadcrumb-segments.breadcrumb-middle {
   flex: none;
@@ -197,20 +233,36 @@ html .app-footer .dock-tools {
   gap: 2px;
   overflow: visible;
 }
+html .icon-button.home-theme,
+html .icon-button.home-language {
+  width: auto;
+  padding-inline: 7px;
+  gap: 6px;
+}
+html .app-footer .tool-scope {
+  max-width: clamp(120px, 14vw, 150px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  padding: 0 5px;
+  white-space: nowrap;
+}
+html .app-footer .dock-tools > :is(.git-review, .git-unavailable) {
+  margin-left: 4px;
+  box-shadow: -5px 0 0 -4px var(--line);
+}
 html .app-footer .dock-tools > button {
   min-height: 28px;
   padding: 4px 8px;
   font-size: var(--fs-ui);
 }
-html[data-theme] .dock-menu button.menu-info,
-html[data-theme] .dock-menu button.menu-info:hover {
-  opacity: 1;
-  background: none;
-  color: var(--text);
-  cursor: default;
-}
-html[data-theme] .dock-menu button.menu-info:focus-visible {
-  background: var(--scope-soft);
+html[data-theme] .dock-menu .menu-info {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 4px 10px;
+  line-height: 1.45;
 }
 
 html .dock-menu .menu-rule {
@@ -244,18 +296,11 @@ html .dock-menu#inspector-file-menu {
   width: min(320px, calc(100vw - 16px));
 }
 html .dock-menu#inspector-file-menu .menu-info {
-  white-space: normal;
-  padding-top: 3px;
-  padding-bottom: 3px;
-  font-size: var(--fs-meta);
-  line-height: 1.45;
+  background: var(--scope-bg);
+  padding-block: 4px;
   text-align: left;
 }
 
-html .dock-menu .menu-icon-slot {
-  flex: none;
-  width: 14px;
-}
 html .dock-menu button > .tone-warning {
   color: var(--tone-warning);
 }
@@ -296,6 +341,20 @@ html .explorer .class-filter .class-observed {
   padding: 1px 4px;
   white-space: nowrap;
 }
+html .explorer .class-observed svg {
+  display: none;
+}
+html .explorer .class-observed .observed-label {
+  color: inherit;
+}
+@media (max-width: 699px) {
+  html .explorer .class-observed .observed-label {
+    display: none;
+  }
+  html .explorer .class-observed svg {
+    display: inline;
+  }
+}
 html .explorer > .project-drag-hint {
   inset: auto 0 0 0;
 }
@@ -315,6 +374,33 @@ html .inspector > .inspector-close {
 html .inspector .directory-overview {
   padding-right: 40px;
 }
+html .inspector .directory-overview h2 {
+  margin-top: 0;
+}
+html .directory-overview h2 svg {
+  flex: none;
+}
+@media (max-height: 550px) {
+  html .inspector .directory-overview {
+    padding: 10px 12px;
+  }
+  html .inspector .directory-overview h2 {
+    margin: 0 28px 4px 0;
+  }
+  html .directory-overview .path-tail {
+    margin: 4px 0;
+  }
+  html .directory-overview .project-overview {
+    margin-top: 8px;
+    gap: 4px;
+  }
+  html .directory-overview .folder-rows {
+    margin-top: 8px;
+  }
+  html .directory-overview .folder-rows h3 {
+    margin: 5px 0 2px;
+  }
+}
 html .inspector .inspector-empty {
   padding-top: 40px;
 }
@@ -332,20 +418,55 @@ html .inspector .inspector-empty {
   html .app-header .summary-button {
     padding: 4px 6px;
   }
-  html .app-header .reread-button > span {
-    display: none;
-  }
   html .app-shell .app-footer {
     gap: 8px;
     padding: 0 4px;
-  }
-  html .app-footer .dock-tools > button > svg {
-    display: none;
   }
   html .app-footer .dock-tools > button {
     padding: 4px 6px;
   }
 }
+@media (min-width: 700px) and (max-width: 799px) {
+  html .app-footer .dock-tools {
+    gap: 0;
+  }
+  html .app-footer:has(.status-receipt) .dock-tools > button {
+    font-size: var(--fs-meta);
+    padding-inline: 5px;
+  }
+  html[data-theme] .app-footer:has(.status-receipt) .status-editing.bar-menu {
+    font-size: var(--fs-meta);
+    padding-inline: 3px;
+  }
+}
+@media (max-height: 570px) and (max-width: 1023px) {
+  html .app-shell .explorer > .search-box {
+    margin: 6px 8px 2px;
+    height: 28px;
+  }
+  html .app-shell .explorer .small-tabs {
+    height: 28px;
+  }
+  html .app-shell .explorer .class-filter {
+    padding-block: 3px;
+    row-gap: 1px;
+  }
+  html .app-shell .explorer .explorer-scope {
+    padding: 0 3px 0 0;
+    flex-basis: auto;
+  }
+  html .app-shell .explorer .explorer-scope span {
+    display: none;
+  }
+  html .app-shell .explorer .root-section {
+    padding-top: 2px;
+  }
+  html .app-shell .explorer .linked-roots {
+    max-height: min(calc(5 * var(--row) + 1px), 30%);
+    padding-bottom: 0;
+  }
+}
+
 @media (max-height: 550px) {
   html .app-shell .app-header {
     height: 40px;
@@ -359,4 +480,136 @@ html .inspector .inspector-empty {
 
 html[data-theme='light'] .app-header button:disabled {
   opacity: 0.6;
+}
+
+@media (max-width: 699px) {
+  html .app-header .brand {
+    display: none;
+  }
+  html .app-footer .dock-tools > button {
+    min-width: 30px;
+    gap: 0;
+  }
+  html .app-footer .tool-scope {
+    padding: 0 2px;
+  }
+}
+@media (max-width: 539px) {
+  html .app-shell .app-header {
+    flex-wrap: wrap;
+    min-height: 68px;
+    height: 68px;
+    padding-block: 2px;
+  }
+  html .app-shell .app-header .breadcrumbs {
+    order: 1;
+    flex: 1 0 100%;
+    max-width: 100%;
+  }
+  html .app-shell .app-header .breadcrumb-segments > .breadcrumb-segments:last-child {
+    min-width: min(var(--crumb-current-min, 0px), 54vw);
+  }
+}
+@media (min-width: 430px) and (max-width: 539px) {
+  html .app-shell .app-header .top-view-mode .view-mode button > span {
+    display: inline;
+  }
+}
+
+html .app-footer .tool-scope {
+  border-right: 1px solid var(--line);
+  padding-right: 9px;
+}
+html .explorer-scope {
+  flex-basis: 100%;
+  padding: 0 3px 4px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+@media (min-width: 360px) and (max-width: 699px) {
+  html .app-footer .dock-tools .tool-scope {
+    display: none;
+  }
+  html .app-footer .dock-tools > button {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 539px) {
+  html .app-shell .app-footer:has(.status-bar > :not([data-hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    height: auto;
+  }
+  html .app-shell .app-footer .status-bar:not(:empty) {
+    border-top: 1px solid var(--line);
+    justify-content: space-between;
+  }
+}
+
+html .main-pane[data-side-review] {
+  flex-direction: row;
+}
+html .app-shell .main-pane[data-side-review] > .tool-panel {
+  width: 44%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  flex: none;
+  border-inline-start: 1px solid var(--line);
+}
+.main-pane[data-side-review] > .tool-panel > .resize-handle {
+  display: none;
+}
+
+html .app-header :is(.icon-button, #projects-menu-button, #more-menu-button) {
+  justify-content: center;
+  min-width: 28px;
+}
+@media (min-width: 800px) {
+  html .app-header .home-theme,
+  html .app-header #projects-menu-button {
+    margin-left: 6px;
+  }
+}
+@media (min-width: 740px) and (max-width: 799px) {
+  html .app-header :is(.icon-button, #projects-menu-button, #more-menu-button) {
+    min-width: 26px;
+    padding-inline: 4px;
+  }
+}
+html .app-footer .dock-tools > button {
+  gap: 5px;
+  min-width: 30px;
+  justify-content: center;
+}
+.scan-difference {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+html[data-theme] button.help-hint {
+  color: var(--muted);
+  flex: none;
+  min-height: 24px;
+  padding: 4px;
+}
+.action-hint {
+  position: fixed;
+  z-index: 1000;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 12px));
+  padding: 6px 9px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  box-shadow: 0 3px 10px #0002;
 }

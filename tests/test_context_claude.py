@@ -170,6 +170,7 @@ class AgentsMdT2(ClaudeTree):
         result = self.resolve(top)
         self.assertEqual([entry['rule'] for entry in result['start']], ['user-memory', 'agents-md'])
         self.assertEqual(result['start'][1]['conditions'][0], {'code': 'claude-fallback', 'state': 'met'})
+        self.assertEqual(result['start'][1]['instructionMode'], 'fallback')
 
     def test_a_claude_md_that_is_a_link_counts_as_one(self):
         top = self.folder(self.work / 'l', git=True)
@@ -187,7 +188,9 @@ class AgentsMdT2(ClaudeTree):
         self.write(top / 'CLAUDE.md', 'CL\n')
         setting = '{"pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"%s"}}}}'
         self.write(self.home / '.claude/settings.json', setting % 'claude-md-and-agents-md')
-        self.assertEqual(self.started(self.resolve(top), top), ['CLAUDE.md', 'AGENTS.md'])
+        result = self.resolve(top)
+        self.assertEqual(self.started(result, top), ['CLAUDE.md', 'AGENTS.md'])
+        self.assertEqual(result['start'][1]['instructionMode'], 'both')
         (top / 'CLAUDE.md').unlink()
         self.write(self.home / '.claude/settings.json', setting % 'claude-md')
         result = self.resolve(top)
@@ -195,6 +198,7 @@ class AgentsMdT2(ClaudeTree):
         self.assertEqual(self.by_path(result, top / 'AGENTS.md')['never']['reason'], 'disabled')
         self.write(self.home / '.claude/settings.json', '{broken')
         result = self.resolve(top)
+        self.assertNotIn('instructionMode', result['start'][0])
         self.assertEqual(result['start'][0]['conditions'][0], unsure('claude-fallback'))
         self.assertFalse(result['totals']['start']['complete'])
 

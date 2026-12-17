@@ -107,12 +107,14 @@ test('observation facts: "não conclusivo" in a partial reading, the footer caus
   await expect(row.locator('.file-observation-open')).toContainText(
     'não conclusivo: leitura parcial',
   );
-  await expect(page.locator('.audit-type-meaning')).not.toContainText(/não conclusivo/i);
+  await expect(page.locator('.audit-choices .help-hint')).not.toHaveAccessibleDescription(
+    /não conclusivo/i,
+  );
   await openAuditDetail(row);
   await expect(row.locator('.occurrence-detail')).not.toContainText(/não conclusivo/i);
 
   await page.getByRole('button', { name: 'Auditoria', exact: true }).first().click();
-  await page.getByRole('button', { name: 'Voltar ao projeto parcial' }).click();
+  await page.getByRole('button', { name: 'Ir para o projeto parcial' }).click();
   await page.getByRole('button', { name: 'Estrutura de parcial', exact: true }).click();
   const fileLine = page.locator('.structure-row.is-file', {
     has: page.locator('.structure-open', { hasText: /^orfa\.md$/ }),
@@ -207,7 +209,7 @@ test('observation facts: where the reader looked, never a search it did not make
   await expect(page.locator(':focus')).toHaveAttribute('aria-label', /falta-16\.md/);
 
   await selectFile(page, join(root, 'AGENTS.md'));
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const guide = page.locator('.relation-row', {
     has: page.locator('.relation-target', { hasText: /^guia\.md/ }),
   });
@@ -216,7 +218,7 @@ test('observation facts: where the reader looked, never a search it did not make
   );
   await expect(guide.locator('.relation-path')).not.toContainText('resolvida');
   await selectFile(page, join(root, 'docs/muitos.md'));
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const relations = page.locator('.inspector .relation-list').first();
   await expect(relations.locator('.relation-row')).toHaveCount(100);
   for (const index of [0, 99])
@@ -543,11 +545,22 @@ test('observation facts: the audit filter of a project without observations keep
   const project = page.getByLabel('Projeto da auditoria');
   await project.selectOption({ label: 'Só projC' });
   await expect(page.locator('.audit-empty')).toHaveText('Nenhuma observação em projC.');
+  await expect(page.locator('.audit-counting')).toHaveCount(0);
+  await project.selectOption({ label: 'Só projA' });
+  await expect(page.locator('.audit-counting')).toHaveCount(0);
+  await auditTab(page, 'Informativos').click();
+  await expect(page.locator('.audit-counting')).toContainText(
+    'Em projA, 1 arquivo não recebe links',
+  );
+  await expect(page.locator('.audit-counting button')).toContainText('orfa.md');
   await expect(project).toBeVisible();
   await project.selectOption({ label: 'Todos os projetos' });
+  await expect(page.locator('.audit-counting')).toContainText(
+    '1 arquivo não recebe links de outros arquivos.',
+  );
   await expect(auditTab(page, 'Problemas')).toBeVisible();
 
-  await auditTab(page, 'Problemas').focus();
+  await auditTab(page, 'Problemas').click();
   await page.keyboard.press('ArrowRight');
   await expect(auditTab(page, 'Informativos')).toHaveAttribute('aria-selected', 'true');
   await expect(auditTab(page, 'Informativos')).toBeFocused();
@@ -572,7 +585,7 @@ test('observation facts: the audit filter of a project without observations keep
   writeFileSync(join(withIssues, 'AGENTS.md'), '# A\n[Ausente](ausente.md)\n');
   await reread();
   await auditTab(page, 'Problemas').click();
-  await page.getByRole('button', { name: 'Alterações', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Comparar leituras', exact: true }).first().click();
   await expect(auditTab(page, 'Problemas')).toHaveCount(0);
   writeFileSync(join(withIssues, 'AGENTS.md'), '# A\nSem referências.\n');
   await reread();
@@ -607,10 +620,10 @@ test('observation facts: in Alterações, a new observation that is not conclusi
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/refresh'));
   await page.getByRole('button', { name: 'Reler projetos', exact: true }).click();
   await refreshed;
-  await page.getByRole('button', { name: 'Alterações', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Comparar leituras', exact: true }).first().click();
   const rows = page.locator('.changes-section[aria-label="Observações"] .change-row');
   await expect(rows.filter({ hasText: 'orfa.md' })).toContainText(
-    'órfão · não conclusivo: leitura parcial',
+    'órfão · não recebe links · não conclusivo: leitura parcial',
   );
   const others = rows.filter({ hasNotText: 'órfão' });
   await expect(others).not.toHaveCount(0);

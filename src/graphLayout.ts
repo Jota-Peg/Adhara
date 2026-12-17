@@ -6,6 +6,7 @@ export const TILE_WIDTH = 274;
 export const TILE_HEIGHT = 125;
 const COLUMN_GAP = 440;
 const ROW_GAP = 176;
+const STACK_STEP = 88;
 export type RelationBundle = {
   id: string;
   source: string;
@@ -132,8 +133,8 @@ export function positionFiles(
       traceOrder.get(file.id) ?? (file.id === selected ? 1 : incoming.has(file.id) ? 0 : 2);
     [...files]
       .sort((a, b) => rank(a) - rank(b))
-      .forEach((file, row) => positions.set(file.id, { x: 110, y: 100 + row * 164 }));
-    return { positions, width: 420, height: 130 + Math.max(1, files.length) * 164 };
+      .forEach((file, row) => positions.set(file.id, { x: 110, y: 100 + row * STACK_STEP }));
+    return { positions, width: 420, height: 130 + Math.max(1, files.length) * STACK_STEP };
   }
   const lanes: FileNode[][] = Array.from(
     {
@@ -143,6 +144,15 @@ export function positionFiles(
     },
     () => [],
   );
+  // Keep siblings next to the selection so their shared source can reach
+  // both without routing an edge through the selected card.
+  const peers = new Set<string>();
+  if (!traceOrder.size && (incoming.size || outgoing.size)) {
+    for (const edge of edges) {
+      if (incoming.has(edge.source)) peers.add(edge.target);
+      if (outgoing.has(edge.target)) peers.add(edge.source);
+    }
+  }
   for (const file of files) {
     const lane =
       traceOrder.get(file.id) ??
@@ -152,7 +162,9 @@ export function positionFiles(
           ? 0
           : outgoing.has(file.id)
             ? 2
-            : lanes.indexOf(lanes.reduce((a, b) => (a.length <= b.length ? a : b))));
+            : peers.has(file.id)
+              ? 1
+              : lanes.indexOf(lanes.reduce((a, b) => (a.length <= b.length ? a : b))));
     lanes[lane].push(file);
   }
   const rows = Math.max(1, ...lanes.map((lane) => lane.length));

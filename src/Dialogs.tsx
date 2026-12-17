@@ -22,6 +22,7 @@ export function Modal({
   title,
   subtitle,
   onClose,
+  onEscape = onClose,
   children,
   wide = false,
   small = false,
@@ -29,14 +30,15 @@ export function Modal({
   title: string;
   subtitle?: string;
   onClose: () => void;
+  onEscape?: () => void;
   children: ReactNode;
   wide?: boolean;
   small?: boolean;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  const escape = useRef(onEscape);
+  escape.current = onEscape;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
     const token = {};
@@ -47,7 +49,11 @@ export function Modal({
     )?.focus();
     const key = (event: KeyboardEvent) => {
       if (openModals.at(-1) !== token) return;
-      if (event.key === 'Escape') close.current();
+      if (event.key === 'Escape' && !event.isComposing) {
+        // Closing a modal must not also dismiss the editor's diff behind it.
+        event.stopPropagation();
+        escape.current();
+      }
       if (event.key === 'Tab') {
         const items = Array.from(
           ref.current?.querySelectorAll<HTMLElement>(

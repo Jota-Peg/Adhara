@@ -149,7 +149,13 @@ const said = async (page: Page) => {
   const parts = [(await statusText(page).textContent()) ?? ''];
   const more = status(page).locator('.editor-status-more');
   if (await more.isVisible()) {
-    await more.click();
+    // When a rescan finishes the count can move onto the line while Playwright is clicking.
+    try {
+      await more.click({ timeout: 800 });
+    } catch (error) {
+      if (await more.isVisible()) throw error;
+      return (await statusText(page).textContent()) ?? '';
+    }
     parts.push(...(await page.locator('.dock-menu .menu-info').allTextContents()));
     await page.keyboard.press('Escape');
     await expect(page.locator('.dock-menu')).toHaveCount(0);
@@ -197,8 +203,15 @@ for (const size of WINDOWS) {
         await expect(page.locator('.editor-text')).toBeVisible();
         await still(page);
         const after = await numbers(page);
-        expect(after.map((number) => number.n)).toEqual(before.map((number) => number.n));
-        for (const [index, number] of after.entries()) {
+        const expected = before.map((number) => number.n);
+        // At full height the editor also shows the typing position after the last newline.
+        if (W === 1536) {
+          const lineCount = COMPOSITION_AGENTS.split('\n').length;
+          expect(before.length).toBe(lineCount - 1);
+          await expect(page.locator('.editor-line-end')).toBeVisible();
+        }
+        expect(after.map((number) => number.n)).toEqual(expected);
+        for (const [index, number] of after.slice(0, before.length).entries()) {
           expect(Math.abs(number.top - before[index].top), `top of ${number.n}`).toBeLessThan(0.51);
           expect(Math.abs(number.right - before[index].right), `edge of ${number.n}`).toBeLessThan(
             0.51,
@@ -228,8 +241,9 @@ for (const size of WINDOWS) {
         expect(geometry.font).toBe('13px 20px "JetBrains Mono Variable", ui-monospace, monospace');
         expect(geometry.background).toBe('rgba(0, 0, 0, 0)');
         expect(geometry.border).toBe('0px');
-        for (const number of after)
-          expect(number.color).toBe(before.find((each) => each.n === number.n)!.color);
+        for (const [index, number] of before.entries())
+          expect(after[index].color).toBe(number.color);
+        if (W === 1536) expect(after.at(-1)!.color).toBe(before[0].color);
         expect(after.find((number) => number.n === 7)!.color).not.toBe(geometry.textColor);
         await page.keyboard.press('ArrowDown');
         await expect
@@ -322,7 +336,9 @@ for (const size of WINDOWS) {
         const tops = await editorTops(page);
         const shown = await numbers(page);
         const area = (await page.locator('.inspector-scroll').boundingBox())!;
+        // The final cursor position has an end marker, not a line number.
         const inView = tops
+          .slice(0, lines.length)
           .map((top, index) => ({ top, n: index + 1 }))
           .filter(({ top }) => top >= area.y - 1 && top + 19 <= area.y + area.height + 1);
         expect(shown.map((number) => number.n)).toEqual(inView.map((line) => line.n));
@@ -361,6 +377,26 @@ for (const size of WINDOWS) {
       }
       measured[`drawn-numbers ${W}`] = { drawn };
       await close();
+    });
+
+    test(`the final newline after 999 lines leaves the text in place when editing ${W}`, async ({
+      page,
+    }) => {
+      const root = editProject({ 'notes.md': 'Text\n'.repeat(999) }, 'column');
+      const { close } = await begin(page, size, { root, file: 'notes.md' });
+      try {
+        await expect(page.locator('.file-lines')).toHaveText('999 linhas');
+        const reading = await numbers(page);
+        await page.locator('.inspector .edit-button').click();
+        await expect(page.locator('.editor-text')).toBeVisible();
+        await still(page);
+        const editing = await numbers(page);
+        await expect(page.locator('.file-lines')).toHaveText('999 linhas');
+        expect(editing[0].right).toBeCloseTo(reading[0].right, 0);
+        expect(editing[0].top).toBeCloseTo(reading[0].top, 0);
+      } finally {
+        await close();
+      }
     });
 
     test(`five digits: 12,000 lines, the column of 63 px and no number before 12 px, in both modes ${W}`, async ({
@@ -414,9 +450,10 @@ for (const size of WINDOWS) {
       const button = marksButton(page);
       const narrow = W === 749;
       const more = page.locator('.inspector .editor-status .editor-status-more');
-      const item = page.getByRole('menuitem', { name: 'Ver mudanças' });
+      const item = page.getByRole('menuitem', { name: /^Ver (mudanças|texto)$/ });
       if (narrow) {
         await expect(button).toHaveCount(0);
+        await expect(more).toHaveAccessibleName('Mais ações do editor');
         await more.click();
         await expect(item).toHaveAttribute('aria-disabled', 'true');
         await item.click({ force: true });
@@ -424,7 +461,7 @@ for (const size of WINDOWS) {
       } else {
         await expect(button).toHaveText('Ver mudanças');
         await expect(button).toHaveAttribute('aria-disabled', 'true');
-        await expect(button).toHaveAttribute('title', 'Nada mudou ainda: digite ou grave antes');
+        await expect(button).toHaveAttribute('title', 'Nada mudou ainda: digite ou salve antes');
         await button.click({ force: true });
       }
       await expect(page.locator('.editor-marks')).toHaveCount(0);
@@ -446,8 +483,8 @@ for (const size of WINDOWS) {
       } else await button.click();
       await expect(page.locator('.editor-marks')).toBeVisible();
       await still(page);
-      await expect(button).toHaveAttribute('aria-pressed', 'true');
-      await expect(button).toHaveText('Ver mudanças');
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(button).toHaveText('Voltar a editar');
       if (buttonBox) expect(await button.boundingBox()).toEqual(buttonBox);
       expect(await button.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
         true,
@@ -558,7 +595,7 @@ for (const size of WINDOWS) {
       expect(copied).not.toMatch(/[+−]|\b7\b|Incluída|Excluída/);
       await page.keyboard.press('Escape');
       await expect(page.locator('.editor-marks')).toHaveCount(0);
-      if (!narrow) await expect(button).toHaveAttribute('aria-pressed', 'false');
+      if (!narrow) await expect(button).toHaveAttribute('aria-expanded', 'false');
       await still(page);
       expect(await boxes(page)).toEqual(before);
       const back = await editorTops(page);
@@ -592,13 +629,16 @@ for (const size of WINDOWS) {
         const line = document.querySelector<HTMLElement>('.editor-status')!;
         return {
           text: line.getBoundingClientRect().top - Math.max(area.top, box.top + 8),
-          cut: [line, ...line.querySelectorAll('span, button')].some(
-            (part) => part.scrollWidth > part.clientWidth + 0.5,
-          ),
+          cut: [line, ...line.querySelectorAll('span:not(.visually-hidden), button')]
+            .filter((part) => part.scrollWidth > part.clientWidth + 0.5)
+            .map((part) => [part.className, part.scrollWidth, part.clientWidth]),
         };
       });
       expect(room.text).toBeGreaterThanOrEqual(158.4);
-      expect(room.cut).toBe(false);
+      expect(room.cut).toEqual([]);
+      const overflow = page.locator('.editor-status .editor-status-more');
+      if (await overflow.isVisible())
+        await expect(overflow).toHaveAccessibleName('Mais ações do editor');
       const drawn = async () =>
         (await marked(page)).map((row) => [
           row.kind,
@@ -636,7 +676,7 @@ for (const size of WINDOWS) {
       expect([draft.plus, draft.minus]).toEqual([2, 1]);
       const rowsBefore = await drawn();
       await page.keyboard.press('Control+s');
-      await expect.poll(() => said(page)).toContain('Gravado · +2 −1');
+      await expect.poll(() => said(page)).toContain('Salvo · +2 −1');
       await still(page);
       expect(await drawn()).toEqual(rowsBefore);
       expect(await signs()).toEqual(draft);
@@ -815,9 +855,9 @@ test('switching ten times moves no line and keeps the draft (and the file has no
   await expect(page.locator('.editor-text')).toHaveValue(
     COMPOSITION_AGENTS.replace('(ausente.md)', '(hostil.md)'),
   );
-  await expect(page.locator('.status-bar [data-key="editing"]')).toContainText('1 não gravado');
+  await expect(page.locator('.status-bar [data-key="editing"]')).toContainText('1 não salvo');
   await page.keyboard.press('Control+s');
-  await expect(statusText(page)).toContainText('Gravado');
+  await expect(statusText(page)).toContainText('Salvo');
   await expect(page.getByRole('button', { name: /Diferenças|Ver diferenças/ })).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await close();
@@ -830,10 +870,10 @@ test('nothing changed: the button is unavailable and says why; a conflict from a
   await page.locator('.inspector .edit-button').dblclick();
   await expect(page.locator('.editor-text')).toBeVisible();
   await expect(page.locator('.editor-marks')).toHaveCount(0);
-  await expect(marksButton(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(marksButton(page)).toHaveAttribute('aria-expanded', 'false');
   await expect(marksButton(page)).toHaveAttribute(
     'title',
-    'Nada mudou ainda: digite ou grave antes',
+    'Nada mudou ainda: digite ou salve antes',
   );
   await page.locator('.editor-text').press('Control+End');
   await page.keyboard.type('meu texto');

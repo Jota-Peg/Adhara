@@ -70,13 +70,13 @@ test('reference saved on disk: a restarted server compares with the reading of t
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(
-    page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
+    page.getByRole('button', { name: 'Comparar leituras', exact: true }).locator('.dock-count'),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+  await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
   await expect(page.locator('.changes-times > span').first()).toContainText(
     'Leitura salva: 01/10 18:05',
   );
-  await expect(page.locator('.changes-origin')).toHaveText('de uma sessão anterior');
+  await expect(page.locator('.changes-origin')).toHaveText('restaurada do disco');
   await expect(page.locator('.changes-origin')).not.toHaveAttribute('title', /.*/);
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
@@ -88,7 +88,7 @@ test('reference saved on disk: a restarted server compares with the reading of t
   await inBothThemes(page, ['.changes-origin', '.changes-times strong'], 'reference-persisted');
   await runMoreAction(page, 'Ajuda');
   await expect(page.locator('.help-content')).toContainText(
-    'continua valendo depois de reiniciar o servidor e é apagada ao excluir o projeto',
+    'continua valendo depois de reiniciar o servidor e é apagada ao remover o projeto',
   );
   expect(errors).toEqual([]);
 });
@@ -130,8 +130,8 @@ test('reference not saved: ignored file and failed write are visible, and adopti
     await route.fulfill({ response, json: model });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Alterações', exact: true }).click();
-  await expect(page.locator('.changes-origin').first()).toHaveText('desta sessão');
+  await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
+  await expect(page.locator('.changes-origin').first()).toHaveText('automática');
   await expect(page.locator('.changes-origin').first()).not.toHaveAttribute(
     'title',
     /salva no estado/,
@@ -149,7 +149,7 @@ test('reference not saved: ignored file and failed write are visible, and adopti
   await adopt.click();
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-warning')).toHaveCount(0);
-  await expect(page.locator('.changes-origin')).toHaveText('desta sessão');
+  await expect(page.locator('.changes-origin')).toHaveText('manual');
   await expect(page.locator('.tool-panel')).not.toContainText(/Leitura de .+ salva\./);
   await expect(adopt).toBeDisabled();
   expect(errors).toEqual([]);
@@ -163,7 +163,7 @@ test('a save the state directory refuses: the warning says why, and the next sav
   const root = fixture();
   await openEdited(page, root);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+  await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
   const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });
   await expect(adopt).toBeEnabled();
   const references = join(process.env.AAE_UI_RUN_DIR!, 'state', 'references');
@@ -220,7 +220,7 @@ test('same second: a reading with differences taken in the second of the referen
     await route.fulfill({ response, json: model });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+  await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
   const adopt = page.getByRole('button', { name: 'Salvar a leitura atual' });
   await expect(page.locator('.changes-section[aria-label="Relações"] h3')).toContainText(
     '1 adicionada · 1 removida',
@@ -229,7 +229,9 @@ test('same second: a reading with differences taken in the second of the referen
   await expect(adopt).toBeEnabled();
   empty = true;
   await page.reload();
-  await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Comparar leituras', exact: true }),
+  ).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
   await expect(adopt).toBeDisabled();
   expect(errors).toEqual([]);

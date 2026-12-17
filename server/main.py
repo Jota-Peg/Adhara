@@ -28,6 +28,8 @@ SAVE_ROUTE = '/api/edit/save'
 ROUTES = frozenset({
     '/', '/api/session', '/api/workspace', '/api/content', '/api/context', '/api/directories', SAVE_ROUTE, '/api/open',
     '/api/close', '/api/forget', '/api/refresh', '/api/reorder', '/api/reference', '/api/note', '/api/expected',
+    '/api/edit/delete/preview', '/api/edit/delete/cancel', '/api/edit/delete',
+    '/api/git/status', '/api/git/changes', '/api/git/preview', '/api/git/commit',
     '/api/edit/enable', '/api/edit/disable', '/api/edit/read', '/api/trace', '/api/blueprint', '/api/create'})
 SAVE_BODY_LIMIT = 2 * 1024 * 1024
 
@@ -308,9 +310,12 @@ def make_handler(workspace, static_dir, token):
                 if route == SAVE_ROUTE:
                     self.send_data(workspace.edit_save(body.get('path'), body.get('baseSha256'), body.get('text')))
                     return
+                if route == '/api/git/status':
+                    self.send_data(workspace.git_status(body.get('root')))
+                    return
                 with workspace.lock:
                     if route == '/api/open':
-                        result = workspace.open(body['path'], replace=body.get('replace', False))
+                        result = workspace.open(body['path'], replace=body.get('replace', False), before=body.get('before'))
                     elif route == '/api/close':
                         result = workspace.close(body['path'])
                     elif route == '/api/forget':
@@ -320,7 +325,7 @@ def make_handler(workspace, static_dir, token):
                     elif route == '/api/reorder':
                         result = workspace.reorder(body.get('order'))
                     elif route == '/api/reference':
-                        result = workspace.adopt_reference()
+                        result = workspace.adopt_reference(body['root']) if 'root' in body else workspace.adopt_reference()
                     elif route == '/api/note':
                         result = workspace.note(body['node'], body['body'])
                     elif route == '/api/expected':
@@ -331,6 +336,18 @@ def make_handler(workspace, static_dir, token):
                         result = workspace.disable_editing(body.get('root'))
                     elif route == '/api/edit/read':
                         result = workspace.edit_read(body.get('path'))
+                    elif route == '/api/edit/delete/preview':
+                        result = workspace.delete_preview(body.get('path'), body.get('onceRoot'))
+                    elif route == '/api/edit/delete/cancel':
+                        result = workspace.cancel_delete(body.get('permit'))
+                    elif route == '/api/edit/delete':
+                        result = workspace.edit_delete(body.get('path'), body.get('baseSha256'), body.get('permit'))
+                    elif route == '/api/git/changes':
+                        result = workspace.git_changes(body.get('root'), body.get('recent'))
+                    elif route == '/api/git/preview':
+                        result = workspace.git_preview(body.get('root'), body.get('revision'), body.get('path'))
+                    elif route == '/api/git/commit':
+                        result = workspace.git_commit(body.get('root'), body.get('revision'), body.get('paths'), body.get('message'))
                     elif route == '/api/trace':
                         conventions = body.get('conventions', False)
                         if not isinstance(conventions, bool):

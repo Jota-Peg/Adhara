@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { useI18n } from './i18n';
+import { Languages } from 'lucide-react';
+import { languageAction, LANGUAGES, useI18n } from './i18n';
 import type { Translator } from './i18n';
 
 const STEPS = ['view-mode', 'tools', 'status', 'more'] as const;
@@ -12,22 +13,28 @@ function stepText(step: TourStep, rich: Translator['rich']) {
   switch (step) {
     case 'view-mode':
       return rich(
-        '<b>Structure</b> lists folders and files; <b>Map</b> draws the references between them; <b>Context</b>, what each harness loads.',
+        '<b>Structure</b> lists folders and files. On the <b>Map</b>, select a file card to focus on its links. <b>Context</b> shows what each agent loads.',
         { b: bold },
       );
     case 'tools':
       return rich(
-        '<b>Trace</b>: a path between two files. <b>Audit</b>: the observations. <b>Changes</b>: since the saved scan. <b>Filters</b>: files on the map.',
+        '<b>Trace</b>: a path between two files. <b>Audit</b>: the observations. <b>Compare scans</b>: changes since the saved scan. <b>Map filters</b>: choose which files to show.',
         { b: bold },
       );
     case 'status':
-      return rich('<b>Summary</b>: what the scan read (<b>Scan</b>) and the <b>References</b>.', {
-        b: bold,
-      });
+      return rich(
+        'Open <b>Summary</b> to see how many files Adhara read and how many references it found.',
+        {
+          b: bold,
+        },
+      );
     case 'more':
-      return rich('<b>More</b>: panels, theme, language, <b>Quick tour</b> and <b>Help</b>.', {
-        b: bold,
-      });
+      return rich(
+        'Open <b>More</b> for panels, <b>Quick tour</b> and <b>Help</b>. Theme and language are also in the top bar.',
+        {
+          b: bold,
+        },
+      );
   }
 }
 
@@ -170,21 +177,22 @@ export function useTour(viewShown: boolean, idle: boolean) {
     window.addEventListener('pointerdown', work, true);
     return stop;
   }, [step, viewShown]);
-  useEffect(() => {
+  // Present the tour with the project. Only defer it if the view is occupied.
+  useLayoutEffect(() => {
     if (step !== null || !viewShown || !idle) return;
     if (started.current || tourSeen()) return;
     let timer = 0;
     const wait = () => {
-      timer = window.setTimeout(() => {
-        if (working.current || started.current) return;
-        if (
-          document.querySelector(`[aria-modal="true"], ${POPUPS}, .file-editor`) ||
-          typesKeys(document.activeElement) ||
-          !anchorOf('view-mode')
-        )
-          return wait();
-        begin(true);
-      }, 250);
+      if (working.current || started.current) return;
+      if (
+        document.querySelector(`[aria-modal="true"], ${POPUPS}, .file-editor`) ||
+        typesKeys(document.activeElement) ||
+        !anchorOf('view-mode')
+      ) {
+        timer = window.setTimeout(wait, 250);
+        return;
+      }
+      begin(true);
     };
     wait();
     return () => window.clearTimeout(timer);
@@ -245,9 +253,10 @@ function Shade({ hole }: { hole: Box }) {
   );
 }
 
-export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
+export function Tour({ tour, git }: { tour: ReturnType<typeof useTour>; git: boolean }) {
   const { step, run, end, setStep, choose, chosen } = tour;
-  const { t, rich } = useI18n();
+  const { t, rich, language, setLanguage } = useI18n();
+  const otherLanguage = language === 'en' ? 'pt' : 'en';
   const card = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const [geometry, setGeometry] = useState<Geometry | null>(null);
@@ -281,6 +290,29 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
       { width: box.offsetWidth, height: box.offsetHeight },
       { width: innerWidth, height: innerHeight },
     );
+    if (step === 'view-mode' && place.side === 'below') {
+      const columns = [...document.querySelectorAll('.structure-columns')].find(onScreen);
+      if (columns) {
+        // In a short list the empty space below the last file leaves the
+        // names, classes and counts visible together on first use.
+        const list = columns.nextElementSibling?.getBoundingClientRect();
+        const room = Math.min(
+          innerHeight - EDGE,
+          columns.parentElement!.getBoundingClientRect().bottom,
+        );
+        const belowRows = (list?.bottom ?? room) + GAP;
+        const clear =
+          belowRows + box.offsetHeight <= room
+            ? belowRows
+            : columns.getBoundingClientRect().bottom + GAP;
+        if (clear + box.offsetHeight <= innerHeight - EDGE)
+          place.top = Math.max(place.top, Math.ceil(clear));
+      }
+    }
+    const linked =
+      step === 'tools' && document.querySelector('.linked-roots')?.getBoundingClientRect();
+    if (linked && linked.width && linked.right + box.offsetWidth + 16 <= innerWidth)
+      place.left = Math.max(place.left, linked.right + 8);
     const hole = {
       left: Math.max(1, Math.round(rect.left - PAD)),
       top: Math.max(1, Math.round(rect.top - PAD)),
@@ -421,11 +453,29 @@ export function Tour({ tour }: { tour: ReturnType<typeof useTour> }) {
             : { left: 0, top: 0, visibility: 'hidden' }
         }
       >
-        <p id="tour-text">{stepText(step, rich)}</p>
+        <p id="tour-text">
+          {step === 'tools' && git
+            ? rich(
+                '<b>Audit</b> finds broken links. <b>Compare scans</b> shows how files have changed since the saved scan. Review and commit locally in <b>Git</b>.',
+                { b: bold },
+              )
+            : stepText(step, rich)}
+        </p>
         <div className="tour-row">
           <span id="tour-count" className="tour-count">
             {t('{step} of {total}', { step: position + 1, total: steps.length })}
           </span>
+          {position === 0 && (
+            <button
+              className="tour-language"
+              aria-label={languageAction(otherLanguage)}
+              data-action-hint={languageAction(otherLanguage)}
+              lang={LANGUAGES[otherLanguage].tag}
+              onClick={() => setLanguage(otherLanguage)}
+            >
+              <Languages size={16} aria-hidden="true" />
+            </button>
+          )}
           {!last && (
             <button className="tour-skip" onClick={() => end(true, true)}>
               {t('Skip')}

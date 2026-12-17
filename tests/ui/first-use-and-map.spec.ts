@@ -82,7 +82,7 @@ test('first use: without saved projects the welcome starts with "Adicionar pasta
     .locator('.home-row[data-project="/tmp/aae-projeto-salvo"]')
     .locator('.forget-button');
   await expect(forget).toBeVisible();
-  await expect(forget).toHaveAccessibleName('Excluir o projeto projeto-salvo do aplicativo…');
+  await expect(forget).toHaveAccessibleName('Remover o projeto projeto-salvo do aplicativo…');
   await expect(savedList).not.toContainText('Abrir lê o diretório');
   await page.screenshot({ path: test.info().outputPath('welcome-saved-light.png') });
   await runProjectsAction(page, 'Abrir projeto');
@@ -163,7 +163,7 @@ test('map: the legend opens in the view and in a narrow map; no "Ver mapa comple
   );
 
   await page.getByRole('button', { name: 'Recolher painel inferior' }).click();
-  await expect(page.locator('.canvas-legend-label')).toBeVisible();
+  await expect(page.locator('.canvas-legend summary svg')).toBeVisible();
   await page.setViewportSize({ width: 749, height: 396 });
   await expect(page.locator('.canvas-legend summary')).toBeVisible();
   await page.locator('.canvas-legend summary').click();

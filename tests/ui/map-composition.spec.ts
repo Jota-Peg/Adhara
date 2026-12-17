@@ -75,7 +75,7 @@ async function folderMap(page: Page, root: string) {
   const name = root.split('/').at(-1)!;
   const before = await page.locator('.explorer').isVisible();
   await explorer(page, true);
-  await page.getByRole('button', { name: `Voltar ao projeto ${name}`, exact: true }).click();
+  await page.getByRole('button', { name: `Ir para o projeto ${name}`, exact: true }).click();
   await explorer(page, before && page.viewportSize()!.width > 1023);
   await page.getByRole('button', { name: `Mapa de ${name}`, exact: true }).click();
   await expect(page.locator('.folder-map')).toBeVisible();
@@ -165,7 +165,15 @@ const cornerProblems = (page: Page) =>
       const area = corner.closest('.map-area')!.getBoundingClientRect();
       const controls = corner.querySelector<HTMLElement>('.map-controls');
       const notes = corner.querySelector<HTMLElement>('.map-notes');
-      for (const part of [controls, notes]) {
+      const focus = corner.querySelector<HTMLElement>('.map-file-focus');
+      if (focus) {
+        const back = focus.querySelector('button')!.getBoundingClientRect();
+        if (notes && notes.getBoundingClientRect().right > back.left)
+          problems.push('notes under the folder button');
+        if (controls && back.right > controls.getBoundingClientRect().left)
+          problems.push('folder button under the controls');
+      }
+      for (const part of [controls, notes, focus]) {
         if (!part) continue;
         const box = part.getBoundingClientRect();
         if (box.top < area.top || box.bottom > area.top + band)
@@ -376,7 +384,8 @@ test('"Abrir inspetor" is a link inside the footer of the selected card, nothing
         await fileMap(page, join(root, 'AGENTS.md'));
         const card = tile(page, join(root, 'AGENTS.md'));
         const link = card.locator('.tile-inspect');
-        await expect(link).toHaveText('Abrir inspetor');
+        await expect(link).toHaveAccessibleName('Abrir inspetor');
+        await expect(link.locator('svg')).toBeVisible();
         await expect(page.locator('.tile-inspect')).toHaveCount(1);
         const geometry = () =>
           card.evaluate((node) => {
@@ -431,7 +440,10 @@ test('"Abrir inspetor" is a link inside the footer of the selected card, nothing
         await expect(page.locator('.tile-inspect')).toHaveCount(0);
         await page.getByRole('button', { name: 'Fechar inspetor' }).click();
         await expect(link).toBeVisible();
-        await page.locator(`.react-flow__node-file[data-id="${join(root, 'AGENTS.md')}"]`).focus();
+        await page
+          .locator('.react-flow__node-file')
+          .getByRole('button', { name: 'AGENTS.md', exact: true })
+          .focus();
         await page.keyboard.press('Enter');
         await expect(page.locator('.inspector h2')).toHaveText('AGENTS.md');
         await page.getByRole('button', { name: 'Fechar inspetor' }).click();
@@ -459,7 +471,10 @@ test('the explorer button of the top bar hides and shows the explorer; the centr
       expect(own!.x + own!.width).toBeLessThanOrEqual(back!.x + 0.5);
       expect(await button.getAttribute('class')).toContain('icon-button');
       await explorer(page, true);
-      await expect(button).toHaveAttribute('title', 'Explorador aberto · Ctrl+B recolhe');
+      await expect(button).toHaveAttribute(
+        'data-action-hint',
+        'Explorador aberto · Ctrl+B recolhe',
+      );
       await expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+B');
       const panel = (await page.locator('.explorer').boundingBox())!;
       const centre = (await page.locator('.main-pane').boundingBox())!;
@@ -473,7 +488,10 @@ test('the explorer button of the top bar hides and shows the explorer; the centr
       ).toEqual(['explorer-in', '0.18s']);
       await button.click();
       await expect(button).toHaveAttribute('aria-pressed', 'false');
-      await expect(button).toHaveAttribute('title', 'Explorador recolhido · Ctrl+B mostra');
+      await expect(button).toHaveAttribute(
+        'data-action-hint',
+        'Explorador recolhido · Ctrl+B mostra',
+      );
       await expect(page.locator('.explorer')).toBeHidden();
       await expect
         .poll(async () => (await page.locator('.main-pane').boundingBox())!.width)
@@ -583,7 +601,7 @@ test('negative: a folder map with a partial reading leaves it to the bottom bar,
     await page.setViewportSize(size);
     await page.goto('/');
     await explorer(page, true);
-    await page.getByRole('button', { name: 'Voltar ao projeto parcial', exact: true }).click();
+    await page.getByRole('button', { name: 'Ir para o projeto parcial', exact: true }).click();
     if (size.width <= 1023) await explorer(page, false);
     await page
       .getByRole('button', { name: 'Mapa de aae-map-composition-partial', exact: true })

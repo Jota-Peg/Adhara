@@ -28,7 +28,7 @@ export const outcomeText = (page: Page) =>
   page.locator('.inspector .editor-status .editor-status-text').first();
 
 export const permissionDialog = (page: Page, project = 'projeto') =>
-  page.getByRole('dialog', { name: `Permitir que o app grave nos documentos de ${project}?` });
+  page.getByRole('dialog', { name: `Permitir edição em ${project}?` });
 
 export async function startEditing(
   page: Page,
@@ -156,7 +156,11 @@ export async function toggleMarks(page: Page) {
   const button = page.locator('.inspector .editor-status .editor-status-marks');
   if (await button.isVisible()) return button.click();
   await page.locator('.inspector .editor-status .editor-status-more').click();
-  await page.getByRole('menuitem', { name: /^(Ver mudanças|Show changes)$/ }).click();
+  await page
+    .getByRole('menuitem', {
+      name: /^(Ver mudanças|Voltar a editar|Show changes|Back to editing)$/,
+    })
+    .click();
 }
 
 export async function closeEditor(page: Page) {

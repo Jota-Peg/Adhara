@@ -84,7 +84,7 @@ test('edit conflict: the file changed on disk after it was opened; nothing is ov
   try {
     await retype(page, '# Notas\n\nUm.\nDois, meu.\nTrês.\n');
     writeFileSync(file, '# Notas\n\nUm.\nDois.\nTrês, deles.\n');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     const panel = conflict(page);
     await saysConflict(page);
     await expect(panel).toBeVisible();
@@ -101,7 +101,8 @@ test('edit conflict: the file changed on disk after it was opened; nothing is ov
     await expect(mine.locator('.diff-removed .visually-hidden')).toHaveText('Excluída:');
     await expect(mine.locator('.diff-removed .diff-number')).toHaveText('4');
     await expect(mine.locator('.diff-added .diff-sign [aria-hidden="true"]')).toHaveText('+');
-    await expect(mine.locator('.diff-same code')).toHaveText([' ', 'Um.', 'Três.', ' ']);
+    await expect(mine.locator('.diff-same code')).toHaveText([' ', 'Um.', 'Três.']);
+    await expect(mine.locator('.diff-same .diff-number')).toHaveText(['2', '3', '5']);
     await expect(panel.locator('.modal-footer button')).toHaveText([
       'Copiar meu texto',
       'Decidir depois',
@@ -121,10 +122,10 @@ test('edit conflict: the file changed on disk after it was opened; nothing is ov
 
     await panel.getByRole('button', { name: 'Manter meu texto' }).click();
     await expect(conflict(page)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
-    const review = page.getByRole('dialog', { name: 'Gravar sobre a versão do disco?' });
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    const review = page.getByRole('dialog', { name: 'Salvar sobre a versão do disco?' });
     await expect(review).toContainText(
-      'Você manteve o seu texto sobre uma versão mais nova do disco. Gravar substitui essa versão; o que muda:',
+      'Você manteve o seu texto sobre uma versão mais nova do disco. Salvar substitui essa versão; o que muda:',
     );
     await expect(review.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await expect(review.locator('.diff-removed code')).toHaveText(['Dois.', 'Três, deles.']);
@@ -134,7 +135,7 @@ test('edit conflict: the file changed on disk after it was opened; nothing is ov
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nUm.\nDois.\nTrês, deles.\n');
     await editorText(page, 'notas.md').press('Control+s');
     await review.getByRole('button', { name: 'Confirmar gravação' }).click();
-    await expect(outcome(page)).toContainText('Gravado · +2 −2');
+    await expect(outcome(page)).toContainText('Salvo · +2 −2');
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nUm.\nDois, meu.\nTrês.\n');
 
     await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
@@ -153,7 +154,7 @@ test('edit conflict: "Discard my text" in the conflict dialog (the confirmation,
   try {
     await retype(page, '# Notas\n\nMeu texto.\n');
     writeFileSync(file, '# Notas\n\nDo disco.\n');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(conflict(page).getByRole('button', { name: 'Decidir depois' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(conflict(page)).toHaveCount(0);
@@ -169,22 +170,22 @@ test('edit conflict: "Discard my text" in the conflict dialog (the confirmation,
 
     await retype(page, '# Notas\n\nDe novo.\n');
     rmSync(file);
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(outcome(page)).toContainText('O arquivo não existe mais');
     await expect(outcome(page).locator('.editor-status-text')).toHaveAttribute(
       'title',
-      'O arquivo não existe mais no disco. O app não o recria; seu texto fica na lista de documentos não gravados.',
+      'O arquivo não existe mais no disco. O app não o recria; seu texto fica na lista de documentos não salvos.',
     );
     expect(() => readFileSync(file)).toThrow();
     const bar = page.locator('.status-bar');
     await expect(bar.locator('[data-key="editing"]')).toHaveText(
-      'Edição ligada: projeto · 1 não gravado',
+      'Edição ligada: projeto · 1 não salvo',
     );
-    await bar.getByRole('button', { name: 'Edição ligada: projeto · 1 não gravado' }).click();
-    await page.getByRole('menuitem', { name: '1 documento não gravado' }).click();
-    const list = page.getByRole('dialog', { name: 'Documentos não gravados' });
+    await bar.getByRole('button', { name: 'Edição ligada: projeto · 1 não salvo' }).click();
+    await page.getByRole('menuitem', { name: '1 documento não salvo' }).click();
+    const list = page.getByRole('dialog', { name: 'Documentos não salvos' });
     await expect(list.locator('.pending-item')).toHaveCount(1);
-    await expect(list.locator('.pending-head strong')).toHaveText('notas.md');
+    await expect(list.locator('.pending-head strong')).toHaveText('projeto/notas.md');
     await expect(list.locator('.pending-state')).toHaveText('Não existe mais no disco');
     await page.keyboard.press('Escape');
     expect(() => readFileSync(file)).toThrow();
@@ -206,15 +207,15 @@ test('edit conflict: a conflict of metadata only is tried again once, without th
         return route.fulfill({
           status: 409,
           json: {
-            error: 'O arquivo mudou no disco depois de aberto para edição. Nada foi gravado.',
+            error: 'O arquivo mudou no disco depois de aberto para edição. Nada foi salvo.',
             code: 'conflict',
           },
         });
       return route.continue();
     };
     await page.route('**/api/edit/save', once);
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
-    await expect(outcome(page)).toContainText('Gravado · +1 −3');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(outcome(page)).toContainText('Salvo · +1 −3');
     expect(refused).toBe(2);
     await expect(conflict(page)).toHaveCount(0);
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nMetadados.\n');
@@ -226,13 +227,13 @@ test('edit conflict: a conflict of metadata only is tried again once, without th
       return route.fulfill({
         status: 409,
         json: {
-          error: 'O arquivo mudou no disco depois de aberto para edição. Nada foi gravado.',
+          error: 'O arquivo mudou no disco depois de aberto para edição. Nada foi salvo.',
           code: 'conflict',
         },
       });
     });
     await retype(page, '# Notas\n\nOutra vez.\n');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(outcome(page)).toContainText('Outro programa está mudando o arquivo');
     await expect(outcome(page).locator('.editor-status-text')).toHaveAttribute(
       'title',
@@ -260,13 +261,13 @@ test('edit outcome unknown: unconfirmed, a server error or no answer are checked
         status: 409,
         json: {
           error:
-            'Não foi possível confirmar se o arquivo foi trocado. Releia o arquivo antes de gravar de novo.',
+            'Não foi possível confirmar se o arquivo foi trocado. Releia o arquivo antes de salvar de novo.',
           code: 'unconfirmed',
         },
       });
     });
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
-    await expect(outcome(page)).toContainText('Gravado · +1 −3 · conferido relendo o arquivo');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(outcome(page)).toContainText('Salvo · +1 −3 · conferido relendo o arquivo');
     await expect(outcome(page).getByRole('button', { name: 'Desfazer' })).toHaveCount(0);
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nGravado de fato.\n');
     await page.unrouteAll();
@@ -275,16 +276,16 @@ test('edit outcome unknown: unconfirmed, a server error or no answer are checked
     await page.route('**/api/edit/save', (route) =>
       route.fulfill({ status: 500, json: { error: 'Falha interna do leitor (KeyError).' } }),
     );
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
-    await expect(outcome(page)).toContainText('Não gravado; o disco não mudou');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(outcome(page)).toContainText('Não salvo; o disco não mudou');
     await expect(outcome(page).locator('.editor-status-text')).toHaveAttribute(
       'title',
-      'Não gravado: o arquivo no disco ainda é o que você abriu.',
+      'Não salvo: o arquivo no disco ainda é o que você abriu.',
     );
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nGravado de fato.\n');
     await page.unrouteAll();
-    await outcome(page).getByRole('button', { name: 'Gravar' }).click();
-    await expect(outcome(page)).toContainText('Gravado · ');
+    await outcome(page).getByRole('button', { name: 'Salvar' }).click();
+    await expect(outcome(page)).toContainText('Salvo · ');
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nNão chegou.\n');
 
     await retype(page, '# Notas\n\nResposta perdida.\n');
@@ -292,9 +293,9 @@ test('edit outcome unknown: unconfirmed, a server error or no answer are checked
       await route.fetch();
       await route.abort('connectionreset');
     });
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(outcome(page)).toContainText('conferido relendo o arquivo');
-    await expect(outcome(page)).toContainText('Gravado · ');
+    await expect(outcome(page)).toContainText('Salvo · ');
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nResposta perdida.\n');
     await page.unrouteAll();
 
@@ -309,10 +310,10 @@ test('edit outcome unknown: unconfirmed, a server error or no answer are checked
         },
       });
     });
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await saysConflict(page);
     await expect(conflict(page)).toBeVisible();
-    await expect(outcome(page)).not.toContainText('Gravado');
+    await expect(outcome(page)).not.toContainText('Salvo');
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nDe outro programa.\n');
     void original;
   } finally {
@@ -329,13 +330,13 @@ test('edit outcome unknown: with the server unreachable the screen never says "s
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await retype(page, '# Notas\n\nSem servidor.\n');
     await page.route('**/api/**', (route) => route.abort('connectionrefused'));
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(outcome(page)).toContainText('Sem resposta do servidor');
     await expect(outcome(page).locator('.editor-status-text')).toHaveAttribute(
       'title',
       'Sem resposta do servidor. Seu texto continua nesta janela.',
     );
-    await expect(outcome(page)).not.toContainText('Gravado');
+    await expect(outcome(page)).not.toContainText('Salvo');
     await expect(editorText(page, 'notas.md')).toHaveValue('# Notas\n\nSem servidor.\n');
     await outcome(page).getByRole('button', { name: 'Copiar' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
@@ -345,11 +346,11 @@ test('edit outcome unknown: with the server unreachable the screen never says "s
     await expect(outcome(page)).toContainText('Sem resposta do servidor');
     expect(readFileSync(file, 'utf8')).toBe(files['notas.md']);
     await page.unrouteAll();
-    await expect(outcome(page)).toContainText('Não gravado; o disco não mudou', {
+    await expect(outcome(page)).toContainText('Não salvo; o disco não mudou', {
       timeout: 10000,
     });
-    await outcome(page).getByRole('button', { name: 'Gravar' }).click();
-    await expect(outcome(page)).toContainText('Gravado · ');
+    await outcome(page).getByRole('button', { name: 'Salvar' }).click();
+    await expect(outcome(page)).toContainText('Salvo · ');
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nSem servidor.\n');
   } finally {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -368,10 +369,10 @@ test('edit conflict: two windows on the same file, the second to save gets the c
     await selectFile(other, file);
     await startEditing(other, 'notas.md');
     await retype(page, '# Notas\n\nPrimeira janela.\n');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
-    await expect(outcome(page)).toContainText('Gravado · ');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(outcome(page)).toContainText('Salvo · ');
     await editorText(other, 'notas.md').fill('# Notas\n\nSegunda janela.\n');
-    await other.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await other.getByRole('button', { name: 'Salvar', exact: true }).click();
     await saysConflict(other);
     await expect(conflict(other)).toBeVisible();
     await expect(
@@ -397,7 +398,7 @@ test('edit conflict: after a reading, a draft whose file changed on disk says th
 }) => {
   const { file, cleanup } = await editing(page);
   try {
-    await retype(page, '# Notas\n\nAinda não gravado.\n');
+    await retype(page, '# Notas\n\nAinda não salvo.\n');
     writeFileSync(file, '# Notas\n\nMudou por fora.\n');
     await page.getByRole('button', { name: 'Reler projetos' }).click();
     await saysConflict(page);
@@ -409,7 +410,7 @@ test('edit conflict: after a reading, a draft whose file changed on disk says th
         .getByRole('group', { name: 'O que mudou no disco' })
         .locator('.diff-added code'),
     ).toHaveText(['Mudou por fora.']);
-    await expect(editorText(page, 'notas.md')).toHaveValue('# Notas\n\nAinda não gravado.\n');
+    await expect(editorText(page, 'notas.md')).toHaveValue('# Notas\n\nAinda não salvo.\n');
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nMudou por fora.\n');
   } finally {
     await cleanup();
@@ -426,7 +427,7 @@ test('edit conflict: after "Descartar meu texto", from the dialog of the save or
     await retype(page, '# Notas\n\nUm, meu.\nDois.\nTrês.\n');
     appendFileSync(file, 'Quatro, de fora.\n');
     const disk = readFileSync(file, 'utf8');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await conflict(page).getByRole('button', { name: 'Decidir depois' }).click();
     await expect(conflict(page)).toHaveCount(0);
     await outcome(page).getByRole('button', { name: 'Resolver…' }).click();
@@ -441,7 +442,7 @@ test('edit conflict: after "Descartar meu texto", from the dialog of the save or
     await retype(page, '# Notas\n\nOutra vez, meu.\n');
     appendFileSync(file, 'Cinco, de fora.\n');
     const again = readFileSync(file, 'utf8');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await conflict(page).getByRole('button', { name: 'Descartar meu texto' }).click();
     await expect(editorText(page, 'notas.md')).toHaveValue(again);
     await closeEditor(page);
@@ -462,19 +463,19 @@ test('edit conflict: after "Manter meu texto", or with the conflict left for lat
     await retype(page, mine);
     appendFileSync(file, 'Quatro, de fora.\n');
     const disk = readFileSync(file, 'utf8');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await conflict(page).getByRole('button', { name: 'Manter meu texto' }).click();
     await closeEditor(page);
     await expect.poll(() => readOnly(page)).toBe(disk);
     await expect(page.locator('.status-bar [data-key="editing"]')).toHaveText(
-      'Edição ligada: projeto · 1 não gravado',
+      'Edição ligada: projeto · 1 não salvo',
     );
     await startEditing(page, 'notas.md');
     await expect(editorText(page, 'notas.md')).toHaveValue(mine);
 
     appendFileSync(file, 'Cinco, de fora.\n');
     const again = readFileSync(file, 'utf8');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await conflict(page).getByRole('button', { name: 'Decidir depois' }).click();
     await saysConflict(page);
     await closeEditor(page);
@@ -497,7 +498,7 @@ test('edit conflict: Desfazer after "Descartar meu texto" gives the text back in
     await retype(page, mine);
     appendFileSync(file, 'Quatro, de fora.\n');
     const disk = readFileSync(file, 'utf8');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await conflict(page).getByRole('button', { name: 'Descartar meu texto' }).click();
     await expect(outcome(page)).toContainText('Seu texto foi descartado');
     await outcome(page).getByRole('button', { name: 'Desfazer' }).click();
@@ -507,13 +508,13 @@ test('edit conflict: Desfazer after "Descartar meu texto" gives the text back in
 
     await startEditing(page, 'notas.md');
     appendFileSync(file, 'Cinco, de fora.\n');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(conflict(page)).toBeVisible();
     rmSync(file);
     await conflict(page).getByRole('button', { name: 'Manter meu texto' }).click();
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await page
-      .getByRole('dialog', { name: 'Gravar sobre a versão do disco?' })
+      .getByRole('dialog', { name: 'Salvar sobre a versão do disco?' })
       .getByRole('button', { name: 'Confirmar gravação' })
       .click();
     await expect(outcome(page)).toContainText('O arquivo não existe mais');
@@ -525,7 +526,7 @@ test('edit conflict: Desfazer after "Descartar meu texto" gives the text back in
     await selectFile(page, file);
     await expect(fileTabNote(page)).toHaveText('O caminho informado não existe.');
     await expect(page.locator('.status-bar [data-key="editing"]')).toHaveText(
-      'Edição ligada: projeto · 1 não gravado',
+      'Edição ligada: projeto · 1 não salvo',
     );
     expect(() => readFileSync(file)).toThrow();
     expect(errors).toEqual([]);
@@ -594,13 +595,13 @@ test('edit: a save or a conflict of another document from the list of unsaved do
   const saveFromList = async () => {
     await page
       .locator('.status-bar')
-      .getByRole('button', { name: 'Edição ligada: projeto · 1 não gravado' })
+      .getByRole('button', { name: 'Edição ligada: projeto · 1 não salvo' })
       .click();
-    await page.getByRole('menuitem', { name: '1 documento não gravado' }).click();
+    await page.getByRole('menuitem', { name: '1 documento não salvo' }).click();
     await page
-      .getByRole('dialog', { name: 'Documentos não gravados' })
+      .getByRole('dialog', { name: 'Documentos não salvos' })
       .locator('.pending-item')
-      .getByRole('button', { name: 'Gravar' })
+      .getByRole('button', { name: 'Salvar' })
       .click();
   };
   try {
@@ -618,8 +619,8 @@ test('edit: a save or a conflict of another document from the list of unsaved do
 
     await draftAndScroll('# Notas\n\nGravado pela lista.\n');
     await saveFromList();
-    await expect(page.getByRole('dialog', { name: 'Documentos não gravados' })).toContainText(
-      'Nenhum documento não gravado.',
+    await expect(page.getByRole('dialog', { name: 'Documentos não salvos' })).toContainText(
+      'Nenhum documento não salvo.',
     );
     expect(readFileSync(file, 'utf8')).toBe('# Notas\n\nGravado pela lista.\n');
     await page.keyboard.press('Escape');

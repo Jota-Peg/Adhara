@@ -64,7 +64,7 @@ test('the map of a folder ends at the foot of the view: the items without arrows
   await view.getByRole('button', { name: 'Com vínculo · 2', exact: true }).click();
   await expect(view.locator('.react-flow__node-file')).toHaveCount(2);
   await expect(view.locator('.react-flow__node-rule')).toHaveCount(0);
-  await view.getByRole('button', { name: 'Todos · 16', exact: true }).click();
+  await view.getByRole('button', { name: 'Todos · 16 cartões', exact: true }).click();
   await page.getByRole('button', { name: 'Estrutura de um', exact: true }).click();
   await expect(
     view.locator('.structure-open', { hasText: /^solto-com-nome-comprido-\d+\.md$/ }),

@@ -71,7 +71,7 @@ test('workspace redesign: selection reads on the right, manifest evidence and dr
   await expect(page.locator('.app-footer')).toBeVisible();
   await expect(page.locator('.bottom-panel .source-code')).toHaveCount(0);
 
-  await inspector.getByRole('button', { name: 'Anotações', exact: true }).click();
+  await inspector.getByRole('tab', { name: 'Anotações', exact: true }).click();
   await page
     .getByLabel('Anotação do arquivo')
     .fill('Rascunho da entrada, fora da raiz inspecionada.');
@@ -80,14 +80,14 @@ test('workspace redesign: selection reads on the right, manifest evidence and dr
     'Texto exclusivo da seleção Alpha.',
   );
   await selectFile(page, join(root, 'AGENTS.md'));
-  await inspector.getByRole('button', { name: 'Anotações', exact: true }).click();
+  await inspector.getByRole('tab', { name: 'Anotações', exact: true }).click();
   await expect(page.getByLabel('Anotação do arquivo')).toHaveValue(
     'Rascunho da entrada, fora da raiz inspecionada.',
   );
   await page.getByRole('button', { name: 'Salvar anotação' }).click();
   await expect(page.locator('.save-status')).toHaveText('');
 
-  await inspector.getByRole('button', { name: 'Evidências', exact: true }).click();
+  await inspector.getByRole('tab', { name: 'Evidências', exact: true }).click();
   await inspector
     .locator('.evidence-item')
     .filter({ hasText: 'Relação declarada' })
@@ -118,6 +118,7 @@ test('workspace redesign: selection reads on the right, manifest evidence and dr
 test('workspace redesign: welcome and tool dock remain aligned in both themes and compact windows', async ({
   page,
 }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
   const headers = await resetWorkspace(page);
   const closed = mkdtempSync(join(tmpdir(), 'aae-workspace-redesign-saved-'));
   writeFileSync(join(closed, 'AGENTS.md'), '# Salvo\n');
@@ -154,6 +155,7 @@ test('workspace redesign: welcome and tool dock remain aligned in both themes an
     await page.screenshot({ path: test.info().outputPath(`workspace-welcome-${size.width}.png`) });
   }
   await runMoreAction(page, 'Ativar tema claro');
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(home).toBeVisible();
@@ -161,6 +163,7 @@ test('workspace redesign: welcome and tool dock remain aligned in both themes an
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await runMoreAction(page, 'Ativar tema escuro');
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
@@ -330,8 +333,9 @@ test('workspace redesign: long source remains readable beside the view with comp
   await expect(page.locator('.map-workspace .react-flow')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('workspace-reader-desktop.png') });
   await page.setViewportSize({ width: 749, height: 396 });
-  await runMoreAction(page, 'Mostrar inspetor');
-  await expect(page.locator('.inspector .source-code')).toBeVisible();
+  await expect(page.locator('.inspector .source-code')).toContainText(
+    '30. Uma observação documental',
+  );
   await expect(page.locator('.inspector-scroll')).toBeInViewport({ ratio: 0.99 });
   await page.locator('.source-code [data-line="33"]').scrollIntoViewIfNeeded();
   await expect(page.locator('.source-code [data-line="33"]')).toBeInViewport({ ratio: 1 });

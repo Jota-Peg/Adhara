@@ -184,9 +184,14 @@ export type LineMark = readonly [number, number];
 export function syntaxNodes(
   line: string,
   spans: readonly SyntaxSpan[],
-  options: { marks?: readonly LineMark[]; error?: number } = {},
+  options: {
+    marks?: readonly LineMark[];
+    error?: number;
+    missing?: { ranges: readonly LineMark[]; title: string };
+  } = {},
 ): ReactNode[] {
-  const { marks = [], error } = options;
+  const { marks = [], error, missing } = options;
+  const ranges = missing ? [...marks, ...missing.ranges] : marks;
   const size = line.length;
   const clamp = (at: number) => Math.min(size, Math.max(0, at));
   const cuts = new Set([0, size]);
@@ -194,7 +199,7 @@ export function syntaxNodes(
     cuts.add(clamp(span.from));
     cuts.add(clamp(span.to));
   }
-  for (const [from, to] of marks) {
+  for (const [from, to] of ranges) {
     cuts.add(clamp(from));
     cuts.add(clamp(to));
   }
@@ -229,7 +234,7 @@ export function syntaxNodes(
           {node}
         </u>
       );
-    const mark = marks.findIndex(([start, end]) => start <= from && to <= end);
+    const mark = ranges.findIndex(([start, end]) => start <= from && to <= end);
     pieces.push({ node, mark, from });
   }
   const out: ReactNode[] = [];
@@ -238,12 +243,25 @@ export function syntaxNodes(
     let end = index + 1;
     while (end < pieces.length && mark >= 0 && pieces[end].mark === mark) end++;
     if (mark < 0) out.push(pieces[index].node);
-    else
+    else {
+      const contents = pieces.slice(index, end).map((piece) => piece.node);
+      const broken = missing?.ranges.some(([a, b]) => a === from && b === ranges[mark][1]);
       out.push(
-        <mark className="line-target" key={`m${from}`}>
-          {pieces.slice(index, end).map((piece) => piece.node)}
-        </mark>,
+        mark < marks.length ? (
+          <mark
+            className={broken ? 'line-target broken-target' : 'line-target'}
+            key={from}
+            title={broken ? missing?.title : undefined}
+          >
+            {contents}
+          </mark>
+        ) : (
+          <u className="broken-target" key={from} title={missing?.title}>
+            {contents}
+          </u>
+        ),
       );
+    }
     index = end;
   }
   if (error !== undefined && error >= size)

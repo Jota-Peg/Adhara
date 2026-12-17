@@ -81,7 +81,7 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   await expect(treeOrder(page)).toHaveText(['alfa', 'beta', 'gama']);
   await expectSummaryProjects(page, 3);
 
-  await page.getByRole('button', { name: 'Voltar ao projeto beta', exact: true }).click();
+  await page.getByRole('button', { name: 'Ir para o projeto beta', exact: true }).click();
   const betaPane = page.locator(`.scope-pane[data-scope="${beta}"]`);
   await expect(betaPane).toBeVisible();
   await expect(page.locator(`.scope-pane[data-scope="${alfa}"]`)).toHaveCount(0);
@@ -89,7 +89,7 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   await expect(betaPane.getByRole('button', { name: /^Fechar/ })).toHaveCount(0);
   await expect(betaPane.getByRole('button', { name: /da tela$/ })).toHaveCount(0);
   await expect(
-    betaPane.getByRole('button', { name: 'Excluir o projeto beta do aplicativo…', exact: true }),
+    betaPane.getByRole('button', { name: 'Remover o projeto beta do aplicativo…', exact: true }),
   ).toHaveCount(0);
   const removeView = page.getByRole('button', { name: 'Fechar beta', exact: true });
   await expect(removeView).toHaveAttribute('title', 'Fechar beta');
@@ -100,6 +100,7 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   await expect(page.locator(`.scope-pane[data-scope="${beta}"]`)).toHaveCount(0);
   await expect(page.locator('.removed-notice')).toContainText('beta fechado');
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
+  await page.getByLabel('Projeto da auditoria').selectOption({ label: 'Todos os projetos' });
   await expect(page.locator('.audit-project strong')).toHaveText(['alfa', 'gama']);
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
   await runProjectsAction(page, 'Abrir projeto');
@@ -132,7 +133,7 @@ test('projects: "Fechar" closes the project from the tree or its menu and keeps 
   ]) {
     await expect(row(path).getByRole('button', { name: `Abrir projeto ${name}` })).toBeVisible();
     await expect(
-      row(path).getByRole('button', { name: `Excluir o projeto ${name} do aplicativo…` }),
+      row(path).getByRole('button', { name: `Remover o projeto ${name} do aplicativo…` }),
     ).toBeVisible();
   }
   await page.screenshot({ path: test.info().outputPath('projects-welcome-dark.png') });
@@ -287,7 +288,7 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree 
   await page.goto('/');
   await enterProject(page);
   for (const name of ['alfa', 'beta', 'gama'])
-    await page.getByRole('button', { name: `Voltar ao projeto ${name}`, exact: true }).click();
+    await page.getByRole('button', { name: `Ir para o projeto ${name}`, exact: true }).click();
 
   const handle = (name: string) =>
     page.getByRole('button', { name: new RegExp(`^Reordenar ${name} `) });
@@ -304,6 +305,7 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree 
   await expect(treeOrder(page)).toHaveText(['gama', 'alfa', 'beta']);
   await expect(page.locator('.project-drop-line')).toHaveCount(0);
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
+  await page.getByLabel('Projeto da auditoria').selectOption({ label: 'Todos os projetos' });
   await expect(page.locator('.audit-project strong')).toHaveText(['gama', 'alfa', 'beta']);
   await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
   expect((await call('workspace')).roots.map((root: { name: string }) => root.name)).toEqual([
@@ -329,9 +331,14 @@ test('projects: dragging the handle or the keyboard reorders the projects; tree 
   await expect(page.locator('.project-list [role="status"]')).toHaveText(
     'beta agora é o 2º de 3 projetos.',
   );
+  await expect(page.locator('.dock-tools [data-tool="changes"]')).not.toHaveAttribute(
+    'title',
+    /1 arquivo adicionado/,
+  );
+  await page.getByRole('button', { name: 'Ir para o projeto beta', exact: true }).click();
   await expect(
-    page.locator('.dock-tools').getByRole('button', { name: 'Alterações', exact: true }),
-  ).toHaveAttribute('title', /1 arquivo adicionado/);
+    page.locator('.dock-tools').getByRole('button', { name: 'Comparar leituras', exact: true }),
+  ).toHaveAttribute('data-action-hint', /1 arquivo adicionado/);
   await page.getByLabel('Ações do projeto gama', { exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Mover gama para cima', exact: true }),
@@ -398,7 +405,7 @@ test('projects: a new order refused by the server brings the previous order back
   expect(errors).toEqual([]);
 });
 
-test('projects: "Excluir" asks first, in the dialog of the app, from Home and from the projects dialog, and erases the Alterações reference', async ({
+test('projects: "Remover" asks first, in the dialog of the app, from Home and from the projects dialog, and erases the Alterações reference', async ({
   page,
 }) => {
   const { base, alfa, beta } = fixture();
@@ -413,11 +420,11 @@ test('projects: "Excluir" asks first, in the dialog of the app, from Home and fr
   const home = page.getByRole('region', { name: 'Projetos' });
   const row = home.locator(`.home-row[data-project="${alfa}"]`);
   const forgetAlfa = row.getByRole('button', {
-    name: 'Excluir o projeto alfa do aplicativo…',
+    name: 'Remover o projeto alfa do aplicativo…',
     exact: true,
   });
   await forgetAlfa.click();
-  const confirm = page.getByRole('dialog', { name: 'Excluir alfa do aplicativo?', exact: true });
+  const confirm = page.getByRole('dialog', { name: 'Remover alfa do aplicativo?', exact: true });
   await expect(confirm).toContainText('A leitura salva');
   await expect(confirm).toContainText('são apagadas');
   await expect(confirm).toContainText('A pasta e os arquivos no disco não são tocados.');
@@ -439,7 +446,7 @@ test('projects: "Excluir" asks first, in the dialog of the app, from Home and fr
       4.5,
     );
     expect(
-      await readable(confirm.getByRole('button', { name: 'Excluir projeto', exact: true })),
+      await readable(confirm.getByRole('button', { name: 'Remover projeto', exact: true })),
     ).toBeGreaterThanOrEqual(4.5);
     await page.screenshot({ path: test.info().outputPath(`projects-forget-${theme}.png`) });
   }
@@ -448,7 +455,7 @@ test('projects: "Excluir" asks first, in the dialog of the app, from Home and fr
   await expect(row).toBeVisible();
   await expect(forgetAlfa).toBeFocused();
   await forgetAlfa.click();
-  await confirm.getByRole('button', { name: 'Excluir projeto', exact: true }).click();
+  await confirm.getByRole('button', { name: 'Remover projeto', exact: true }).click();
   await expect(row).toHaveCount(0);
   let state = await call('workspace');
   expect(state.savedCases.map((item: { path: string }) => item.path)).not.toContain(alfa);
@@ -458,20 +465,20 @@ test('projects: "Excluir" asks first, in the dialog of the app, from Home and fr
   const dialog = page.getByRole('dialog', { name: 'Abrir projeto' });
   const saved = dialog.locator('.saved-case', { hasText: beta });
   const confirmBeta = page.getByRole('dialog', {
-    name: 'Excluir beta do aplicativo?',
+    name: 'Remover beta do aplicativo?',
     exact: true,
   });
   await saved
-    .getByRole('button', { name: 'Excluir o projeto beta do aplicativo…', exact: true })
+    .getByRole('button', { name: 'Remover o projeto beta do aplicativo…', exact: true })
     .click();
   await expect(confirmBeta).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
   await expect(confirmBeta).toHaveCount(0);
   await saved
-    .getByRole('button', { name: 'Excluir o projeto beta do aplicativo…', exact: true })
+    .getByRole('button', { name: 'Remover o projeto beta do aplicativo…', exact: true })
     .click();
-  await confirmBeta.getByRole('button', { name: 'Excluir projeto', exact: true }).click();
+  await confirmBeta.getByRole('button', { name: 'Remover projeto', exact: true }).click();
   await expect(saved).toHaveCount(0);
   await page.getByRole('button', { name: 'Fechar diálogo', exact: true }).click();
 

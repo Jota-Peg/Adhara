@@ -77,7 +77,7 @@ test('inspector counts distinct files and relations, keeps self-references apart
   });
   await expectSummaryRow(page, 'references', 'unresolved', '1');
   await search(page, 'shared/politica', 'shared/politica.md');
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const [outgoingHeading, incomingHeading] = [
     page.locator('.relation-heading').first(),
     page.locator('.relation-heading').nth(1),
@@ -103,7 +103,7 @@ test('inspector counts distinct files and relations, keeps self-references apart
     'aria-label',
     'citado por 2 arquivos · aponta para 1 arquivo',
   );
-  await expect(badge).not.toHaveAttribute('title', /.*/);
+  await expect(badge).toHaveAttribute('title', 'citado por 2 arquivos · aponta para 1 arquivo');
   for (const [theme, next] of [
     ['dark', 'claro'],
     ['light', 'escuro'],
@@ -126,7 +126,7 @@ test('inspector counts distinct files and relations, keeps self-references apart
 
   await page.getByLabel('Limpar busca').click();
   await search(page, 'scripts/check', 'scripts/check.py');
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   await expect(page.locator('.relation-heading').first().locator('.count')).toHaveText(
     '0 destinos',
   );
@@ -175,7 +175,7 @@ test('wikilink resolved by the declared frontmatter name: label, note without gu
   await page.goto('/');
   await enterProject(page);
   await page.locator('.explorer').getByTitle(join(root, 'AGENTS.md'), { exact: true }).click();
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const row = page
     .locator('.relation-list')
     .first()

@@ -44,7 +44,7 @@ test('review: a scope declared between readings is named in "Alterações" as co
   ]);
   await page.goto('/');
   await page
-    .getByRole('button', { name: /^Alterações/ })
+    .getByRole('button', { name: /^Comparar leituras/ })
     .first()
     .click();
   const note = page.locator('.changes-content .changes-warning', {
@@ -79,7 +79,7 @@ test('review: a partial comparison in "Alterações" is said once, naming the pr
   await page.request.post('/api/reference', { headers, data: {} });
   await page.goto('/');
   await page
-    .getByRole('button', { name: /^Alterações/ })
+    .getByRole('button', { name: /^Comparar leituras/ })
     .first()
     .click();
   const note = page.locator('.changes-content .changes-partial');

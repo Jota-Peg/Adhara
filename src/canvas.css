@@ -44,6 +44,88 @@ html .map-corners .map-notes > span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.map-folder-icon {
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+}
+.map-notes:has(.map-folder-name) {
+  flex: 1;
+  container-type: inline-size;
+}
+@container (max-width: 34px) {
+  .map-folder-name {
+    display: none;
+  }
+}
+html .map-corners .map-file-focus {
+  display: flex;
+  align-items: center;
+  min-width: 30px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+html[data-theme] .map-file-focus button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  min-width: 26px;
+  padding: 0 7px;
+  flex: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px 0 0 4px;
+  color: var(--text);
+  font-size: inherit;
+}
+html .map-file-focus button bdi {
+  display: inline-block;
+  max-width: 11ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+html[data-theme] .map-file-focus button:hover {
+  background: var(--scope-soft);
+}
+.map-file-focus > span {
+  height: 24px;
+  line-height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+  background: var(--scope-soft);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-file-focus strong {
+  color: var(--text);
+  font-weight: 600;
+}
+html .map-file-focus .compact-folder-label {
+  display: none;
+}
+@container (max-width: 485px) {
+  html .map-file-focus button span:not(.compact-folder-label) {
+    display: none;
+  }
+}
+@container (min-width: 385px) and (max-width: 485px) {
+  html .map-file-focus .compact-folder-label {
+    display: inline;
+  }
+}
+@container (max-width: 375px) {
+  html .map-corners:has(.map-notes) .map-file-focus > span {
+    display: none;
+  }
+}
+
 html .map-corners .map-controls {
   flex: none;
   display: flex;
@@ -145,9 +227,6 @@ html .map-corners .canvas-legend > summary::-webkit-details-marker {
   display: none;
 }
 
-.contextual-canvas.compact-context .canvas-legend-label {
-  display: none;
-}
 html .map-corners .canvas-legend > div {
   position: absolute;
   top: calc(100% + 4px);
@@ -340,4 +419,79 @@ html[data-theme='dark'] .contextual-canvas {
 }
 .contextual-canvas .react-flow {
   background: var(--scope-bg, #f6fafd);
+}
+
+html .contextual-canvas .map-corners {
+  container-type: inline-size;
+}
+.map-missing-total {
+  margin-inline-start: 4px;
+  color: var(--tone-problem);
+}
+html[data-theme] .compact-context.folder-map .map-corners .map-items button {
+  padding-inline: 4px;
+}
+@container (max-width: 395px) {
+  .map-missing-total {
+    display: none;
+  }
+}
+
+html[data-theme] .contextual-canvas .tile-name button.card-action {
+  min-width: 0;
+  min-height: 0;
+  color: inherit;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  box-shadow: none;
+  background: transparent;
+  line-height: inherit;
+}
+.contextual-canvas .focus-card .tile-foot .tile-kind {
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.contextual-canvas .file-tile:is(.stacked, .focus-card) {
+  display: grid;
+  grid-template:
+    'name kind' 25px
+    'path path' 20px
+    'foot foot' 1fr / minmax(0, 1fr) auto;
+  height: 74px;
+  align-items: center;
+}
+.contextual-canvas .file-tile:is(.stacked, .focus-card) > .tile-kind {
+  grid-area: kind;
+  min-height: 0;
+  max-width: 126px;
+  padding: 3px 10px 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.contextual-canvas .file-tile:is(.stacked, .focus-card) > .tile-name {
+  grid-area: name;
+  padding: 3px 10px 0;
+  min-width: 0;
+}
+.contextual-canvas .file-tile:is(.stacked, .focus-card) > .tile-name:not(:has(+ .tile-path)) {
+  grid-row: 1 / span 2;
+  padding-top: 0;
+}
+.contextual-canvas .file-tile:is(.stacked, .focus-card):not(:has(.tile-path)) > .tile-kind {
+  grid-row: 1 / span 2;
+  padding-top: 0;
+}
+.contextual-canvas .file-tile:is(.stacked, .focus-card) > .tile-path {
+  grid-area: path;
+  padding: 0 10px 3px;
+}
+.contextual-canvas .file-tile:is(.stacked, .focus-card) > .tile-foot {
+  grid-area: foot;
+  align-self: stretch;
+  padding: 0 10px;
+  margin-top: 0;
 }

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Folder, FolderOpen, Plus } from 'lucide-react';
+import { Folder, FolderOpen } from 'lucide-react';
 import type { Issue, Model } from './types';
 import { isFile } from './types';
 import { useI18n } from './i18n';
@@ -11,7 +11,7 @@ import { Count } from './StructureView';
 import { ForgetButton } from './Dialogs';
 import './structure.css';
 
-function shortPath(path: string, home: string) {
+export function shortPath(path: string, home: string) {
   if (!home || home === '/') return path;
   return path === home ? '~' : path.startsWith(home + '/') ? `~${path.slice(home.length)}` : path;
 }
@@ -44,17 +44,30 @@ export default function HomeList({
   onCreate: () => void;
 }) {
   const { t, plural } = useI18n();
+  const instructionHint = t(
+    'The file name identifies instructions such as AGENTS.md. Context also shows rules that agents load automatically.',
+  );
+  const rulesHint = t(
+    'See Context for rules in .claude/rules/. They are separate from the instruction count.',
+  );
   const facts = useMemo(() => {
     const byRoot = new Map(
       model.roots.map((root) => [
         root.path,
-        { files: 0, instructions: [] as string[], issues: [] as Issue[] },
+        { files: 0, instructions: [] as string[], hasClaudeRules: false, issues: [] as Issue[] },
       ]),
     );
     for (const node of model.nodes) {
       const item = node.root ? byRoot.get(node.root) : undefined;
       if (!item || !isFile(node)) continue;
       if (node.kind !== 'symlink') item.files++;
+      if (
+        node.kind !== 'entry' &&
+        node.status === 'resolved' &&
+        node.relative.startsWith('.claude/rules/') &&
+        model.stats.conventions?.covers?.[node.id]?.includes('claude-code')
+      )
+        item.hasClaudeRules = true;
       if (node.kind === 'entry' && node.status === 'resolved')
         item.instructions.push(node.relative);
     }
@@ -115,20 +128,35 @@ export default function HomeList({
               />
               <Count
                 value={fact.instructions.length}
-                label={plural(
-                  fact.instructions.length,
-                  '{count} instruction file',
-                  '{count} instruction files',
-                )}
-                title={fact.instructions.join('\n') || t('No instruction files')}
+                label={[
+                  plural(
+                    fact.instructions.length,
+                    '{count} instruction file',
+                    '{count} instruction files',
+                  ),
+                  fact.hasClaudeRules && rulesHint,
+                ]
+                  .filter(Boolean)
+                  .join('. ')}
+                title={[
+                  fact.instructions.join('\n') || t('No instruction files'),
+                  fact.hasClaudeRules && rulesHint,
+                ]
+                  .filter(Boolean)
+                  .join('\n')}
               />
               <span className="structure-marker">
-                {showsMarker(fact.issues) && (
+                {showsMarker(fact.issues) ? (
                   <ObservationMarker
                     items={fact.issues}
                     onOpen={() => onAudit(path, strongestTone(fact.issues))}
                     audit
                   />
+                ) : (
+                  <span className="home-clear" title={t('No problems or warnings')}>
+                    <span aria-hidden="true">—</span>
+                    <span className="visually-hidden">{t('No problems or warnings')}</span>
+                  </span>
                 )}
               </span>
             </>
@@ -149,12 +177,8 @@ export default function HomeList({
   return (
     <div className="home">
       <div className="welcome-actions">
-        <button onClick={onAdd}>
-          <FolderOpen size={16} /> {t('Add folder')}
-        </button>
-        <button onClick={onCreate}>
-          <Plus size={16} /> {t('New architecture')}
-        </button>
+        <button onClick={onAdd}>{t('Add folder')}</button>
+        <button onClick={onCreate}>{t('New architecture')}</button>
       </div>
       <div
         className="structure-view home-list"
@@ -184,7 +208,11 @@ export default function HomeList({
             <span className="structure-heading is-number" aria-hidden="true">
               {t('Files')}
             </span>
-            <span className="structure-heading is-number" aria-hidden="true">
+            <span
+              className="structure-heading is-number home-instructions"
+              title={instructionHint}
+              aria-hidden="true"
+            >
               {t('Instructions')}
             </span>
             <span className="structure-heading is-number" aria-hidden="true">

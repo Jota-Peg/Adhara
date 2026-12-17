@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 import re
+import secrets
 import stat
 import sys
 import tempfile
@@ -17,6 +18,7 @@ import context as sessions
 import delta as readings
 import editing
 import expected as marks
+import git_changes
 from project_marks import BIDI
 from protected import MESSAGE as PROTECTED_MESSAGE, contains, default_state_dir, is_protected, legacy_state_dir, protected_paths
 from texts import is_text, of, plural, restored, say, unwire, wire
@@ -26,6 +28,9 @@ ENTRIES_OMITTED_SHOWN = 20
 REFUSALS = 'referenceRefusals'
 EDITING = 'editing'
 CONTEXT_CACHE = 32
+DELETE_REVIEW_LIMIT = 32
+DELETE_REVIEW_SECONDS = 600
+_ALL_ROOTS = object()
 
 
 def _inside(path, root):
@@ -128,6 +133,9 @@ class Workspace:
         self._guard_state()
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
+        self._delete_permits = {}
+        # Session only. Never put Git messages or selections in saved state or scans.
+        self._git_receipts = {}
         self.state_file = self.state_dir / 'workspace.json'
         self.restore_errors = []
         try:
@@ -295,7 +303,11 @@ class Workspace:
     def snapshot(self):
         issues, signals, _ = self._annotated()
         opened = [root['path'] for root in self.model['roots']]
-        return {**self.model, 'issues': issues, 'signals': signals, 'stats': interface_stats(self.model['stats']),
+        repositories = self.model['stats'].get('conventions', {}).get('facts', {}).get('repository', {})
+        git_roots = [path for path in opened if repositories.get(path, {}).get('root') and git_changes.available(path)]
+        receipts = {path: self._git_receipts[path] for path in git_roots if path in self._git_receipts}
+        return {**self.model, 'gitRoots': git_roots, **({'gitReceipts': receipts} if receipts else {}),
+                'issues': issues, 'signals': signals, 'stats': interface_stats(self.model['stats']),
                 'notes': self.state.get('notes', {}), 'restoreErrors': self.restore_errors,
                 'savedCases': [{'path': path, 'name': Path(path).name or path, 'available': self._available(path),
                                 'notes': sum(1 for key in self._own_notes(path) if self.state['notes'][key])}
@@ -328,6 +340,9 @@ class Workspace:
     def disable_editing(self, root):
         if not isinstance(root, str):
             raise editing.Refusal('not-in-workspace', say('Give the path of a project.'))
+        for key, review in list(self._delete_permits.items()):
+            if review['root'] == root:
+                del self._delete_permits[key]
         grants = self.state.get(EDITING, {})
         if root in grants:
             state = {key: value for key, value in self.state.items() if key != EDITING}
@@ -341,6 +356,80 @@ class Workspace:
     def edit_read(self, path):
         root = editing.granting_root(self.model, self.state.get(EDITING, {}), path)
         return editing.read_for_edit(self.model, root, path, self._state_dirs())
+
+    def _git_project(self, root, *, write=False):
+        if root not in [item['path'] for item in self.model['roots']]:
+            raise editing.Refusal('not-in-workspace')
+        if write and root not in self._editing():
+            raise editing.Refusal('edit-not-granted')
+
+    def git_status(self, root):
+        # A slow status must not hold up navigation, editing or an explicit review.
+        with self.lock:
+            self._git_project(root)
+            model, states = self.model, self._state_dirs()
+        result = git_changes.status(model, root, states)
+        with self.lock:
+            if model is not self.model:
+                raise editing.Refusal('not-in-workspace')
+        return result
+
+    def git_changes(self, root, recent=None):
+        self._git_project(root)
+        return git_changes.changes(self.model, root, self._state_dirs(), recent)
+
+    def git_preview(self, root, revision, path):
+        self._git_project(root)
+        return git_changes.preview(self.model, root, self._state_dirs(), revision, path)
+
+    def git_commit(self, root, revision, paths, message):
+        self._git_project(root, write=True)
+        receipt = git_changes.commit(self.model, root, self._state_dirs(), revision, paths, message)
+        self._git_receipts[root] = receipt
+        return receipt
+
+    def delete_preview(self, path, once_root=None):
+        grants = self.state.get(EDITING, {})
+        if once_root is not None:
+            grant = editing.grant(self.model, once_root, self._state_dirs())
+            grants = {once_root: grant}
+        root = editing.granting_root(self.model, grants, path)
+        result = editing.deletion(self.model, root, path, self._state_dirs(), preview=True)
+        if any(project['path'] == root for project in self.model['roots']):
+            result.update(git_changes.deletion_info(self.model, root, self._state_dirs(), path))
+        if once_root is not None:
+            if len(self._delete_permits) >= DELETE_REVIEW_LIMIT:
+                self._delete_permits.pop(next(iter(self._delete_permits)))
+            permit = secrets.token_urlsafe(32)
+            self._delete_permits[permit] = {
+                'root': root, 'grants': grants, 'path': path, 'sha256': result['sha256'],
+                'expires': time.monotonic() + DELETE_REVIEW_SECONDS,
+            }
+            result['permit'] = permit
+        return result
+
+    def cancel_delete(self, permit):
+        if isinstance(permit, str):
+            self._delete_permits.pop(permit, None)
+        return {}
+
+    def edit_delete(self, path, base_sha256, permit=None):
+        grants = self.state.get(EDITING, {})
+        if permit is not None:
+            # Consume the approval before checking the disk. A retry needs a new review.
+            review = self._delete_permits.pop(permit, None) if isinstance(permit, str) else None
+            if (not review or review['path'] != path or review['sha256'] != base_sha256
+                    or time.monotonic() >= review['expires']):
+                raise editing.Refusal('edit-not-granted')
+            grants = review['grants']
+        root = editing.granting_root(self.model, grants, path)
+        result = editing.deletion(self.model, root, path, self._state_dirs(), base_sha256=base_sha256)
+        try:
+            updated = self.refresh()
+        except Exception as exc:
+            # A failed scan cannot undo the unlink. Do not report a failed write or invite a retry.
+            raise editing.Refusal('deleted-scan-failed', say('File deleted. Rescan to update the project.')) from exc
+        return {**updated, 'deletion': result}
 
     def edit_save(self, path, base_sha256, text):
         """Call without the workspace lock. Other requests must run between folder lock attempts."""
@@ -381,6 +470,7 @@ class Workspace:
         return references, current, readings.compare(references, current, model), fresh
 
     def _take(self, reading):
+        self._delete_permits.clear()
         self.references, self.current, self.delta, fresh = reading
         self.reference_status.update(fresh)
         self._persist([root for root, status in fresh.items() if status['saved'] is None])
@@ -434,13 +524,18 @@ class Workspace:
         self.state = state
         return True
 
-    def adopt_reference(self):
+    def adopt_reference(self, root=_ALL_ROOTS):
         if not self.current:
             raise ValueError(say('Open a folder before saving the scan.'))
-        references = {**self.references, **{root: {**compact, 'origin': 'user'} for root, compact in self.current.items()}}
+        if root is not _ALL_ROOTS and (not isinstance(root, str) or root not in self.current):
+            raise ValueError(say('The project is not open or not available. Rescan the projects.'))
+        roots = list(self.current) if root is _ALL_ROOTS else [root]
+        references = dict(self.references)
+        for path in roots:
+            references[path] = {**self.current[path], 'origin': 'user'}
         self.references, self.delta = references, readings.compare(references, self.current, opened_only(self.model))
-        self.reference_status.update({root: {'saved': None, 'warnings': []} for root in self.current})
-        self._persist(list(self.current), update=True)
+        self.reference_status.update({path: {'saved': None, 'warnings': []} for path in roots})
+        self._persist(roots, update=True)
         return self.snapshot()
 
     def _commit(self, model, saved, errors=None, changes=None, reading=None):
@@ -452,17 +547,24 @@ class Workspace:
             reading = self._reading(model)
         self.save(state)
         self.state, self.model = state, model
+        for path in self._git_receipts.keys() - set(state['roots']):
+            del self._git_receipts[path]
         if reading is not None:
             self._take(reading)
         self.restore_errors = [] if errors is None else errors
         return self.snapshot()
 
-    def open(self, path, replace=False):
+    def open(self, path, replace=False, *, before=None):
         if not isinstance(replace, bool):
             raise ValueError(say('The option to replace the project must be a boolean.'))
         path = self._path(path, strict=True)
         previous, errors = self._available_roots([] if replace else [r['path'] for r in self.model['roots']])
-        roots = list(dict.fromkeys(previous + [path]))
+        # Reopen from the close notice in the original position. The anchor is
+        # only a hint among active roots, never another path to open or probe.
+        roots = list(previous)
+        if path not in roots:
+            index = roots.index(before) if isinstance(before, str) and before in roots else len(roots)
+            roots.insert(index, path)
         model, reading, failed = self._read(roots, required=path)
         saved = list(dict.fromkeys(self.state['savedCases'] + [path]))
         return self._commit(model, saved, errors + failed, reading=reading)

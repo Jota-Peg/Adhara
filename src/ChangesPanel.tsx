@@ -1,12 +1,22 @@
-import type { ReactNode } from 'react';
-import { ChevronRight, FileText, GitBranch, History, ShieldCheck } from 'lucide-react';
-import type { Delta, DeltaFile, DeltaFinding, DeltaRelation, DeltaRoot, Model } from './types';
+import { useState, type ReactNode } from 'react';
+import { ChevronRight, History } from 'lucide-react';
+import type {
+  CommitReceipt,
+  Delta,
+  DeltaFile,
+  DeltaFinding,
+  DeltaRelation,
+  DeltaRoot,
+  Model,
+  Root,
+} from './types';
 import { relations as relationKinds, statuses, unresolvedLabels } from './types';
 import {
   codeInfo,
   codeTitle,
   inconclusive,
   inconclusiveNote,
+  inProject,
   joinList,
   nodeIndex,
   shortText,
@@ -22,18 +32,129 @@ const labelOf = (labels: Record<string, string>, key: string | null | undefined)
 
 const readingTime = (at: string) => formatDate(at, 'day-time');
 
-export function deltaCount(delta: Delta | null | undefined) {
-  if (!delta) return 0;
+type Totals = Pick<Delta, 'roots'> & {
+  [K in 'files' | 'relations' | 'findings']: Pick<Delta[K], 'totals'>;
+};
+
+// A truncated list cannot tell us which projects own the omitted rows.
+export function projectDelta(model: Model, only?: Root): Delta | undefined {
+  const delta = model.delta;
+  if (!delta || !only) return delta ?? undefined;
   const { files, relations, findings } = delta;
-  return (
-    files.totals.added +
-    files.totals.removed +
-    files.totals.changed +
-    relations.totals.added +
-    relations.totals.removed +
-    findings.totals.new +
-    findings.totals.resolved
-  );
+  if (
+    deltaCount(delta) !==
+    files.added.length +
+      files.removed.length +
+      files.changed.length +
+      relations.added.length +
+      relations.removed.length +
+      findings.new.length +
+      findings.resolved.length
+  )
+    return;
+  const file = (entry: DeltaFile) => entry.root === only.path;
+  const relation = (entry: DeltaRelation) => inProject(model, only, entry.origin);
+  const finding = (entry: DeltaFinding) => inProject(model, only, entry.node);
+  const root = delta.roots.find((item) => item.path === only.path);
+  if (!root) return;
+  const added = files.added.filter(file);
+  const removed = files.removed.filter(file);
+  const changed = files.changed.filter(file);
+  const addedLinks = relations.added.filter(relation);
+  const removedLinks = relations.removed.filter(relation);
+  const found = findings.new.filter(finding);
+  const resolved = findings.resolved.filter(finding);
+  return {
+    ...delta,
+    roots: [root],
+    reference: { at: root.referenceAt, uniform: true },
+    warnings: delta.warnings.filter(
+      (item) => item.root === only.path || item.roots?.includes(only.path),
+    ),
+    files: {
+      ...files,
+      added,
+      removed,
+      changed,
+      totals: { added: added.length, removed: removed.length, changed: changed.length },
+    },
+    relations: {
+      ...relations,
+      added: addedLinks,
+      removed: removedLinks,
+      totals: { added: addedLinks.length, removed: removedLinks.length },
+    },
+    findings: {
+      ...findings,
+      new: found,
+      resolved,
+      context: findings.context.filter((item) => item.root === only.path),
+      totals: { new: found.length, resolved: resolved.length },
+    },
+  };
+}
+
+export function deltaCounts(delta: Totals) {
+  const { files, relations, findings } = delta;
+  return {
+    documents: files.totals.added + files.totals.removed + files.totals.changed,
+    links: relations.totals.added + relations.totals.removed,
+    observations: findings.totals.new + findings.totals.resolved,
+  };
+}
+
+export function deltaCount(delta: Totals | null | undefined) {
+  if (!delta) return 0;
+  const { documents, links, observations } = deltaCounts(delta);
+  return documents + links + observations;
+}
+
+// Home can report one commit only when every changed file belongs to the same project.
+export function changedFileRoot({ files }: Delta) {
+  const { changed, added, removed } = files;
+  const root = (changed[0] ?? added[0] ?? removed[0])?.root;
+  return root && [changed, added, removed].every((rows) => rows.every((item) => item.root === root))
+    ? root
+    : undefined;
+}
+
+export function committedFiles(model: Model, delta: Delta, lastCommit?: CommitReceipt) {
+  const nodes = nodeIndex(model);
+  const { files } = delta;
+  const exists = (path: string) => nodes.get(path)?.status === 'resolved';
+  // A receipt describes the exact saved contents, not the live Git index.
+  // Only count rows we can verify against this scan.
+  const recorded = new Set<string>();
+  if (lastCommit) {
+    for (const item of [...files.changed, ...files.added]) {
+      const version = lastCommit.versions[item.path];
+      if (version && exists(item.path) && version === nodes.get(item.path)?.sha256)
+        recorded.add(item.path);
+    }
+    for (const item of files.removed)
+      if (lastCommit.versions[item.path] === null && !exists(item.path)) recorded.add(item.path);
+  }
+  const documents = deltaCounts(delta).documents;
+  const completeList =
+    !!changedFileRoot(delta) &&
+    !files.unverified &&
+    !files.uncompared &&
+    documents === files.changed.length + files.added.length + files.removed.length;
+  return { recorded, documents, completeList };
+}
+
+export function deltaSummary(delta: Totals, recorded = false) {
+  const { documents, links, observations } = deltaCounts(delta);
+  return [
+    documents &&
+      (recorded
+        ? plural(documents, '{count} file already committed', '{count} files already committed')
+        : plural(documents, '{count} file', '{count} files')),
+    links && plural(links, '{count} relation', '{count} relations'),
+    observations && plural(observations, '{count} observation', '{count} observations'),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function describeUncompared(delta: Delta) {
@@ -79,11 +200,11 @@ export function describeUncompared(delta: Delta) {
 
 const CONTEXT_CODES = new Set(['reference-context-changed', 'reference-context-unknown']);
 
-export function notCompared(delta: Delta) {
+export function notCompared(delta: Totals) {
   return delta.roots.filter((root) => root.context === 'changed' || root.context === 'unknown');
 }
 
-export function describeContext(delta: Delta) {
+export function describeContext(delta: Totals) {
   const multi = delta.roots.length > 1;
   const names = (context: string) =>
     joinList(delta.roots.filter((root) => root.context === context).map((root) => root.name));
@@ -92,11 +213,11 @@ export function describeContext(delta: Delta) {
     sentences.push(
       multi
         ? t(
-            'Relations and observations of {projects} not compared: the open projects, or their order, changed since the saved scan.',
+            'Relations and observations of {projects} not compared: reopen the same projects in the order of the saved scan.',
             { projects: names('changed') },
           )
         : t(
-            'Relations and observations not compared: the open projects, or their order, changed since the saved scan.',
+            'Relations and observations not compared: reopen the same projects in the order of the saved scan.',
           ),
     );
   if (delta.roots.some((root) => root.context === 'unknown'))
@@ -132,7 +253,7 @@ export function describeUnanalysed(delta: Delta) {
   );
 }
 
-export function describeDelta(delta: Delta) {
+export function describeDelta(delta: Totals) {
   const { files, relations, findings } = delta;
   return [
     relations.totals.added &&
@@ -157,13 +278,13 @@ export function describeDelta(delta: Delta) {
     .join(' · ');
 }
 
+function originSource(root: DeltaRoot) {
+  if (root.referenceOrigin === 'persisted') return t('restored from disk');
+  return root.referenceOrigin === 'user' ? t('manual') : t('automatic');
+}
+
 function originLabel(root: DeltaRoot) {
-  const origin =
-    root.referenceOrigin === 'persisted'
-      ? t('from an earlier session')
-      : root.referenceOrigin === 'user'
-        ? t('set by you in this session')
-        : t('first scan of this session');
+  const origin = originSource(root);
   return root.referenceSaved || root.referenceOrigin === 'persisted'
     ? origin
     : t('{origin}, not written', { origin });
@@ -242,23 +363,44 @@ function More({ shown, total }: { shown: number; total: number }) {
 
 export default function ChangesPanel({
   model,
+  project,
+  scoped,
   busy,
   onAdopt,
+  onReviewGit,
+  lastCommit,
   onOpenFile,
   onOpenEdge,
   close,
 }: {
   model: Model;
+  project?: Root;
+  scoped?: Delta;
   busy: boolean;
-  onAdopt: () => Promise<boolean>;
+  onAdopt: (root?: string) => Promise<boolean>;
+  onReviewGit?: () => void;
+  lastCommit?: CommitReceipt;
   onOpenFile: (path: string, line?: number, target?: string) => void;
   onOpenEdge: (edge: string) => void;
   close?: ReactNode;
 }) {
-  const { t, plural, rich } = useI18n();
-  const delta = model.delta;
+  const { t, plural, rich, formatNumber } = useI18n();
+  const [all, setAll] = useState(false);
+  const [showTimes, setShowTimes] = useState(false);
+  const global = model.delta;
+  // Counts of omitted and unreadable rows have no per-project breakdown.
+  const partial =
+    global &&
+    (global.files.unverified ||
+      global.files.uncompared ||
+      global.relations.uncompared ||
+      global.findings.uncompared ||
+      global.relations.unanalysed ||
+      global.findings.unanalysed);
+  const canScope = project && scoped && !partial;
+  const delta = canScope && !all ? scoped : global;
   const nodes = nodeIndex(model);
-  if (!delta)
+  if (!global || !delta)
     return (
       <div className="panel-empty">
         <History size={22} />
@@ -267,14 +409,14 @@ export default function ChangesPanel({
     );
   const multi = delta.roots.length > 1;
   const rootOf = (path: string) =>
-    [...delta.roots]
+    [...global.roots]
       .sort((a, b) => b.path.length - a.path.length)
       .find((root) => path === root.path || path.startsWith(root.path + '/'));
   const display = (path: string) => {
     const root = rootOf(path);
     if (!root) return path;
     const relative = path === root.path ? '.' : path.slice(root.path.length + 1);
-    return multi ? `${root.name}/${relative}` : relative;
+    return global.roots.length > 1 ? `${root.name}/${relative}` : relative;
   };
   const exists = (path: string) => nodes.get(path)?.status === 'resolved';
   const total = deltaCount(delta);
@@ -286,24 +428,25 @@ export default function ChangesPanel({
     delta.roots.every((root) => root.referenceAt === delta.current.at);
   const { files, relations, findings } = delta;
   const expectedNew = findings.new.filter((item) => findingMark(model, item)).length;
-  const persisted = delta.roots.filter((root) => root.referenceOrigin === 'persisted').length;
-  const unsaved = delta.roots.filter((root) => !root.referenceSaved).length;
+  const unsaved = delta.roots.some((root) => !root.referenceSaved);
+  const sources = new Set(delta.roots.map((root) => root.referenceOrigin));
   const source =
-    persisted === delta.roots.length
-      ? t('from an earlier session')
-      : persisted
-        ? t('from an earlier session and of this one')
-        : t('of this session');
+    sources.size === 1
+      ? originSource(delta.roots[0])
+      : sources.has('persisted')
+        ? t('restored and current scans')
+        : t('automatic and manual scans');
   const nameOf = (path: string) => delta.roots.find((root) => root.path === path)?.name ?? path;
   const times = new Set(delta.roots.map((root) => readingTime(root.referenceAt)));
   const origins = new Set(delta.roots.map((root) => originLabel(root)));
   const headerTime = readingTime(delta.reference.at);
-  const asHeader = (root: DeltaRoot) =>
-    readingTime(root.referenceAt) === headerTime &&
-    (!persisted || persisted === delta.roots.length) &&
-    (!unsaved || unsaved === delta.roots.length);
+  // Different projects can have distinct scan origins within the same displayed minute.
   const perProject =
-    times.size > 1 || origins.size > 1 ? delta.roots.filter((root) => !asHeader(root)) : [];
+    origins.size > 1
+      ? delta.roots
+      : times.size > 1
+        ? delta.roots.filter((root) => readingTime(root.referenceAt) !== headerTime)
+        : [];
   const partialRoots = [
     ...new Set(
       findings.context
@@ -315,13 +458,13 @@ export default function ChangesPanel({
   const uncompared = describeUncompared(delta);
   const unanalysed = describeUnanalysed(delta);
   const skipped = notCompared(delta);
-  const allSkipped = skipped.length === delta.roots.length;
+  const { recorded, documents, completeList } = committedFiles(model, delta, lastCommit);
   function fileRow(item: DeltaFile, kind: 'added' | 'removed' | 'changed') {
     const sizes = { before: String(item.before ?? '?'), after: String(item.after ?? '?') };
     const detail =
       kind === 'changed'
         ? item.basis === 'sha256'
-          ? t('content (SHA-256) · {before} → {after} bytes', sizes)
+          ? t('content changed · {before} → {after} bytes', sizes)
           : t('size · {before} → {after} bytes', sizes)
         : item.bytes != null
           ? t('{bytes} bytes', { bytes: String(item.bytes) })
@@ -344,6 +487,13 @@ export default function ChangesPanel({
         </Tag>
         <span>
           <b>{display(item.path)}</b>
+          {recorded.has(item.path) && lastCommit && (
+            <span className="change-commit">
+              {kind === 'removed'
+                ? t('Deleted in commit {hash}', { hash: lastCommit.hash.slice(0, 8) })
+                : t('Saved in commit {hash}', { hash: lastCommit.hash.slice(0, 8) })}
+            </span>
+          )}
           {detail && (
             <small>
               {kind === 'removed' ? t('{detail} in the saved scan', { detail }) : detail}
@@ -477,12 +627,38 @@ export default function ChangesPanel({
       </Row>
     );
   }
+  const saveLabel =
+    canScope && !all
+      ? t('Save scan of {name}', { name: project.name })
+      : canScope
+        ? t('Save scan for all projects')
+        : t('Save current scan');
   const empty = total === 0 && !skipped.length && !relations.unanalysed && !findings.unanalysed;
   return (
     <div className="changes-content">
       <div className="changes-summary">
         <span className="changes-times">
-          <History size={13} />
+          {canScope ? (
+            <select
+              className="changes-scope"
+              aria-label={t('Projects in this comparison')}
+              value={all ? 'all' : 'current'}
+              onChange={(event) => setAll(event.target.value === 'all')}
+            >
+              <option value="current">{t('Only {name}', { name: project.name })}</option>
+              <option value="all">{t('All projects')}</option>
+            </select>
+          ) : (
+            model.roots.length > 1 && <strong>{t('All projects')}</strong>
+          )}
+          <button
+            type="button"
+            className="changes-show-times"
+            aria-expanded={showTimes}
+            onClick={() => setShowTimes((value) => !value)}
+          >
+            {t('Dates')} <ChevronRight size={12} aria-hidden="true" />
+          </button>
           <span>
             {rich(
               delta.reference.uniform || times.size === 1
@@ -493,8 +669,9 @@ export default function ChangesPanel({
                 strong: (chunks) => <strong>{chunks}</strong>,
               },
             )}
+            {' · '}
             <span className="changes-origin">{source}</span>
-            {unsaved > 0 && (
+            {unsaved && (
               <span
                 className="changes-origin unsaved"
                 title={t('Not written to the app state: valid only until the server restarts.')}
@@ -519,15 +696,44 @@ export default function ChangesPanel({
                 ? t('Try saving the current scan again')
                 : fresh
                   ? t('The current scan is already saved')
-                  : undefined
+                  : saveLabel
             }
-            onClick={() => void onAdopt()}
+            onClick={() => void onAdopt(canScope && !all ? project.path : undefined)}
           >
-            {t('Save current scan')}
+            {saveLabel}
           </button>
           {close}
         </span>
       </div>
+      {project && !canScope && (
+        <p className="audit-note changes-context">
+          {t('Showing all projects because this comparison is incomplete.')}
+        </p>
+      )}
+      {total > 0 && delta.roots.some((root) => model.gitRoots?.includes(root.path)) && (
+        <p className="audit-note changes-roots changes-git">
+          {lastCommit && completeList && recorded.size && onReviewGit ? (
+            <>
+              <span>
+                {documents === 1
+                  ? t('1 file in commit {hash}', { hash: lastCommit.hash.slice(0, 8) })
+                  : t('{recorded} of {count} files in commit {hash}', {
+                      hash: lastCommit.hash.slice(0, 8),
+                      recorded: formatNumber(recorded.size),
+                      count: formatNumber(documents),
+                    })}
+              </span>
+              <button className="changes-review" disabled={busy} onClick={onReviewGit}>
+                {t('Review pending changes in Git')}
+              </button>
+            </>
+          ) : lastCommit ? (
+            t('This list compares scans. Open Git to review pending changes.')
+          ) : (
+            t('Since the saved scan, including changes already committed.')
+          )}
+        </p>
+      )}
       {perProject.length > 0 && (
         <p className="audit-note changes-roots">
           {perProject
@@ -607,9 +813,8 @@ export default function ChangesPanel({
         </div>
       ) : (
         <>
-          <section className="changes-section" aria-label={t('Files')}>
+          <section className="changes-section changes-files" aria-label={t('Files')}>
             <h3>
-              <FileText size={13} />
               {t('Files')}
               <span>
                 {[
@@ -644,13 +849,12 @@ export default function ChangesPanel({
               </p>
             )}
           </section>
-          <section className="changes-section" aria-label={t('Relations')}>
-            <h3>
-              <GitBranch size={13} />
-              {t('Relations')}
-              <span>
-                {!allSkipped &&
-                  [
+          {relations.totals.added + relations.totals.removed > 0 && (
+            <section className="changes-section" aria-label={t('Relations')}>
+              <h3>
+                {t('Relations')}
+                <span>
+                  {[
                     relations.totals.added &&
                       plural(relations.totals.added, '{count} added', '{count} added', {
                         context: 'relation',
@@ -662,36 +866,36 @@ export default function ChangesPanel({
                   ]
                     .filter(Boolean)
                     .join(' · ')}
-              </span>
-            </h3>
-            {relations.added.map((item) => relationRow(item, 'added'))}
-            <More shown={relations.added.length} total={relations.totals.added} />
-            {relations.removed.map((item) => relationRow(item, 'removed'))}
-            <More shown={relations.removed.length} total={relations.totals.removed} />
-          </section>
-          <section className="changes-section" aria-label={t('Observations')}>
-            <h3>
-              <ShieldCheck size={13} />
-              {t('Observations')}
-              <span>
-                {!allSkipped &&
-                  [
+                </span>
+              </h3>
+              {relations.added.map((item) => relationRow(item, 'added'))}
+              <More shown={relations.added.length} total={relations.totals.added} />
+              {relations.removed.map((item) => relationRow(item, 'removed'))}
+              <More shown={relations.removed.length} total={relations.totals.removed} />
+            </section>
+          )}
+          {findings.totals.new + findings.totals.resolved > 0 && (
+            <section className="changes-section" aria-label={t('Observations')}>
+              <h3>
+                {t('Observations')}
+                <span>
+                  {[
                     findings.totals.new - expectedNew &&
                       plural(findings.totals.new - expectedNew, '{count} new', '{count} new'),
                     expectedNew && plural(expectedNew, '{count} expected', '{count} expected'),
                     findings.totals.resolved &&
                       plural(findings.totals.resolved, '{count} resolved', '{count} resolved'),
-                    findings.persisting && t('{count} unchanged', { count: findings.persisting }),
                   ]
                     .filter(Boolean)
                     .join(' · ')}
-              </span>
-            </h3>
-            {findings.new.map((item) => findingRow(item, 'added'))}
-            <More shown={findings.new.length} total={findings.totals.new} />
-            {findings.resolved.map((item) => findingRow(item, 'removed'))}
-            <More shown={findings.resolved.length} total={findings.totals.resolved} />
-          </section>
+                </span>
+              </h3>
+              {findings.new.map((item) => findingRow(item, 'added'))}
+              <More shown={findings.new.length} total={findings.totals.new} />
+              {findings.resolved.map((item) => findingRow(item, 'removed'))}
+              <More shown={findings.resolved.length} total={findings.totals.resolved} />
+            </section>
+          )}
         </>
       )}
     </div>

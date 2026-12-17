@@ -266,7 +266,6 @@ html[data-theme]
     .file-observation-line,
     .diagnosis-link,
     .diagnosis-candidates button,
-    .audit-project button,
     .load-more
   ) {
   border-color: var(--line);
@@ -281,7 +280,6 @@ html[data-theme]
     .file-observation-line,
     .diagnosis-link,
     .diagnosis-candidates button,
-    .audit-project button,
     .load-more
   ):hover {
   background: transparent;

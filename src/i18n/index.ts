@@ -10,16 +10,24 @@ const STORAGE_KEY = 'aae-lang';
 
 export function readLanguage(): Language {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'pt' ? 'pt' : 'en';
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'en' || saved === 'pt') return saved;
   } catch {
-    return 'en';
+    // With no accessible preference, start in the browser's language.
   }
+  return typeof navigator !== 'undefined' && /^pt(?:-|$)/i.test(navigator.language) ? 'pt' : 'en';
 }
 
 const translators: Record<Language, Translator> = {
   en: translator('en'),
   pt: translator('pt', ptBR),
 };
+
+// Write the switch in its destination language so it is recognizable on first use.
+export function languageAction(destination: Language) {
+  const { t } = translators[destination];
+  return destination === 'pt' ? t('Switch to Portuguese') : t('Switch to English');
+}
 
 let current = readLanguage();
 const listeners = new Set<() => void>();

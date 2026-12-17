@@ -117,7 +117,64 @@ async function editPack(page: Page, remove: string[], add: Record<string, string
   return () => problems;
 }
 
-test('language: a new profile is in English, with nothing stored and no raw phrase on the screen', async ({
+test.describe('Portuguese browser', () => {
+  test.use({ locale: 'pt-BR' });
+  test('language: the first visit follows Portuguese and a later choice takes precedence', async ({
+    page,
+  }) => {
+    const close = await openProject(page);
+    try {
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
+      await expect(menuButton(page, 'Mais')).toBeVisible();
+      expect(await stored(page)).toBeNull();
+      const change = page.getByRole('button', { name: 'Switch to English', exact: true });
+      await expect(change).toHaveAttribute('lang', 'en');
+      await change.hover();
+      await expect(page.getByRole('tooltip')).toHaveText('Mudar para inglês');
+      await change.click();
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      await expect(menuButton(page, 'More')).toBeVisible();
+      expect(await stored(page)).toBe('en');
+    } finally {
+      await close();
+    }
+  });
+});
+
+for (const locale of ['pt-PT', 'es-ES']) {
+  test.describe('browser default for ' + locale, () => {
+    test.use({ locale });
+    test('language: no preference, invalid setting and blocked storage use the browser default', async ({
+      page,
+    }) => {
+      const close = await openProject(page);
+      const language = locale === 'pt-PT' ? 'pt-BR' : 'en';
+      try {
+        await page.goto('/');
+        await expect(page.locator('html')).toHaveAttribute('lang', language);
+        await page.evaluate(() => localStorage.setItem('aae-lang', 'invalid'));
+        await page.reload();
+        await expect(page.locator('html')).toHaveAttribute('lang', language);
+        await page.addInitScript(() => {
+          Object.defineProperty(window, 'localStorage', {
+            get() {
+              throw new Error('unavailable');
+            },
+          });
+        });
+        await page.reload();
+        await expect(page.locator('html')).toHaveAttribute('lang', language);
+        await expect(menuButton(page, language === 'en' ? 'More' : 'Mais')).toBeVisible();
+      } finally {
+        await close();
+      }
+    });
+  });
+}
+
+test('language: a new English profile uses English with nothing stored and no raw phrase on screen', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -128,6 +185,13 @@ test('language: a new profile is in English, with nothing stored and no raw phra
   await expect(menuButton(page, 'More')).not.toHaveAttribute('title');
   await checkMenu(page, 'More', english, toPortuguese);
   expect(await stored(page)).toBeNull();
+  const change = page.getByRole('button', { name: 'Mudar para português', exact: true });
+  await expect(change).toHaveAttribute('lang', 'pt-BR');
+  await change.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Switch to Portuguese');
+  await change.click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
+  expect(await stored(page)).toBe('pt');
   expect(errors).toEqual([]);
   await close();
 });
@@ -297,8 +361,8 @@ test('language: the audit and the changes are in English, and switching renders 
   );
   await expect(tabs.getByRole('tab', { name: /^All\b/ })).toBeVisible();
   await expect(page.locator('.audit-type-name')).toHaveText('Broken reference');
-  await expect(page.locator('.audit-type-meaning')).toContainText(
-    'The referenced file does not exist at the written path',
+  await expect(page.locator('.audit-choices .help-hint')).toHaveAccessibleDescription(
+    /The referenced file does not exist at the written path/,
   );
   await page
     .getByRole('button', { name: /^View detail/ })
@@ -320,7 +384,7 @@ test('language: the audit and the changes are in English, and switching renders 
   expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
   expect(await rawPhrases(page)).toEqual([]);
 
-  await openTool(page, /^(Alterações|Changes)$/);
+  await openTool(page, /^(Comparar leituras|Compare scans)$/);
   await expect(page.locator('.changes-times')).toContainText('Leitura salva:');
   await expect(page.locator('.changes-times')).toContainText(
     /Leitura atual: \d{2}\/\d{2} \d{2}:\d{2}(?! [AP]M)/,
@@ -362,13 +426,21 @@ async function portugueseOnScreen(page: Page) {
     const copy = document.body.cloneNode(true) as HTMLElement;
     copy.style.cssText = 'position: absolute; left: -99999px; top: 0; width: 1536px';
     for (const element of copy.querySelectorAll(data)) element.remove();
+    // The Home switch is written in the target language, checked separately above.
+    const switchSelector = '.home-language[lang="pt-BR"][aria-label="Mudar para português"]';
+    const language = copy.querySelector(switchSelector);
+    if (language?.textContent?.trim() === 'Mudar para português') language.textContent = '';
     document.body.append(copy);
     const visible = copy.innerText;
     copy.remove();
     const attributes = [
       ...document.querySelectorAll('[title], [aria-label], [placeholder]'),
     ].flatMap((element) =>
-      ['title', 'aria-label', 'placeholder'].map((name) => element.getAttribute(name) ?? ''),
+      ['title', 'aria-label', 'placeholder'].map((name) =>
+        name === 'aria-label' && element.matches(switchSelector)
+          ? ''
+          : (element.getAttribute(name) ?? ''),
+      ),
     );
     return [visible, ...attributes].flatMap((text) => text.split('\n')).map((line) => line.trim());
   }, FILE_TEXT);
@@ -498,7 +570,7 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await page.locator('.view-mode button').nth(1).click();
   await noPortuguese(page, 'Map of a file');
   for (const tab of ['File', 'Relations', 'Evidence', 'Notes']) {
-    await page.locator('.inspector-tabs').getByRole('button', { name: tab }).click();
+    await page.locator('.inspector-tabs').getByRole('tab', { name: tab }).click();
     await noPortuguese(page, `Inspector › ${tab}`);
   }
   await page.locator('.inspector .inspector-more').click();
@@ -509,10 +581,10 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await page.getByRole('button', { name: 'Dismiss error' }).click();
 
   await pickFile(page, `${root}/lonely.md`);
-  await page.locator('.inspector-tabs').getByRole('button', { name: 'Evidence' }).click();
+  await page.locator('.inspector-tabs').getByRole('tab', { name: 'Evidence' }).click();
   await expect(page.getByText('No relation found for this file.')).toBeVisible();
   await noPortuguese(page, 'Inspector › Evidence, empty');
-  await page.locator('.inspector-tabs').getByRole('button', { name: 'File' }).click();
+  await page.locator('.inspector-tabs').getByRole('tab', { name: 'File' }).click();
 
   await page.getByRole('button', { name: 'Trace', exact: true }).click();
   await page.locator('#trace-start').fill('AGENTS.md');
@@ -542,17 +614,20 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
     .first()
     .click();
   await noPortuguese(page, 'Audit, every level, a detail open');
-  await page.locator('.dock-tools').getByRole('button', { name: 'Changes' }).click();
+  await page.locator('.dock-tools').getByRole('button', { name: 'Compare scans' }).click();
   await noPortuguese(page, 'Changes, none');
   await checkDialog(page, 'Filters', () =>
     page.getByRole('button', { name: 'Map filters' }).click(),
   );
 
-  const changesTool = page.locator('.dock-tools').getByRole('button', { name: 'Changes' });
+  const changesTool = page.locator('.dock-tools').getByRole('button', { name: 'Compare scans' });
   await changesTool.click();
   writeFileSync(join(root, 'notes.md'), '# Notes\n\nOne.\n[Guide](docs/guide.md)\n');
   await page.getByRole('button', { name: 'Rescan projects' }).click();
-  await expect(changesTool).toHaveAttribute('title', /^1 file changed since the saved scan/);
+  await expect(changesTool).toHaveAttribute(
+    'data-action-hint',
+    /^Compare scans · .*1 file changed since the saved scan/,
+  );
   await noPortuguese(page, 'The count of changes');
   await changesTool.click();
   await noPortuguese(page, 'Changes, with changes');
@@ -563,7 +638,7 @@ test('language: a new profile sees no Portuguese on Home, the views, the inspect
   await pickFile(page, `${root}/sub/AGENTS.md`);
   await expect(page.locator('.map-workspace > *')).toHaveCount(1);
   await noPortuguese(page, 'A file in a folder with its own instructions');
-  await page.getByRole('button', { name: 'Back to project other', exact: true }).click();
+  await page.getByRole('button', { name: 'Go to project other', exact: true }).click();
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('other');
   await noPortuguese(page, 'Another project in the centre');
 
@@ -644,7 +719,7 @@ test('language: a new profile sees no Portuguese in the editor: permission, draf
   await noPortuguese(page, 'Editor with a draft');
   await page.getByRole('button', { name: 'Show changes' }).click();
   await noPortuguese(page, 'Editor › Show changes');
-  await page.getByRole('button', { name: 'Show changes' }).click();
+  await page.getByRole('button', { name: 'Back to editing' }).click();
 
   writeFileSync(join(root, 'notes.md'), '# Notes\n\nOne.\nTwo.\nThree, theirs.\n');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -696,11 +771,11 @@ test('language: switching without reloading rewrites the changes said in the too
   const palavras =
     '1 relação adicionada · 1 arquivo alterado · 1 arquivo adicionado desde a leitura salva';
   await expect(page.locator('.bar-notices')).toHaveCount(0);
-  await expect(tool).toHaveAttribute('title', words);
+  await expect(tool).toHaveAttribute('data-action-hint', new RegExp(words));
   await runMenuAction(page, 'More', 'Português');
-  await expect(tool).toHaveAttribute('title', palavras);
+  await expect(tool).toHaveAttribute('data-action-hint', new RegExp(palavras));
   await runMenuAction(page, 'Mais', 'English');
-  await expect(tool).toHaveAttribute('title', words);
+  await expect(tool).toHaveAttribute('data-action-hint', new RegExp(words));
   expect(await portugueseOnScreen(page)).toEqual([]);
   expect(errors).toEqual([]);
   await close();

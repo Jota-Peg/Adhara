@@ -5,7 +5,14 @@ import ContextView from './ContextView';
 import StructureView from './StructureView';
 import type { Model } from './types';
 import type { Theme } from './theme';
-import { contextFolder, dirname, scopeFor, viewFolder, viewMode } from './scopeNavigation';
+import {
+  contextFolder,
+  dirname,
+  mappedItem,
+  scopeFor,
+  viewFolder,
+  viewMode,
+} from './scopeNavigation';
 import { useI18n } from './i18n';
 import type { ScopeView, ViewMode } from './scopeNavigation';
 import './scope-workspace.css';
@@ -95,7 +102,10 @@ export function ScopePane({
   const node = model.nodes.find((n) => n.id === view.selected);
   const mode = viewMode(model, view);
   const folderShown = node?.kind === 'directory' || !!view.folderMap;
-  const folder = useMemo(() => viewFolder(model, view), [model, view]);
+  const folder = useMemo(
+    () => (typeof view.folderMap === 'string' ? view.folderMap : viewFolder(model, view)),
+    [model, view],
+  );
   const scope = scopeFor(view.selected, paths) ?? view.path;
   const scoped = useMemo(() => {
     const nodes = model.nodes.filter(
@@ -142,7 +152,9 @@ export function ScopePane({
     <section
       className="scope-pane"
       data-scope={view.path}
-      aria-label={t('Folder panel: {path}', { path: view.path })}
+      aria-label={t('Folder panel: {path}', {
+        path: model.roots.find((root) => root.path === view.path)?.name ?? view.path,
+      })}
     >
       {mode === 'context' ? (
         <ContextView
@@ -153,6 +165,7 @@ export function ScopePane({
         />
       ) : mode === 'structure' ? (
         <StructureView
+          project={view.path}
           model={model}
           directory={folder}
           highlight={node?.kind === 'directory' ? undefined : view.selected}
@@ -161,15 +174,25 @@ export function ScopePane({
       ) : (
         <Canvas
           contextPath={scope}
+          fileFocus={
+            !folderShown && node
+              ? { file: node.name, folder, back: () => onSelect(folder, 'map') }
+              : undefined
+          }
           fullModel={model}
+          inspected={selection}
           overviewPath={folderShown ? folder : scope}
           theme={theme}
           model={scoped}
           selected={folderShown ? '' : view.selected}
-          marked={folderShown && node?.kind !== 'directory' ? view.selected : undefined}
+          marked={
+            folderShown && node?.kind !== 'directory' && selection === view.selected
+              ? mappedItem(folder, view.selected)
+              : undefined
+          }
           trace={null}
           onSelect={(id) =>
-            view.folderMap && node?.kind !== 'directory' && id === view.selected
+            view.folderMap && node?.kind !== 'directory' && id === view.selected && selection === id
               ? onFileContext()
               : onSelect(id, 'map')
           }

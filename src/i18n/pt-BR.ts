@@ -1,15 +1,238 @@
 import type { Pack } from './translate';
 
 export const ptBR: Pack = {
+  // File actions
+  'Show cards connected by arrows and the project’s automatic memory, even when no file links to it.':
+    'Mostrar os cartões ligados por setas e a memória automática do projeto, mesmo quando nenhum arquivo aponta para ela.',
+  'With arrows': 'Com setas',
+  'Linked cards ({count}) and memory': 'Com setas · {count} + memória',
+  '{count} + memory': '{count} + memória',
+  'No other file links to {count} file. | No other file links to {count} files.':
+    '{count} arquivo não recebe links de outros arquivos. | {count} arquivos não recebem links de outros arquivos.',
+  'These totals cover project files. External Claude Code memory appears separately on the map.':
+    'Os totais incluem só os arquivos dos projetos. A memória externa do Claude Code aparece à parte no mapa.',
+  'Project summary': 'Resumo do projeto',
+  'The last commit contains this file. Git can restore that version. Later edits will be lost.':
+    'O Git pode recuperar a versão deste arquivo que está no último commit. Mudanças posteriores serão perdidas.',
+  'This file is not in the last commit. Git may have no copy.':
+    'Este arquivo não está no último commit. O Git pode não ter uma cópia.',
+  'No other file links to {count} file in {project}. | No other file links to {count} files in {project}.':
+    'Em {project}, {count} arquivo não recebe links de outros arquivos. | Em {project}, {count} arquivos não recebem links de outros arquivos.',
+  'Memory file path': 'Caminho do arquivo de memória',
+  'Memory folder and path': 'Pasta e caminho da memória',
+  '{count} item without arrows | {count} items without arrows':
+    '{count} item sem setas | {count} itens sem setas',
+  'Counts files, folders and reference groups on this map. Automatic memory is shown separately.':
+    'Conta arquivos, pastas e grupos de referências neste mapa. A memória automática aparece à parte.',
+  'Automatic · external': 'Automática · externa',
+  'Automatic · in project': 'Automática · no projeto',
+  '{from} links to {to}': '{from} aponta para {to}',
+  'References between these memory files': 'Referências entre estes arquivos de memória',
+  'Blank line': 'Linha em branco',
+  'Final newline': 'Quebra de linha no fim',
+  'Requires approval': 'Exige aprovação',
+  'Press Ctrl+End then Enter to add a line and keep the final newline.':
+    'Pressione Ctrl+End e depois Enter para acrescentar uma linha e manter a quebra no fim.',
+  'Staged means Git has set this change aside. Leave the file unchecked to keep it for another commit.':
+    'Preparado significa que o Git já separou a mudança. Deixe o arquivo desmarcado para outro commit.',
+  'See the lines that connect this file to others': 'Ver as linhas que ligam este arquivo a outros',
+  'Agent or convention': 'Agente ou convenção',
+  'No exclusions': 'Nenhuma exclusão',
+  'See Structure for files without a loading rule.':
+    'Veja na Estrutura os arquivos sem regra de carregamento.',
+  'Add a final newline': 'Adicionar quebra de linha no fim',
+  'No Git repository found for {project}': 'Nenhum repositório Git encontrado para {project}',
+  'Could not reach Adhara to read the changes. No files were changed.':
+    'Não foi possível conectar ao Adhara para ler as alterações. Nenhum arquivo foi alterado.',
+  'If the file is in the last commit, you can recover that version with Git. Later edits will be lost.':
+    'Se o arquivo estiver no último commit, você poderá recuperar aquela versão com o Git. As edições posteriores serão perdidas.',
+  'Trace from here': 'Traçar a partir daqui',
+  'Trace to here': 'Traçar até aqui',
+  'No Git': 'Sem Git',
+  'Git has set this version aside for a commit. It is included here only if checked.':
+    'O Git já separou esta versão para um commit. Ela só entra neste se você marcar o arquivo.',
+  'You can edit and save without Git. To commit, open a project in a Git repository.':
+    'Você pode editar e salvar sem Git. Para criar commits, abra um projeto em um repositório Git.',
+  'Git unavailable in {project}': 'Git indisponível em {project}',
+  'partial comparison': 'comparação parcial',
+  'Session in {folder}': 'Sessão em {folder}',
+  'Folder map': 'Mapa da pasta',
+  'Show folder map': 'Ver mapa da pasta',
+  'Open folder {name}': 'Abrir pasta {name}',
+  'Edit link': 'Editar link',
+  'Edit link before commit': 'Editar link antes do commit',
+  'Staged': 'Preparado',
+  'Status at the last Git review': 'Estado na última revisão do Git',
+  'Edit {name} at line {line}': 'Editar {name} na linha {line}',
+  'Focus': 'Foco',
+  'The map is focused on {file}. Choose the folder map to see all items.':
+    'O mapa mostra as relações de {file}. Volte ao mapa da pasta para ver todos os itens.',
+  '{count} file committed | {count} files committed':
+    '{count} arquivo incluído no commit | {count} arquivos incluídos no commit',
+  'Adhara keeps no backup. Git recovery is unavailable in this project.':
+    'O Adhara não guarda cópias. A recuperação pelo Git não está disponível neste projeto.',
+  'Compare scans': 'Comparar leituras',
+  'Changes have been updated. Select the files again.':
+    'A lista foi atualizada. Selecione os arquivos de novo.',
+  '{count} broken link to a file selected for deletion | {count} broken links to files selected for deletion':
+    '{count} link sem destino com esta exclusão | {count} links sem destino com estas exclusões',
+  '1 file in commit {hash}': '1 arquivo no commit {hash}',
+  '{recorded} of {count} files in commit {hash}': '{recorded} de {count} arquivos no commit {hash}',
+  'Review pending changes in Git': 'Ver pendências no Git',
+  'This list compares scans. Open Git to review pending changes.':
+    'Esta lista compara leituras. Veja pendências em Git.',
+  'Deleted in commit {hash}': 'Excluído no commit {hash}',
+  'Since the saved scan, including changes already committed.':
+    'Desde a leitura salva, incluindo o que já entrou em commits.',
+  '{count} file not committed | {count} files not committed':
+    '{count} arquivo não incluído no commit | {count} arquivos não incluídos no commit',
+  'Show files': 'Ver arquivos',
+  'Final newline added': 'Quebra de linha no fim adicionada',
+  'Final newline removed': 'Quebra de linha no fim removida',
+  'Files ({count})': 'Arquivos ({count})',
+  'Internal links ({count})': 'Links internos ({count})',
+  'Which files are listed?': 'Quais arquivos aparecem?',
+  'Listing {shown} of {count} Git change in this project | Listing {shown} of {count} Git changes in this project':
+    'Lista com {shown} de {count} alteração no projeto | Lista com {shown} de {count} alterações no projeto',
+  'Git reports no other changes in this project. Ignored files and submodules are excluded.':
+    'O Git não encontrou outras alterações neste projeto. Arquivos ignorados e submódulos ficam de fora.',
+  'The list shows Markdown, supported JSON and tracked deletions. The total also counts changes to other file types.':
+    'A lista mostra Markdown, JSON compatível e exclusões de arquivos versionados. O total inclui também mudanças em outros tipos de arquivo.',
+  '{count} other Git change in this project stays out of this commit. | {count} other Git changes in this project stay out of this commit.':
+    '{count} outra alteração do projeto fica fora deste commit. | {count} outras alterações do projeto ficam fora deste commit.',
+  'Undo covers the last save in this window. Adhara keeps no version history.':
+    'Você pode desfazer o último salvamento nesta janela. O Adhara não mantém histórico de versões.',
+  '<b>Audit</b> finds broken links. <b>Compare scans</b> shows how files have changed since the saved scan. Review and commit locally in <b>Git</b>.':
+    'A <b>Auditoria</b> detecta links quebrados. <b>Comparar leituras</b> mostra o que mudou nos arquivos desde a leitura salva. Revise e crie commits locais em <b>Git</b>.',
+  'Preview is available for UTF-8 text up to 256 KiB.':
+    'A prévia aceita texto em UTF-8 de até 256 KiB.',
+  'File differences': 'Diferenças no arquivo',
+  'Staged · {lines}': 'Preparado · {lines}',
+  'Staged changes': 'Alterações preparadas',
+  'Staged changes · matches disk': 'Alterações preparadas · idênticas ao arquivo no disco',
+  'Unstaged changes': 'Alterações não preparadas',
+  'Back to editing': 'Voltar a editar',
+  'Last commit · {lines}': 'Último commit · {lines}',
+  'On disk · {lines}': 'No disco · {lines}',
+  'lines {from}–{to}': 'linhas {from}–{to}',
+  'Open {name} at line {line}': 'Abrir {name} na linha {line}',
+  'No entries': 'Sem itens',
+  '{count} card | {count} cards': '{count} cartão | {count} cartões',
+  'Back to commit': 'Voltar ao commit',
+  'Local commit · {project}': 'Commit local de {project}',
+  'Claude Code uses AGENTS.md because it found no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md in this folder or its parents.':
+    'O Claude Code usa o AGENTS.md porque não encontrou CLAUDE.md, .claude/CLAUDE.md nem CLAUDE.local.md nesta pasta ou nas pastas superiores.',
+  'Your instructionFiles setting lets Claude Code load both AGENTS.md and CLAUDE.md.':
+    'Sua configuração de instructionFiles permite que o Claude Code carregue tanto AGENTS.md quanto CLAUDE.md.',
+  'Allow editing to commit…': 'Permitir edição para o commit…',
+  'You can review changes without editing permission. Creating a commit requires permission.':
+    'Você pode revisar as alterações sem permitir a edição. A permissão só é necessária para criar o commit.',
+  'Show changes for {file}': 'Ver mudanças de {file}',
+  'Last commit': 'Último commit',
+  'Last commit made in this Adhara session': 'Último commit criado nesta sessão do Adhara',
+  '{file} was left staged': '{file} ficou preparado para outro commit',
+  'A message is required to commit': 'Digite uma mensagem para criar o commit',
+  'Summary of {project}': 'Resumo de {project}',
+  'Review Git changes in {project}': 'Revisar no Git de {project}',
+  'This permission lets you delete files. Removing instructions, skills or hooks can change how agents work.':
+    'Com a edição ligada, você pode excluir arquivos. Remover instruções, skills ou hooks pode mudar o comportamento dos agentes.',
+  'This file contains instructions for agents. Deleting it can change their behavior.':
+    'Este arquivo contém instruções para os agentes. A exclusão pode mudar o comportamento deles.',
+  'Allow editing in {project}?': 'Permitir edição em {project}?',
+  'Allow a one-time deletion?': 'Permitir uma única exclusão?',
+  'Allow once': 'Permitir uma vez',
+  'This permission covers only this file. Editing stays off. You can review the impact and cancel in the next step.':
+    'A permissão vale só para este arquivo. A edição continua desligada. Na próxima etapa, você pode conferir as consequências e cancelar.',
+  'Review the deletion again.': 'A autorização expirou. Reabra a exclusão para conferir o arquivo.',
+  'You will return to your selection before confirming the commit.':
+    'Você voltará à seleção de arquivos antes de confirmar o commit.',
+  'Current project': 'Projeto atual',
+  'Comparing with the previous version': 'Comparando com a versão anterior',
+  '{count} change in this project | {count} changes in this project':
+    '{count} alteração no projeto | {count} alterações no projeto',
+  'vs. previous version on disk': 'vs. versão anterior',
+  'You confirm each deletion.': 'Você confirma cada exclusão.',
+  'Claude Code links this memory to {project} automatically, even without a link in a file.':
+    'O Claude Code associa esta memória a {project} automaticamente, mesmo sem um link nos arquivos.',
+  'Claude Code memory': 'Memória · Claude Code',
+  'No memory files found.': 'Nenhum arquivo de memória.',
+  'The file has changed. Review the new version before deleting.':
+    'O arquivo mudou. Confira a nova versão antes de excluir.',
+  'Delete {name}?': 'Excluir {name}?',
+  'This permanently deletes the file from disk. Adhara cannot undo it.':
+    'O arquivo será excluído do disco. Não é possível desfazer a exclusão pelo Adhara.',
+  '{count} other file links here. Its links will break. | {count} other files link here. Their links will break.':
+    '{count} outro arquivo ficará com referências sem destino. | {count} outros arquivos ficarão com referências sem destino.',
+  'The saved note stays with this path.': 'A anotação salva continua associada a este caminho.',
+  'Unsaved edits and note drafts for this file will be lost.':
+    'As edições e anotações não salvas deste arquivo serão perdidas.',
+  'Checking the file…': 'Conferindo o arquivo…',
+  'Deleting…': 'Excluindo…',
+  'Delete file': 'Excluir arquivo',
+  'Added file': 'Novo',
+  'Partially staged': 'Parcialmente preparado',
+  '{status} · staged': '{status} · preparado',
+  'Included in this commit': 'Entra neste commit',
+  'Not in this commit': 'Fora deste commit',
+  'Switch to a branch in Git before committing.':
+    'Selecione uma branch no Git antes de criar o commit.',
+  'Remove partially staged files from the staging area or commit them in Git first.':
+    'No Git, faça o commit dos arquivos parcialmente preparados ou retire-os da área de preparação.',
+  'Modified': 'Modificado',
+  'Deleted': 'Excluído',
+  'Git recovery is unavailable in this project.':
+    'A recuperação pelo Git não está disponível neste projeto.',
+  'No response from Git. Check the history before trying again.':
+    'O Git não respondeu. Confira o histórico antes de tentar de novo.',
+  'Review and commit · {project}': 'Revisar e criar commit · {project}',
+  'Refresh changes': 'Atualizar alterações',
+  'Checking Git changes…': 'Consultando o Git…',
+  'Edited and saved in this window. Open Git to check pending changes.':
+    'Editado e salvo nesta janela. Abra o Git para consultar as pendências.',
+  'Choose the files for this commit.': 'Escolha os arquivos deste commit.',
+  'Changes made here are preselected.': 'Marcamos as mudanças feitas aqui.',
+  '“Staged” means Git has set the changes aside. Leave them unchecked to keep them for another commit.':
+    '“Preparado” indica que o Git já separou a mudança. Deixe o arquivo desmarcado para outro commit.',
+  'Commit message': 'Mensagem do commit',
+  'No saved document changes or file deletions to commit.':
+    'Não há documentos alterados ou arquivos excluídos para incluir no commit.',
+  'Open draft': 'Abrir rascunho',
+  'Open draft of {file}': 'Abrir rascunho de {file}',
+  'Save your drafts before including them in a commit.':
+    'Salve os rascunhos antes de incluí-los no commit.',
+  'Committing…': 'Criando commit…',
+  'Commit': 'Criar commit',
+  'The file was deleted. Rescan to update the view.':
+    'O arquivo foi excluído. Releia o projeto para atualizar a tela.',
+  'Deletion unconfirmed. Rescan before trying again.':
+    'Exclusão não confirmada. Releia o projeto antes de tentar novamente.',
+  'File deleted, but the disk could not confirm the change.':
+    'Arquivo excluído, mas o disco não confirmou a alteração.',
+  '{name} deleted': '{name} excluído',
+  'Review Git changes': 'Revisar no Git',
+  'Git commit…': 'Criar commit no Git…',
+  'Delete file…': 'Excluir arquivo…',
+  'Git commit in {project}': 'Commit no Git em {project}',
+  'Committed {hash} to {branch}': 'Commit {hash} criado em {branch}',
   // Top bar
   'More': 'Mais',
   'Show inspector': 'Mostrar inspetor',
+  'Hides the explorer': 'Recolhe o explorador',
+  'Hides the inspector': 'Recolhe o inspetor',
+  'Show explorer and hide inspector · Ctrl+B': 'Mostrar explorador e recolher inspetor · Ctrl+B',
+  'File actions for {name}': 'Ações do arquivo {name}',
   'Hide inspector': 'Recolher inspetor',
   'Show explorer': 'Mostrar explorador',
   'Hide explorer': 'Recolher explorador',
   'Show panels': 'Mostrar painéis',
   'Hide panels': 'Recolher painéis',
   'Reset layout': 'Restaurar disposição',
+  'This file has staged changes in Git. Deleting it leaves those changes staged. Any edits since staging will be lost.':
+    'Este arquivo tem mudanças preparadas no Git. Elas continuarão preparadas após a exclusão. As edições feitas depois da preparação serão perdidas.',
+  'Dates': 'Datas',
+  '{count} info': '{count} info',
+  'Switch to Portuguese': 'Mudar para português',
+  'Switch to English': 'Mudar para inglês',
   'Switch to light theme': 'Ativar tema claro',
   'Switch to dark theme': 'Ativar tema escuro',
   'Show the interface in Portuguese': 'Mostrar a interface em português',
@@ -18,14 +241,14 @@ export const ptBR: Pack = {
   'Available with a project on screen': 'Disponível com um projeto na tela',
   'Help': 'Ajuda',
   // Tour
-  '<b>Structure</b> lists folders and files; <b>Map</b> draws the references between them; <b>Context</b>, what each harness loads.':
-    '<b>Estrutura</b> lista pastas e arquivos; <b>Mapa</b> desenha as referências entre eles; <b>Contexto</b>, o que cada harness carrega.',
-  '<b>Trace</b>: a path between two files. <b>Audit</b>: the observations. <b>Changes</b>: since the saved scan. <b>Filters</b>: files on the map.':
-    '<b>Caminho</b>: entre dois arquivos. <b>Auditoria</b>: as observações. <b>Alterações</b>: desde a leitura salva. <b>Filtros</b>: arquivos no mapa.',
-  '<b>Summary</b>: what the scan read (<b>Scan</b>) and the <b>References</b>.':
-    '<b>Resumo</b>: o que a leitura leu (<b>Leitura</b>) e as <b>Referências</b>.',
-  '<b>More</b>: panels, theme, language, <b>Quick tour</b> and <b>Help</b>.':
-    '<b>Mais</b>: painéis, tema, idioma, <b>Tour rápido</b> e <b>Ajuda</b>.',
+  '<b>Structure</b> lists folders and files. On the <b>Map</b>, select a file card to focus on its links. <b>Context</b> shows what each agent loads.':
+    'A <b>Estrutura</b> lista pastas e arquivos. No <b>Mapa</b>, clique no cartão de um arquivo para focar nos links dele. O <b>Contexto</b> mostra o que cada agente carrega.',
+  '<b>Trace</b>: a path between two files. <b>Audit</b>: the observations. <b>Compare scans</b>: changes since the saved scan. <b>Map filters</b>: choose which files to show.':
+    '<b>Caminho</b>: entre dois arquivos. <b>Auditoria</b>: as observações. <b>Comparar leituras</b>: o que mudou desde a leitura salva. <b>Filtros do mapa</b>: escolha quais arquivos mostrar.',
+  'Open <b>Summary</b> to see how many files Adhara read and how many references it found.':
+    'Abra o <b>Resumo</b> para ver quantos arquivos o Adhara leu e quantas referências encontrou.',
+  'Open <b>More</b> for panels, <b>Quick tour</b> and <b>Help</b>. Theme and language are also in the top bar.':
+    'Abra <b>Mais</b> para ver os painéis, o <b>Tour rápido</b> e a <b>Ajuda</b>. Tema e idioma também ficam na barra superior.',
   '{step} of {total}': '{step} de {total}',
   'Skip': 'Pular',
   'Previous': 'Anterior',
@@ -100,6 +323,7 @@ export const ptBR: Pack = {
   'Implicit load': 'Carga implícita',
   'does not exist': 'não existe',
   'declared outside the package': 'declarado fora do pacote',
+  'outside': 'de fora',
   'outside open projects': 'fora dos projetos abertos',
   'in unread folder': 'em pasta não lida',
   'in excluded folder': 'em pasta excluída',
@@ -154,9 +378,9 @@ export const ptBR: Pack = {
   'Referenced name with no file': 'Nome citado sem arquivo',
   'A name written without a folder matches no file of the project; it may be intentional.':
     'Um nome escrito sem pasta não corresponde a nenhum arquivo do projeto; pode ser intencional.',
-  'No path by explicit reference': 'Sem caminho por referência explícita',
-  'No sequence of explicit references leads from the project instructions to this file.':
-    'Nenhuma sequência de referências explícitas leva das instruções do projeto até este arquivo.',
+  'File not reached by following links': 'Os links não chegam a este arquivo',
+  'Adhara followed the links from the project’s starting files and did not reach this file.':
+    'O Adhara seguiu os links dos arquivos iniciais do projeto e não chegou a este arquivo.',
   'Symlink listed; the scan does not follow its target or read its content.':
     'Link simbólico listado; o leitor não segue o destino nem lê o conteúdo dele.',
   'Resolved by unique name': 'Resolvida por nome único',
@@ -236,7 +460,7 @@ export const ptBR: Pack = {
     'Não comprova repetição na execução de um agente.',
   'only {count} file without a path references it | only {count} files without a path reference it':
     'só {count} arquivo sem caminho o cita | só {count} arquivos sem caminho o citam',
-  'orphan': 'órfão',
+  'orphan · no incoming links': 'órfão · não recebe links',
   '{first} and {second}': '{first} e {second}',
   "Looked only in {at} (with .md), the path from this file's folder.":
     'Procurou só em {at} (com .md), o caminho a partir da pasta deste arquivo.',
@@ -393,6 +617,7 @@ export const ptBR: Pack = {
   'Copy the scope declaration snippet for {name}':
     'Copiar o trecho da declaração de escopo para {name}',
   'Copied': 'Copiado',
+  'Copy hash': 'Copiar hash',
   'Copy': 'Copiar',
   'Snippet copied.': 'Trecho copiado.',
   'Could not copy; select the snippet.': 'Não foi possível copiar; selecione o trecho.',
@@ -438,11 +663,21 @@ export const ptBR: Pack = {
   '{count} without a matching observation': '{count} sem observação correspondente',
   'Pattern type': 'Tipo de padrão',
   'Observation type': 'Tipo de observação',
+  'About this observation': 'Sobre esta observação',
   'All patterns': 'Todos os padrões',
   'All types': 'Todos os tipos',
   'Audit project': 'Projeto da auditoria',
+  'Open {name} in the inspector': 'Abrir {name} no inspetor',
+  'Projects in this comparison': 'Projetos nesta comparação',
+  'Showing all projects because this comparison is incomplete.':
+    'A comparação é parcial e mostra todos os projetos.',
+  'Save scan of {name}': 'Salvar leitura de {name}',
+  'Save scan for all projects': 'Salvar leitura de todos',
+  'Saved in commit {hash}': 'Salvo no commit {hash}',
+  'Previous text restored': 'Texto anterior restaurado',
   'All projects': 'Todos os projetos',
   'Only {name}': 'Só {name}',
+  'No problems or warnings': 'Sem problemas ou avisos',
   'No observations in {name}.': 'Nenhuma observação em {name}.',
   'No observations in this scan.': 'Nenhuma observação nesta leitura.',
   'No patterns in this selection.': 'Nenhum padrão nesta seleção.',
@@ -457,10 +692,10 @@ export const ptBR: Pack = {
   'Open {name}': 'Abrir {name}',
   'Show {count} more files<span> · {left} left</span>':
     'Mostrar mais {count} arquivos<span> · faltam {left}</span>',
-  'No path from the {count} starting point: {causes}. | No path from the {count} starting points: {causes}.':
-    'Sem caminho a partir do {count} ponto de partida: {causes}. | Sem caminho a partir dos {count} pontos de partida: {causes}.',
-  '{count} file that no file references (orphan) | {count} files that no file references (orphans)':
-    '{count} arquivo que nenhum arquivo cita (órfão) | {count} arquivos que nenhum arquivo cita (órfãos)',
+  'Following links from {count} starting file leaves some files out. {causes}. | Following links from {count} starting files leaves some files out. {causes}.':
+    'Os links de {count} ponto de partida não chegam a todos os arquivos. {causes}. | Os links de {count} pontos de partida não chegam a todos os arquivos. {causes}.',
+  '{count} file with no incoming links | {count} files with no incoming links':
+    '{count} arquivo sem links de entrada | {count} arquivos sem links de entrada',
   '{count} file referenced only by files without a path | {count} files referenced only by files without a path':
     '{count} arquivo citado só por arquivos sem caminho | {count} arquivos citados só por arquivos sem caminho',
   '{count} exempt by the declared scope | {count} exempt by the declared scope':
@@ -474,6 +709,9 @@ export const ptBR: Pack = {
   'absorbs {references} and {files}': 'absorve {references} e {files}',
   '{count} reference | {count} references': '{count} referência | {count} referências',
   '{count} file | {count} files': '{count} arquivo | {count} arquivos',
+  '{count} file already committed | {count} files already committed':
+    '{count} arquivo já no commit | {count} arquivos já no commit',
+  '{count} obs.': '{count} obs.',
   '{count} file declared as a starting point (entry or implicit load) | {count} files declared as starting points (entries or implicit loads)':
     '{count} arquivo declarado como ponto de partida (entrada ou carga implícita) | {count} arquivos declarados como pontos de partida (entradas ou cargas implícitas)',
   '{count} with no effect': '{count} sem efeito',
@@ -514,10 +752,10 @@ export const ptBR: Pack = {
     '{what}: ficou fora do inventário de uma das leituras. | {what}: ficaram fora do inventário de uma das leituras.',
   '{others} not compared: its file was analyzed in only one of the scans. | {others} not compared: their files were analyzed in only one of the scans.':
     '{others} não comparada: o arquivo dela foi analisado em só uma das leituras. | {others} não comparadas: os arquivos delas foram analisados em só uma das leituras.',
-  'Relations and observations of {projects} not compared: the open projects, or their order, changed since the saved scan.':
-    'Relações e observações de {projects} não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a leitura salva.',
-  'Relations and observations not compared: the open projects, or their order, changed since the saved scan.':
-    'Relações e observações não comparadas: os projetos abertos, ou a ordem deles, mudaram desde a leitura salva.',
+  'Relations and observations of {projects} not compared: reopen the same projects in the order of the saved scan.':
+    'Relações e observações de {projects} não comparadas: abra os mesmos projetos na ordem da leitura salva.',
+  'Relations and observations not compared: reopen the same projects in the order of the saved scan.':
+    'Relações e observações não comparadas: abra os mesmos projetos na ordem da leitura salva.',
   'Relations and observations of {projects} not compared: the saved scan does not record which projects were open.':
     'Relações e observações de {projects} não comparadas: a leitura salva não registra quais projetos estavam abertos.',
   'Relations and observations not compared: the saved scan does not record which projects were open.':
@@ -536,9 +774,9 @@ export const ptBR: Pack = {
     '{count} observação nova | {count} observações novas',
   '{count} resolved observation | {count} resolved observations':
     '{count} observação resolvida | {count} observações resolvidas',
-  'from an earlier session': 'de uma sessão anterior',
-  'set by you in this session': 'marcada por você nesta sessão',
-  'first scan of this session': 'primeira leitura desta sessão',
+  'restored from disk': 'restaurada do disco',
+  'manual': 'manual',
+  'automatic': 'automática',
   '{origin}, not written': '{origin}, não gravada',
   '--scope option': 'opção --scope',
   'none': 'nenhuma',
@@ -546,10 +784,13 @@ export const ptBR: Pack = {
     'O escopo declarado mudou entre as leituras (fonte na leitura salva: {before}; na leitura atual: {after}): parte das observações novas ou resolvidas pode vir da declaração de escopo, não de alterações nos documentos.',
   'Showing {shown} of {total}.': 'Mostrando {shown} de {total}.',
   'No open project.': 'Nenhum projeto aberto.',
-  'from an earlier session and of this one': 'de uma sessão anterior e desta',
-  'of this session': 'desta sessão',
-  'content (SHA-256) · {before} → {after} bytes': 'conteúdo (SHA-256) · {before} → {after} bytes',
+  'restored and current scans': 'leituras restauradas e da sessão atual',
+  'automatic and manual scans': 'leituras automáticas e manuais',
+  'content changed · {before} → {after} bytes': 'conteúdo alterado · {before} → {after} bytes',
   'size · {before} → {after} bytes': 'tamanho · {before} → {after} bytes',
+  'Documented loading order': 'Ordem de carregamento documentada',
+  'Observed loading order': 'Ordem de carregamento observada',
+  'Show what Undo changed': 'Mostrar o que foi desfeito',
   '{bytes} bytes': '{bytes} bytes',
   '[file] added': 'adicionado',
   '[file] removed': 'removido',
@@ -598,7 +839,6 @@ export const ptBR: Pack = {
   'Observations': 'Observações',
   '{count} new | {count} new': '{count} nova | {count} novas',
   '{count} resolved | {count} resolved': '{count} resolvida | {count} resolvidas',
-  '{count} unchanged': '{count} sem mudança',
 
   // Dialogs
   'Close dialog': 'Fechar diálogo',
@@ -609,9 +849,9 @@ export const ptBR: Pack = {
   'No subfolders.': 'Nenhuma subpasta.',
   '[button] Scanning…': 'Lendo…',
   'Open this folder': 'Abrir esta pasta',
-  'Forget project {name}…': 'Excluir o projeto {name} do aplicativo…',
-  'Forget…': 'Excluir do aplicativo…',
-  'Forget {name}?': 'Excluir {name} do aplicativo?',
+  'Forget project {name}…': 'Remover o projeto {name} do aplicativo…',
+  'Forget…': 'Remover do aplicativo…',
+  'Forget {name}?': 'Remover {name} do aplicativo?',
   'Its saved scan, its marks of “expected” and its editing permission are erased. The folder and the files on disk are not touched.':
     'A leitura salva, as marcações de “esperada” e a permissão de edição deste projeto são apagadas. A pasta e os arquivos no disco não são tocados.',
   'Also erase the {count} note of this project | Also erase the {count} notes of this project':
@@ -621,8 +861,8 @@ export const ptBR: Pack = {
   '{count} note draft of this project was not saved and is discarded. | {count} note drafts of this project were not saved and are discarded.':
     '{count} rascunho de anotação deste projeto não foi salvo e é descartado. | {count} rascunhos de anotação deste projeto não foram salvos e são descartados.',
   '{count} document of this project has unsaved edits. It stays in the list of unsaved documents, only to copy: with the project out of the app, it cannot be saved to the file. | {count} documents of this project have unsaved edits. They stay in the list of unsaved documents, only to copy: with the project out of the app, they cannot be saved to the files.':
-    '{count} documento deste projeto tem edição não gravada. Ele continua na lista de documentos não gravados, só para copiar: com o projeto fora do aplicativo, não pode ser gravado no arquivo. | {count} documentos deste projeto têm edição não gravada. Eles continuam na lista de documentos não gravados, só para copiar: com o projeto fora do aplicativo, não podem ser gravados nos arquivos.',
-  'Forget project': 'Excluir projeto',
+    '{count} documento deste projeto tem edição não salva. Ele continua na lista de documentos não salvos, só para copiar: com o projeto fora do aplicativo, não pode ser salvo no arquivo. | {count} documentos deste projeto têm edição não salva. Eles continuam na lista de documentos não salvos, só para copiar: com o projeto fora do aplicativo, não podem ser salvos nos arquivos.',
+  'Forget project': 'Remover projeto',
   'Open project': 'Abrir projeto',
   'Search saved projects': 'Buscar projetos salvos',
   'Name or folder path…': 'Nome ou caminho da pasta…',
@@ -750,7 +990,7 @@ export const ptBR: Pack = {
   'Could not change the project order: {message} The previous order was kept.':
     'Não foi possível mudar a ordem dos projetos: {message} A ordem anterior foi mantida.',
   'Search files': 'Buscar arquivos',
-  'Search files…': 'Buscar arquivos…',
+  'Name, path or title…': 'Nome, caminho ou título…',
   'Clear search': 'Limpar busca',
   'Skills and objects': 'Skills e objetos',
   'Skills and agents': 'Skills e agentes',
@@ -770,7 +1010,7 @@ export const ptBR: Pack = {
   'Drag to reorder (or ↑ and ↓)': 'Arraste para mudar a ordem (ou ↑ e ↓)',
   'Expand project {name}': 'Expandir projeto {name}',
   'Collapse project {name}': 'Recolher projeto {name}',
-  'Back to project {name}': 'Voltar ao projeto {name}',
+  'Go to project {name}': 'Ir para o projeto {name}',
   'Actions for project {name}': 'Ações do projeto {name}',
   'Order': 'Ordem',
   'Move {name} up': 'Mover {name} para cima',
@@ -794,6 +1034,10 @@ export const ptBR: Pack = {
   '{count} instruction file | {count} instruction files':
     '{count} arquivo de instruções | {count} arquivos de instruções',
   'No instruction files': 'Nenhum arquivo de instruções',
+  'The file name identifies instructions such as AGENTS.md. Context also shows rules that agents load automatically.':
+    'O nome do arquivo identifica instruções como AGENTS.md. O Contexto também mostra regras que os agentes carregam automaticamente.',
+  'See Context for rules in .claude/rules/. They are separate from the instruction count.':
+    'As regras em .claude/rules/ aparecem no Contexto e ficam fora desta contagem.',
   '↳ {parent} · +{count} level | ↳ {parent} · +{count} levels':
     '↳ {parent} · +{count} nível | ↳ {parent} · +{count} níveis',
   'No files from this filter in this project.': 'Nenhum arquivo deste filtro neste projeto.',
@@ -854,6 +1098,8 @@ export const ptBR: Pack = {
   'referenced by {count} file | referenced by {count} files':
     'citado por {count} arquivo | citado por {count} arquivos',
   'Structure of {name}': 'Estrutura de {name}',
+  '{unsaved} in {place}': '{unsaved} em {place}',
+  '{count} project | {count} projects': '{count} projeto | {count} projetos',
   '{count} folder | {count} folders': '{count} pasta | {count} pastas',
   'Class': 'Classe',
   'Points to': 'Aponta para',
@@ -877,7 +1123,6 @@ export const ptBR: Pack = {
   '+{count} not on the map: relations of the file in the inspector':
     '+{count} fora do mapa: relações do arquivo no inspetor',
   'Map legend': 'Legenda do mapa',
-  'Legend': 'Legenda',
   'Reference direction': 'Direção da referência',
   'Thicker arrow: more references': 'Seta mais grossa: mais referências',
   'Map controls': 'Controles do mapa',
@@ -890,6 +1135,16 @@ export const ptBR: Pack = {
   'Zoom in on the map · {percent}': 'Aproximar mapa · {percent}',
   'Fit the map': 'Enquadrar mapa',
   'Focus selection': 'Focar seleção',
+  'Focus on this file’s links. Choose “Folder map” to go back.':
+    'Focar no mapa para ver os links deste arquivo. Volte por “Mapa da pasta”.',
+  'Selected file · {path}': 'Arquivo selecionado · {path}',
+  'AGENTS.md found in this project': 'AGENTS.md encontrado neste projeto',
+  'Files for {agent} found in this project': 'Arquivos de {agent} encontrados neste projeto',
+  'Claude Code memory · {project}': 'Memória do Claude Code · {project}',
+  'Path on disk': 'Caminho no disco',
+  'The file you edited is not included.':
+    'O arquivo do link foi editado e ainda está fora deste commit.',
+  'Include {file}': 'Incluir {file}',
   'Some arrows only appear with the pointer or the focus on a card':
     'Algumas setas só aparecem com o ponteiro ou o foco num cartão',
   'Some numbers only appear with the pointer or the focus on a card':
@@ -910,7 +1165,7 @@ export const ptBR: Pack = {
     '{count} referência escrita de {source} para arquivos de {target} | {count} referências escritas de {source} para arquivos de {target}',
   '{count} written reference from {source} to {target} | {count} written references from {source} to {target}':
     '{count} referência escrita de {source} para {target} | {count} referências escritas de {source} para {target}',
-  'This folder points to': 'Esta pasta aponta para',
+  'Links from this folder': 'Links desta pasta',
   'This folder (.)': 'Esta pasta (.)',
   'Elsewhere in this project': 'Em outro lugar deste projeto',
   'Another open project: {project}': 'Outro projeto aberto: {project}',
@@ -920,7 +1175,10 @@ export const ptBR: Pack = {
     '+{count} outro destino | +{count} outros destinos',
   'from {names}': 'de {names}',
   'from {first}, {second} and {count} more': 'de {first}, {second} e mais {count}',
-  'Point to this folder': 'Apontam para esta pasta',
+  'Files and folders': 'Arquivos e pastas',
+  'Open {source} at line {line}, linking to {target}':
+    'Abrir {source} na linha {line}, que aponta para {target}',
+  'Links to this folder': 'Links para esta pasta',
   'To this folder (.)': 'Para esta pasta (.)',
   '+{count} other source | +{count} other sources':
     '+{count} outra origem | +{count} outras origens',
@@ -936,8 +1194,16 @@ export const ptBR: Pack = {
   '{count} item over the limit of {limit} cards | {count} items over the limit of {limit} cards':
     '{count} item além do limite de {limit} cartões | {count} itens além do limite de {limit} cartões',
   'This folder has no items in this scan.': 'Esta pasta não tem itens nesta leitura.',
-  'No references between the items of this folder.':
-    'Nenhuma referência entre os itens desta pasta.',
+  'The file ends with a newline.': 'O arquivo termina com uma quebra de linha.',
+  '{count} broken link in the current scan | {count} broken links in the current scan':
+    '{count} link sem destino na leitura atual | {count} links sem destino na leitura atual',
+  'File deleted · {lines}': 'Arquivo excluído · {lines}',
+  'Change · {lines}': 'Alteração · {lines}',
+  'Cursor at end of file · {position}': 'Cursor no fim do arquivo · {position}',
+  'End of file': 'Fim do arquivo',
+  'Document title · {title}': 'Título do documento · {title}',
+  'One item in this folder.': 'Um item nesta pasta.',
+  'No links between items.': 'Sem links entre os itens.',
 
   'references {count} file outside the folder | references {count} files outside the folder':
     'aponta para {count} arquivo fora da pasta | aponta para {count} arquivos fora da pasta',
@@ -952,16 +1218,15 @@ export const ptBR: Pack = {
   'The <b>Map</b> of a folder sums the references between its items; the number on an arrow opens the list. On a card, ↙ and ↗ are the numbers of the Structure, and “inside” counts the references between its own files. With a file selected, the Map shows its folder with the file marked (a file without a card there, its own map): a click on the file shows its relations, and another opens the inspector.':
     'O <b>Mapa</b> de uma pasta soma as referências entre os itens dela; o número na seta abre a lista. Num cartão, ↙ e ↗ são os números da Estrutura, e “dentro” conta as referências entre os arquivos dele. Com um arquivo selecionado, o Mapa mostra a pasta dele com o arquivo marcado (um arquivo sem cartão nela, o mapa dele): um clique no arquivo mostra as relações dele, e outro abre o inspetor.',
   '<b>Close</b>, in the tree, closes a project; <b>×</b>, on Home or in Open project, forgets it.':
-    '<b>Fechar</b>, na árvore, fecha um projeto; <b>×</b>, no Início ou em Abrir projeto, o exclui do aplicativo.',
+    '<b>Fechar</b>, na árvore, fecha um projeto; <b>×</b>, no Início ou em Abrir projeto, o remove do aplicativo.',
   'Reads the files on disk again': 'Lê de novo os arquivos do disco',
 
   // Help
   '<b>Edit</b> makes a Markdown or JSON settings file editable, after turning editing on in the project; in JSON, Esc then Tab leaves the text. <b>Save</b> (Ctrl+S) never writes over a file changed on disk; <b>Undo</b> reverts the last save.':
-    '<b>Editar</b> torna editável um arquivo Markdown ou JSON de configuração, depois de ligar a edição no projeto; no JSON, Esc e depois Tab saem do texto. <b>Gravar</b> (Ctrl+S) nunca grava por cima de um arquivo mudado no disco; <b>Desfazer</b> volta a última gravação.',
+    '<b>Editar</b> torna editável um arquivo Markdown ou JSON de configuração, depois de ligar a edição no projeto; no JSON, Esc e depois Tab saem do texto. <b>Salvar</b> (Ctrl+S) nunca grava por cima de um arquivo mudado no disco; <b>Desfazer</b> volta a última gravação.',
 
   'Trace between files': 'Caminho entre arquivos',
   'Audit of references': 'Auditoria de referências',
-  'Changes between scans': 'Alterações entre leituras',
   'Dismiss notice': 'Dispensar aviso',
   '{count} notice | {count} notices': '{count} aviso | {count} avisos',
   // Summary
@@ -972,6 +1237,7 @@ export const ptBR: Pack = {
   'Summary project': 'Projeto do resumo',
   'Scan': 'Leitura',
   'Files listed': 'Arquivos listados',
+  'Files listed in {project}': 'Arquivos listados em {project}',
   'Read for references': 'Lidos em busca de referências',
   'Other types': 'Outros tipos',
   '{extension} {count}': '{extension} {count}',
@@ -982,6 +1248,9 @@ export const ptBR: Pack = {
   'Items not listed': 'Itens não listados',
   'at least {count}': 'pelo menos {count}',
   'Symlinks': 'Links simbólicos',
+  'Default tab for this project. This is the first convention detected at its root.':
+    'Aba padrão deste projeto por ser a primeira convenção detectada na pasta principal.',
+  'AGENTS.md conv.': 'Convenção AGENTS.md',
   'AGENTS.md convention': 'Convenção do AGENTS.md',
   '{size} B': '{size} B',
   '{size} KB': '{size} KB',
@@ -1114,10 +1383,8 @@ export const ptBR: Pack = {
   'not read: text limit of the scan': 'não lido: limite de texto da leitura',
   'preview limited to 1 MiB': 'prévia limitada a 1 MiB',
   'Use this file as source A of the Trace': 'Usar este arquivo como origem A do Caminho',
-  'Set as <b>A</b>': 'Definir como <b>A</b>',
   'More actions for {name}': 'Mais ações para {name}',
   'Use this file as target B of the Trace': 'Usar este arquivo como destino B do Caminho',
-  'Set as <b>B</b>': 'Definir como <b>B</b>',
   'File details': 'Detalhes do arquivo',
   'Evidence': 'Evidências',
   'Notes': 'Anotações',
@@ -1147,8 +1414,8 @@ export const ptBR: Pack = {
     'O app não relê sozinho: depois de mudar arquivos fora dele, use <b>Reler</b>.',
   'Structure and Map': 'Estrutura e Mapa',
   'Inspector': 'Inspetor',
-  'Shows the text and observations of the selected file. In the “…” next to its name: the path, <b>Set as A</b> and <b>Set as B</b>, which fill in the Trace, and the harnesses whose conventions name it. Tabs, at the foot: File, Relations, Evidence and Notes.':
-    'Mostra o texto e as observações do arquivo selecionado. No “…” ao lado do nome: o caminho, <b>Definir como A</b> e <b>Definir como B</b>, que preenchem o Caminho, e os harnesses cujas convenções o nomeiam. Abas, no pé: Arquivo, Relações, Evidências e Anotações.',
+  'Read the file and its observations. Use “…” to copy its path or choose <b>Trace from here</b> or <b>Trace to here</b>. The tabs below the text are File, Relations, Evidence and Notes. Outside Context, Relations also lists the conventions that name this file.':
+    'Leia o arquivo e suas observações. Em “…” você pode copiar o caminho ou escolher <b>Traçar a partir daqui</b> ou <b>Traçar até aqui</b>. As abas abaixo do texto são Arquivo, Relações, Evidências e Anotações. Fora da vista Contexto, Relações também lista as convenções que mencionam o arquivo.',
   'Audit': 'Auditoria',
   'Lists the observations by level: Problems, Warnings, Info and All. Patterns (cycles, repeated references, high fan-out) are kept apart, out of the count.':
     'Lista as observações por nível: Problemas, Avisos, Informativos e Todas. Padrões (ciclos, referências repetidas, muitas saídas) ficam à parte, fora da contagem.',
@@ -1158,9 +1425,8 @@ export const ptBR: Pack = {
     'O número da linha abre o arquivo nessa linha; o resto da linha abre o detalhe, com <b>Marcar como esperada</b> (fora das contagens, só neste app) e <b>Declarar no projeto…</b> (o trecho para o agent-architecture.json).',
   'Looks for the shortest path from A to B through the written references; “Both directions” also follows arrows backwards.':
     'Procura o menor caminho de A até B pelas referências escritas; “Ambos os sentidos” também percorre setas ao contrário.',
-  'Changes': 'Alterações',
   'Compares the current scan with the saved scan of each project: new or resolved files, relations and observations. The first scan is saved, and <b>Save current scan</b> replaces it; it stays valid after the server restarts and is erased when the project is forgotten.':
-    'Compara a leitura atual com a leitura salva de cada projeto: arquivos, relações e observações novas ou resolvidas. A primeira leitura fica salva, e <b>Salvar a leitura atual</b> a substitui; ela continua valendo depois de reiniciar o servidor e é apagada ao excluir o projeto.',
+    'Compara a leitura atual com a leitura salva de cada projeto: arquivos, relações e observações novas ou resolvidas. A primeira leitura fica salva, e <b>Salvar a leitura atual</b> a substitui; ela continua valendo depois de reiniciar o servidor e é apagada ao remover o projeto.',
   'Filters': 'Filtros',
   'Above the tree, the class and With observations filter the tree and the Structure, without changing the map. Manifests: agent-architecture.json, .mcp.json, plugin.json and manifest.json. The <b>Skills</b> tab lists the skills, the sub-agents and the objects declared in agent-architecture.json.':
     'Acima da árvore, a classe e Com observações filtram a árvore e a Estrutura, sem mudar o mapa. Manifestos: agent-architecture.json, .mcp.json, plugin.json e manifest.json. A aba <b>Skills</b> lista as skills, os subagentes e os objetos declarados no agent-architecture.json.',
@@ -1195,6 +1461,12 @@ export const ptBR: Pack = {
   'Reference to the open project': 'Referência ao projeto aberto',
   '{name} (project)': '{name} (projeto)',
   'Missing target': 'Destino ausente',
+  'From {name}': 'De {name}',
+  'Broken links': 'Links quebrados',
+  'Missing targets from {name}': 'Destinos ausentes de {name}',
+  '{count} missing | {count} missing': '{count} ausente | {count} ausentes',
+  '{count} missing target | {count} missing targets':
+    '{count} destino ausente | {count} destinos ausentes',
   'Not read': 'Não lido',
   'Referenced folder': 'Pasta citada',
   'Files that reference it': 'Arquivos que o citam',
@@ -1290,7 +1562,6 @@ export const ptBR: Pack = {
   'On demand': 'Sob demanda',
   'Configuration': 'Configuração',
   'Does not enter': 'Não entra',
-  'Harness': 'Harness',
   'Reading…': 'Lendo…',
   'MCP servers: {names}': 'servidores MCP: {names}',
   'Context of {name}': 'Contexto de {name}',
@@ -1306,8 +1577,7 @@ export const ptBR: Pack = {
   'not valid: nothing read': 'inválido: nada lido',
   'could not be read': 'não pôde ser lido',
   'Lines {from} to {to}: do not enter': 'Linhas {from} a {to}: não entram',
-  'Editing stays on in <path>{folder}</path>; the app keeps no earlier versions.':
-    'A permissão fica ligada em <path>{folder}</path>; o app não guarda versões anteriores.',
+  'Editing stays on in <path>{folder}</path>.': 'A permissão fica ligada em <path>{folder}</path>.',
   'JSON files here can hold credentials, and the editor shows their whole text.':
     'Os JSON daqui podem guardar credenciais, e o editor mostra o texto inteiro.',
   'What points to the selection': 'Quem aponta para a seleção',
@@ -1336,10 +1606,7 @@ export const ptBR: Pack = {
   'Symbolic link: not editable here': 'Link simbólico: não é editável aqui',
   'Not a file of the scan: not editable here': 'Não é um arquivo da leitura: não é editável aqui',
   'No answer from the server.': 'Sem resposta do servidor.',
-  'Allow the app to save the documents of {project}?':
-    'Permitir que o app grave nos documentos de {project}?',
-  'Editing stays on in this project; the app keeps no earlier versions.':
-    'A permissão fica ligada neste projeto; o app não guarda versões anteriores.',
+  'Editing stays on in this project.': 'A permissão fica ligada neste projeto.',
   'Allow editing': 'Permitir edição',
   'Invalid session. Reopen the app.': 'Sessão inválida. Reabra o aplicativo.',
   'Checking the file on disk…': 'Conferindo o arquivo no disco…',
@@ -1347,8 +1614,8 @@ export const ptBR: Pack = {
     'A pasta deste projeto mudou de lugar ou não existe mais. Releia os projetos.',
   'Reload from disk': 'Recarregar do disco',
 
-  'Up to {count} Markdown or JSON file, which may hold instructions, commands, skills or hooks: what is saved in it applies to the agents and can make them run commands. | Up to {count} Markdown or JSON files, and some are instructions, commands, skills or hooks: what is saved in them applies to the agents and can make them run commands.':
-    'Até {count} arquivo Markdown ou JSON, que pode ter instruções, comandos, skills ou hooks: o que for gravado nele passa a valer para os agentes e pode fazê-los executar comandos. | Até {count} arquivos Markdown ou JSON, e alguns são instruções, comandos, skills ou hooks: o que for gravado neles passa a valer para os agentes e pode fazê-los executar comandos.',
+  'In {project}, you can edit {count} Markdown or JSON file. Changes to instructions, skills or hooks can make agents run commands. | In {project}, you can edit {count} Markdown or JSON files. Changes to instructions, skills or hooks can make agents run commands.':
+    'Em {project}, você pode editar {count} arquivo Markdown ou JSON. Alterar instruções, skills ou hooks pode levar agentes a executar comandos. | Em {project}, você pode editar {count} arquivos Markdown ou JSON. Alterar instruções, skills ou hooks pode levar agentes a executar comandos.',
 
   // Edit refusals
   'Editing cannot be turned on in the system root, the home folder or a folder above it: it would reach the documents and agent settings of every project.':
@@ -1367,47 +1634,47 @@ export const ptBR: Pack = {
   'On disk, this path is not a regular file or goes through a symbolic link. Rescan the projects.':
     'No disco, este caminho não é um arquivo regular ou passa por um link simbólico. Releia os projetos.',
   'The file has more than one name (a hard link); saving would split the names.':
-    'O arquivo tem mais de um nome (link físico); gravar separaria os nomes.',
+    'O arquivo tem mais de um nome (link físico); salvar separaria os nomes.',
   'The file belongs to another user.': 'O arquivo pertence a outro usuário.',
   'The system did not let the app keep the group of the file. Nothing was saved.':
-    'O sistema não deixou manter o grupo do arquivo. Nada foi gravado.',
+    'O sistema não deixou manter o grupo do arquivo. Nada foi salvo.',
   'The file has no write permission.': 'O arquivo está sem permissão de escrita.',
   'The file has a null byte: it looks binary.': 'O arquivo tem byte nulo: parece binário.',
   'The file is not valid UTF-8 text.': 'O arquivo não é texto UTF-8 válido.',
   'The file mixes line breaks or has a lone carriage return.':
     'O arquivo mistura quebras de linha ou tem \\r solto.',
   'The text cannot be saved: it starts with a BOM (U+FEFF), or has a null byte or a character that does not exist in UTF-8.':
-    'O texto enviado não pode ser gravado: começa com um BOM (U+FEFF) ou tem byte nulo ou um caractere que não existe em UTF-8.',
+    'O texto enviado não pode ser salvo: começa com um BOM (U+FEFF) ou tem byte nulo ou um caractere que não existe em UTF-8.',
   'The file, or the new text, is larger than 256 KiB.':
     'O arquivo, ou o texto novo, passa de 256 KiB.',
   'The file changed on disk after it was opened for editing. Nothing was saved.':
-    'O arquivo mudou no disco depois de aberto para edição. Nada foi gravado.',
+    'O arquivo mudou no disco depois de aberto para edição. Nada foi salvo.',
   'The file, or a folder of its path, no longer exists on disk.':
     'O arquivo, ou uma pasta do caminho, não existe mais no disco.',
   'The folder of the file was moved or replaced during the save. Nothing was saved.':
-    'A pasta do arquivo foi movida ou trocada durante a gravação. Nada foi gravado.',
+    'A pasta do arquivo foi movida ou trocada durante a gravação. Nada foi salvo.',
   'Could not save the file. Nothing was saved.':
-    'Não foi possível gravar o arquivo. Nada foi gravado.',
+    'Não foi possível salvar o arquivo. Nada foi salvo.',
   'Could not confirm whether the file was replaced. Read the file again before saving again.':
-    'Não foi possível confirmar se o arquivo foi trocado. Releia o arquivo antes de gravar de novo.',
+    'Não foi possível confirmar se o arquivo foi trocado. Releia o arquivo antes de salvar de novo.',
   'Editor of {name}': 'Editor de {name}',
   'Text of {name}': 'Texto de {name}',
-  'Save': 'Gravar',
-  'Save the file (Ctrl+S)': 'Gravar o arquivo (Ctrl+S)',
-  'Saving…': 'Gravando…',
+  'Save': 'Salvar',
+  'Save the file (Ctrl+S)': 'Salvar o arquivo (Ctrl+S)',
+  'Saving…': 'Salvando…',
   'Could not copy the text.': 'Não foi possível copiar o texto.',
   'Close editor': 'Fechar editor',
   'Line {line}, column {column}': 'Linha {line}, coluna {column}',
-  '{line}:{column}': '{line}:{column}',
+  'L{line}, C{column}': 'L{line}, C{column}',
   'Undo': 'Desfazer',
   'Undo the last save?': 'Desfazer a última gravação?',
-  'The file on disk does not change; the text typed here is lost.':
-    'O arquivo no disco não muda; o texto digitado aqui se perde.',
-  'Save over the version on disk?': 'Gravar sobre a versão do disco?',
+  'Only the draft will be discarded. The file on disk will stay as it is.':
+    'Só o rascunho será descartado. O arquivo no disco continuará como está.',
+  'Save over the version on disk?': 'Salvar sobre a versão do disco?',
   'You kept your text over a newer version on disk. Saving replaces that version; what it changes:':
-    'Você manteve o seu texto sobre uma versão mais nova do disco. Gravar substitui essa versão; o que muda:',
+    'Você manteve o seu texto sobre uma versão mais nova do disco. Salvar substitui essa versão; o que muda:',
   'Undo returns the file to the previous text and discards what you typed after saving.':
-    'Desfazer volta o arquivo ao texto anterior e descarta o que você digitou depois de gravar.',
+    'Desfazer volta o arquivo ao texto anterior e descarta o que você digitou depois de salvar.',
   'the system did not confirm the save to disk': 'o sistema não confirmou a gravação em disco',
   'rescanning the projects…': 'relendo os projetos…',
   'Rescan': 'Reler',
@@ -1422,13 +1689,13 @@ export const ptBR: Pack = {
   'not verified in this scan': 'não verificado nesta leitura',
   'the file is no longer in the scan': 'o arquivo não está mais na leitura',
   'Not saved: the file on disk is still the one you opened.':
-    'Não gravado: o arquivo no disco ainda é o que você abriu.',
+    'Não salvo: o arquivo no disco ainda é o que você abriu.',
   'No answer from the server. Your text stays in this window.':
     'Sem resposta do servidor. Seu texto continua nesta janela.',
   'Try again': 'Tentar de novo',
   'The file no longer exists on disk. The app does not create it again; your text stays in the list of unsaved documents.':
-    'O arquivo não existe mais no disco. O app não o recria; seu texto fica na lista de documentos não gravados.',
-  'Allow and save': 'Permitir e gravar',
+    'O arquivo não existe mais no disco. O app não o recria; seu texto fica na lista de documentos não salvos.',
+  'Allow and save': 'Permitir e salvar',
   'Another program is changing this file without changing its text; try again.':
     'Outro programa está mexendo neste arquivo sem mudar o conteúdo; tente de novo.',
   'The file changed on disk since you opened it.': 'O arquivo mudou no disco desde que você abriu.',
@@ -1449,15 +1716,18 @@ export const ptBR: Pack = {
   '{count} more line not shown | {count} more lines not shown':
     'mais {count} linha não mostrada | mais {count} linhas não mostradas',
   'Stale scan: {count} file saved after the scan of {time} | Stale scan: {count} files saved after the scan of {time}':
-    'Leitura desatualizada: {count} arquivo gravado depois da leitura de {time} | Leitura desatualizada: {count} arquivos gravados depois da leitura de {time}',
+    'Leitura desatualizada: {count} arquivo salvo depois da leitura de {time} | Leitura desatualizada: {count} arquivos salvos depois da leitura de {time}',
   'Stale scan: {count} file saved after the scan | Stale scan: {count} files saved after the scan':
-    'Leitura desatualizada: {count} arquivo gravado depois da leitura | Leitura desatualizada: {count} arquivos gravados depois da leitura',
-  'Unsaved documents': 'Documentos não gravados',
-  'No unsaved documents.': 'Nenhum documento não gravado.',
+    'Leitura desatualizada: {count} arquivo salvo depois da leitura | Leitura desatualizada: {count} arquivos salvos depois da leitura',
+  'Unsaved documents': 'Documentos não salvos',
+  'No unsaved documents.': 'Nenhum documento não salvo.',
   'Show text': 'Mostrar texto',
+  'Unsaved draft in this window': 'Rascunho não salvo nesta janela',
+  'Resume': 'Retomar',
+  'Discard…': 'Descartar…',
   'Discard': 'Descartar',
-  'Discard the unsaved text of {name}?': 'Descartar o texto não gravado de {name}?',
-  'Not saved': 'Não gravado',
+  'Discard the unsaved text of {name}?': 'Descartar o texto não salvo de {name}?',
+  'Not saved': 'Não salvo',
   'Changed on disk': 'Mudou no disco',
   'No longer on disk': 'Não existe mais no disco',
   'Not in the current scan': 'Fora da leitura atual',
@@ -1465,11 +1735,11 @@ export const ptBR: Pack = {
   'Close the project?': 'Fechar o projeto?',
   'Switch projects?': 'Trocar de projeto?',
   '{count} document has unsaved edits in {projects}. It stays in the list of unsaved documents, only to copy. | {count} documents have unsaved edits in {projects}. They stay in the list of unsaved documents, only to copy.':
-    '{count} documento tem edição não gravada em {projects}. Ele continua na lista de documentos não gravados, só para copiar. | {count} documentos têm edição não gravada em {projects}. Eles continuam na lista de documentos não gravados, só para copiar.',
+    '{count} documento tem edição não salva em {projects}. Ele continua na lista de documentos não salvos, só para copiar. | {count} documentos têm edição não salva em {projects}. Eles continuam na lista de documentos não salvos, só para copiar.',
   'Turn off editing in {project}?': 'Desligar a edição em {project}?',
   'Turn off editing': 'Desligar edição',
   '{count} document has unsaved edits in {project}. It stays in the list of unsaved documents; saving it needs editing on again. | {count} documents have unsaved edits in {project}. They stay in the list of unsaved documents; saving them needs editing on again.':
-    '{count} documento tem edição não gravada em {project}. Ele continua na lista de documentos não gravados; para gravá-lo, ligue a edição de novo. | {count} documentos têm edição não gravada em {project}. Eles continuam na lista de documentos não gravados; para gravá-los, ligue a edição de novo.',
+    '{count} documento tem edição não salva em {project}. Ele continua na lista de documentos não salvos; para salvá-lo, ligue a edição de novo. | {count} documentos têm edição não salva em {project}. Eles continuam na lista de documentos não salvos; para salvá-los, ligue a edição de novo.',
   'Editing on: {project}': 'Edição ligada: {project}',
   'Editing on': 'Edição ligada',
   'Editing on: {count} project | Editing on: {count} projects':
@@ -1481,14 +1751,14 @@ export const ptBR: Pack = {
   'Editing is on: the editor saves to the files of these folders':
     'Edição ligada: o editor grava nos arquivos destas pastas',
   'Turn off editing in {project}': 'Desligar edição em {project}',
-  '{count} unsaved | {count} unsaved': '{count} não gravado | {count} não gravados',
+  '{count} unsaved | {count} unsaved': '{count} não salvo | {count} não salvos',
   '{count} unsaved document | {count} unsaved documents':
-    '{count} documento não gravado | {count} documentos não gravados',
+    '{count} documento não salvo | {count} documentos não salvos',
 
   // Editor status
-  'Saved': 'Gravado',
+  'Saved': 'Salvo',
   'Save undone': 'Gravação desfeita',
-  'Nothing new to save': 'Nada novo a gravar',
+  'Nothing new to save': 'Nada novo para salvar',
   'L{line} resolved': 'L{line} resolvida',
   'checked by reading again': 'conferido relendo o arquivo',
   'not confirmed on disk': 'sem confirmação do disco',
@@ -1499,17 +1769,17 @@ export const ptBR: Pack = {
   'Resolve…': 'Resolver…',
   'Compare the two versions and decide': 'Comparar as duas versões e decidir',
   'Go to the observation': 'Ir até a observação',
-  'Not saved; the disk did not change': 'Não gravado; o disco não mudou',
+  'Not saved; the disk did not change': 'Não salvo; o disco não mudou',
   'No answer from the server': 'Sem resposta do servidor',
   'The file no longer exists': 'O arquivo não existe mais',
   'The project folder moved': 'A pasta do projeto mudou',
   'Another program is changing the file': 'Outro programa está mudando o arquivo',
-  'What does not fit in the state line': 'O que não cabe na linha de estado',
+  'More editor actions': 'Mais ações do editor',
   'Invalid session; reopen the app': 'Sessão inválida; reabra o aplicativo',
   'A file of the app state': 'Arquivo do estado do app',
   'Protected path': 'Caminho protegido',
   'Not an editable type': 'Tipo não editável',
-  'Invalid JSON; nothing saved': 'JSON inválido; nada gravado',
+  'Invalid JSON; nothing saved': 'JSON inválido; nada salvo',
   'Not a regular file on disk': 'Não é um arquivo comum no disco',
   'A file with more than one name': 'Arquivo com mais de um nome',
   'A file of another user': 'Arquivo de outro usuário',
@@ -1520,9 +1790,9 @@ export const ptBR: Pack = {
   'Mixed line breaks': 'Quebras de linha misturadas',
   'A character that cannot be saved': 'Caractere que não se grava',
   'Larger than 256 KiB': 'Maior que 256 KiB',
-  'Changed on disk; nothing saved': 'Mudou no disco; nada gravado',
+  'Changed on disk; nothing saved': 'Mudou no disco; nada salvo',
   'The folder moved while saving': 'A pasta mudou durante a gravação',
-  'Could not save the file': 'Não foi possível gravar',
+  'Could not save the file': 'Não foi possível salvar',
   'Save not confirmed': 'Gravação não confirmada',
   'The server refused the save': 'O servidor recusou a gravação',
   'The server refused the save.': 'O servidor recusou a gravação.',
@@ -1545,9 +1815,9 @@ export const ptBR: Pack = {
 
   'Show changes': 'Ver mudanças',
   'Resolve the conflict first': 'Resolva o conflito antes',
-  'Nothing changed yet: type or save first': 'Nada mudou ainda: digite ou grave antes',
+  'Nothing changed yet: type or save first': 'Nada mudou ainda: digite ou salve antes',
   'Back to the text to edit (Esc)': 'Voltar ao texto para editar (Esc)',
-  'Show in the text what saving will change': 'Mostrar no texto o que gravar vai mudar',
+  'Show in the text what saving will change': 'Mostrar no texto o que salvar vai mudar',
   'Show in the text what the last save changed': 'Mostrar no texto o que a última gravação mudou',
   'Changes in {name}': 'Mudanças em {name}',
   'one block replaced': 'um bloco substituído',
@@ -1566,6 +1836,70 @@ export const ptBR: Pack = {
 };
 
 export const ptBRServer: Pack = {
+  'A merge, rebase, cherry-pick or revert is in progress in this repository. Finish it in Git first. Nothing was committed.':
+    'Há um merge, rebase, cherry-pick ou revert em andamento. Conclua a operação no Git antes de criar um commit.',
+  'Another Git program is using the staging area of this repository (index.lock). Try again. Nothing was committed.':
+    'Outro processo está usando a área de preparação do Git (index.lock). Tente novamente. Nenhum commit foi criado.',
+  'Choose at least one file to commit.': 'Escolha pelo menos um arquivo para o commit.',
+  'Git could not finish. Nothing was committed.':
+    'O Git não conseguiu concluir a operação. Nenhum commit foi criado.',
+  'Git could not {action}: {detail}': 'O Git não conseguiu {action}: {detail}',
+  'Git has no author for the commit: set user.name and user.email in the Git configuration. Nothing was committed.':
+    'Falta configurar o autor. Defina user.name e user.email no Git. Nenhum commit foi criado.',
+  'This version is missing from the local repository. Fetch it in Git to view the changes.':
+    'Esta versão não está no repositório local. Busque-a pelo Git para ver as diferenças.',
+  'Git is not installed or is not in the PATH of the app.':
+    'O Git não está instalado ou não está no PATH do aplicativo.',
+  'Git refuses this repository because it belongs to another user (safe.directory).':
+    'O Git recusou o repositório porque ele pertence a outro usuário (safe.directory).',
+  'Git took more than {seconds} seconds to {action} and was stopped. Nothing was committed.':
+    'O Git levou mais de {seconds} segundos para {action} e foi interrompido. Nenhum commit foi criado.',
+  'The changes of this project are no longer the ones listed: a file, the staging area or the current commit changed. List the changes again. Nothing was committed.':
+    'Um arquivo, a área de preparação ou o commit atual mudou. Atualize a lista e confira as alterações. Nenhum commit foi criado.',
+  'The chosen files have no change to commit. Nothing was committed.':
+    'Os arquivos escolhidos não têm alterações para incluir no commit.',
+  'The commit message is longer than 64 KiB.': 'A mensagem do commit ultrapassa 64 KiB.',
+  'The commit message must be text without a null byte.':
+    'A mensagem do commit precisa ser um texto sem bytes nulos.',
+  'The commit {hash} was created, but the staging area of the repository could not be updated ({cause}). Run git status before the next commit.':
+    'O commit {hash} foi criado, mas não foi possível atualizar a área de preparação ({cause}). Execute git status antes do próximo commit.',
+  'The repository has files with unresolved conflicts. Resolve them in Git first. Nothing was committed.':
+    'Resolva os conflitos no Git antes de continuar. Nenhum commit foi criado.',
+  'The repository is not on a branch (detached HEAD). Switch to a branch in Git first. Nothing was committed.':
+    'O repositório está em detached HEAD. Mude para uma branch no Git antes de criar um commit.',
+  'The selection must be a list of absolute paths.':
+    'A seleção precisa ser uma lista de caminhos absolutos.',
+  'This project is not inside the working tree of a Git repository.':
+    'Este projeto não está na árvore de trabalho de um repositório Git.',
+  'Too many files were chosen for one commit.': 'Há arquivos demais para um único commit.',
+  'Write a commit message.': 'Escreva uma mensagem para o commit.',
+  'build the commit': 'montar o commit',
+  'find the repository': 'localizar o repositório',
+  'move the branch': 'atualizar a branch',
+  'no message': 'sem mensagem',
+  'read the attributes': 'ler os atributos',
+  'read the author of the commit': 'ler o autor do commit',
+  'read the changes': 'ler as alterações',
+  'read the configuration': 'ler a configuração',
+  'read the current branch': 'ler a branch atual',
+  'read the current commit': 'ler o commit atual',
+  'A file and a directory would replace each other. Handle this change in Git to avoid removing unselected files. Nothing was committed.':
+    'Um arquivo substituiria uma pasta ou vice-versa. Faça essa alteração pelo Git para preservar os arquivos não selecionados. Nenhum commit foi criado.',
+  'read the staging area': 'ler a área de preparação',
+  'reserve the staging area': 'reservar a área de preparação',
+  'store the files': 'armazenar os arquivos',
+  'update the staging area': 'atualizar a área de preparação',
+  '{path} has staged changes that differ from the file on disk. Commit or unstage them in Git first. Nothing was committed.':
+    'A versão preparada de {path} difere do arquivo no disco. Faça o commit dela ou remova-a da área de preparação no Git. Nenhum commit foi criado.',
+  '{path} is not among the changes of this project that can be committed. List the changes again.':
+    '{path} não está entre as alterações disponíveis para commit neste projeto. Atualize a lista.',
+  'The file changed on disk. Rescan and review it before deleting.':
+    'O arquivo mudou no disco. Releia o projeto e confira o arquivo antes de excluir.',
+  'Could not delete the file ({cause}).': 'Não foi possível excluir o arquivo ({cause}).',
+  'Could not confirm the deletion. Rescan before trying again.':
+    'Não foi possível confirmar a exclusão. Releia o projeto antes de tentar novamente.',
+  'File deleted. Rescan to update the project.':
+    'Arquivo excluído. Releia o projeto para atualizar a tela.',
   // Scanner
   'Target not found: {raw}': 'Destino não encontrado: {raw}',
   'Hook only in .claude/settings.local.json, a file kept out of version control: {command}':
@@ -1842,11 +2176,11 @@ export const ptBRServer: Pack = {
     'O motivo não pode ter caracteres de controle nem marcas de direção do texto; só quebras de linha são aceitas.',
   // Editing
   'The file system of this folder does not allow reserving it (flock), and without that two saves could overlap; editing is not available here. Nothing was saved.':
-    'O sistema de arquivos desta pasta não permite reservá-la (flock), e sem isso duas gravações poderiam se sobrepor; a edição não está disponível aqui. Nada foi gravado.',
+    'O sistema de arquivos desta pasta não permite reservá-la (flock), e sem isso duas gravações poderiam se sobrepor; a edição não está disponível aqui. Nada foi salvo.',
   'The folder of the document is reserved (flock) by another program or by another save. Try again. Nothing was saved.':
-    'A pasta do documento está reservada (flock) por outro programa ou por outra gravação. Tente de novo. Nada foi gravado.',
+    'A pasta do documento está reservada (flock) por outro programa ou por outra gravação. Tente de novo. Nada foi salvo.',
   'The file was replaced, but it could not be confirmed that the file now in the place of the document is the one of this save. Read the file again and check the content before saving again.':
-    'A troca foi feita, mas não foi possível confirmar que o arquivo que ficou no lugar do documento é o desta gravação. Releia o arquivo e confira o conteúdo antes de gravar de novo.',
+    'A troca foi feita, mas não foi possível confirmar que o arquivo que ficou no lugar do documento é o desta gravação. Releia o arquivo e confira o conteúdo antes de salvar de novo.',
   'The protection applies to you here in the app too. Taking off the list the entry that protects this project allows editing, and also creation and state of any program in that path.':
     'A proteção vale também para você aqui no aplicativo. Tirar da lista a entrada que protege este projeto libera a edição, e libera também criação e estado de qualquer programa nesse caminho.',
   'Editing cannot be turned on in the system root, the home folder or a folder above it: it would reach the documents and agent settings of every project. Open the project folder and turn editing on there.':
@@ -1860,11 +2194,11 @@ export const ptBRServer: Pack = {
   'Editing is not on in {folder}, the folder outside the projects that holds this file.':
     'A edição não está ligada em {folder}, a pasta fora dos projetos que contém este arquivo.',
   '{protected} Editing respects that list too.': '{protected} A edição também respeita essa lista.',
-  'The text sent cannot be saved.': 'O texto enviado não pode ser gravado.',
-  'save the file': 'gravar o arquivo',
-  'No permission to {action}. Nothing was saved.': 'Sem permissão para {action}. Nada foi gravado.',
+  'The text sent cannot be saved.': 'O texto enviado não pode ser salvo.',
+  'save the file': 'salvar o arquivo',
+  'No permission to {action}. Nothing was saved.': 'Sem permissão para {action}. Nada foi salvo.',
   'Could not {action} ({cause}). Nothing was saved.':
-    'Não foi possível {action} ({cause}). Nada foi gravado.',
+    'Não foi possível {action} ({cause}). Nada foi salvo.',
   'The project is not open. Rescan the projects.':
     'O projeto informado não está aberto. Releia os projetos.',
   'The file is in a folder this project does not read.':
@@ -1874,7 +2208,7 @@ export const ptBRServer: Pack = {
   'The app edits only Markdown documents (.md, .markdown and .mdc) and these JSON files: {names}.':
     'O aplicativo edita só documentos Markdown (.md, .markdown e .mdc) e estes arquivos JSON: {names}.',
   'The text is not valid JSON: line {line}, column {column}. Nothing was saved.':
-    'O texto não é JSON válido: linha {line}, coluna {column}. Nada foi gravado.',
+    'O texto não é JSON válido: linha {line}, coluna {column}. Nada foi salvo.',
   'The base hash sent is invalid.': 'O hash de base enviado é inválido.',
   'The text sent must be text with \\n line breaks and without a null byte.':
     'O texto enviado precisa ser texto com quebras \\n e sem byte nulo.',
@@ -1901,14 +2235,14 @@ export const ptBRServer: Pack = {
   'The text sent starts with a BOM (U+FEFF); the text always goes without it, and the BOM of the file is the one on disk.':
     'O texto enviado começa com um BOM (U+FEFF); o texto vai sempre sem ele, e o BOM do arquivo é o que está no disco.',
   'No write permission in the folder of the document. Nothing was saved.':
-    'Sem permissão de escrita na pasta do documento. Nada foi gravado.',
+    'Sem permissão de escrita na pasta do documento. Nada foi salvo.',
   'Could not confirm whether the file was replaced ({cause}). Read the file again before saving again. The temporary file of this save was named {temporary}; if it is still in the folder, it was not deleted.':
-    'Não foi possível confirmar se o arquivo foi trocado ({cause}). Releia o arquivo antes de gravar de novo. O temporário desta gravação se chamava {temporary}; se ele ainda estiver na pasta, não foi apagado.',
+    'Não foi possível confirmar se o arquivo foi trocado ({cause}). Releia o arquivo antes de salvar de novo. O temporário desta gravação se chamava {temporary}; se ele ainda estiver na pasta, não foi apagado.',
   '{refusal} The temporary file {temporary} was left in the folder of the document, with the new text; it can be deleted.':
     '{refusal} Sobrou na pasta do documento o arquivo temporário {temporary}, com o texto novo; ele pode ser apagado.',
   'keep the mode and the attributes of the file': 'manter o modo e os atributos do arquivo',
   'The system did not keep the mode or the extended attributes of the file. Nothing was saved.':
-    'O sistema não manteve o modo ou os atributos estendidos do arquivo. Nada foi gravado.',
+    'O sistema não manteve o modo ou os atributos estendidos do arquivo. Nada foi salvo.',
   'The folder of this project no longer exists at this path. Rescan the projects.':
     'A pasta deste projeto não existe mais neste caminho. Releia os projetos.',
   'This file belongs to the open project {root}, which does not have editing on; editing turned on in {outer} does not apply to a project opened inside it.':

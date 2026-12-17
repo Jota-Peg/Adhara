@@ -21,19 +21,19 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const TEXTS = {
   en: {
     'view-mode':
-      'Structure lists folders and files; Map draws the references between them; Context, what each harness loads.',
+      'Structure lists folders and files. On the Map, select a file card to focus on its links. Context shows what each agent loads.',
     tools:
-      'Trace: a path between two files. Audit: the observations. Changes: since the saved scan. Filters: files on the map.',
-    status: 'Summary: what the scan read (Scan) and the References.',
-    more: 'More: panels, theme, language, Quick tour and Help.',
+      'Trace: a path between two files. Audit: the observations. Compare scans: changes since the saved scan. Map filters: choose which files to show.',
+    status: 'Open Summary to see how many files Adhara read and how many references it found.',
+    more: 'Open More for panels, Quick tour and Help. Theme and language are also in the top bar.',
   },
   pt: {
     'view-mode':
-      'Estrutura lista pastas e arquivos; Mapa desenha as referências entre eles; Contexto, o que cada harness carrega.',
+      'A Estrutura lista pastas e arquivos. No Mapa, clique no cartão de um arquivo para focar nos links dele. O Contexto mostra o que cada agente carrega.',
     tools:
-      'Caminho: entre dois arquivos. Auditoria: as observações. Alterações: desde a leitura salva. Filtros: arquivos no mapa.',
-    status: 'Resumo: o que a leitura leu (Leitura) e as Referências.',
-    more: 'Mais: painéis, tema, idioma, Tour rápido e Ajuda.',
+      'Caminho: entre dois arquivos. Auditoria: as observações. Comparar leituras: o que mudou desde a leitura salva. Filtros do mapa: escolha quais arquivos mostrar.',
+    status: 'Abra o Resumo para ver quantos arquivos o Adhara leu e quantas referências encontrou.',
+    more: 'Abra Mais para ver os painéis, o Tour rápido e a Ajuda. Tema e idioma também ficam na barra superior.',
   },
 } as const;
 type Step = keyof (typeof TEXTS)['en'];
@@ -86,6 +86,7 @@ async function layout(page: Page) {
       step: tour.dataset.step,
       card: box(tour)!,
       anchor: box(anchor)!,
+      columns: box(document.querySelector('.structure-view .structure-columns')),
       cutout: box(document.querySelector('.tour-cutout')),
       width: innerWidth,
       height: innerHeight,
@@ -102,6 +103,10 @@ async function expectPlaced(page: Page, context: string) {
   const at = await layout(page);
   const where = `${context}, ${at.step}: ${JSON.stringify(at)}`;
   expect(crosses(at.card, at.anchor), where).toBe(false);
+  if (at.step === 'view-mode') {
+    if (at.columns && at.columns.bottom + 16 + at.card.bottom - at.card.top <= at.height)
+      expect(at.card.top, where).toBeGreaterThanOrEqual(at.columns.bottom);
+  }
   expect(at.cutout, where).not.toBeNull();
   expect(crosses(at.card, at.cutout!), where).toBe(false);
   expect(at.card.left, where).toBeGreaterThanOrEqual(0);
@@ -309,7 +314,7 @@ test('every name in bold on a card is a control of the window today: the tools, 
     const buttons = await page
       .locator('button:visible')
       .evaluateAll((list) =>
-        list.map((button) => button.textContent?.trim() || button.getAttribute('aria-label') || ''),
+        list.map((button) => button.getAttribute('aria-label') || button.textContent?.trim() || ''),
       );
     const controls = [...buttons, ...tabs, ...items].map((text) => text.replace(/\s+/g, ' '));
     for (const name of named)
@@ -509,6 +514,7 @@ test('in Portuguese and in both themes: the names of the card, its text readable
         control: top((control.left + control.right) / 2, (control.top + control.bottom) / 2),
         bar: top(bar.right - 4, (bar.top + bar.bottom) / 2),
         cutout: getComputedStyle(document.querySelector('.tour-cutout')!).backgroundColor,
+        ring: getComputedStyle(document.querySelector('.tour-cutout')!).boxShadow,
         shade: getComputedStyle(document.querySelector('.tour-shade:not(.tour-cutout)')!)
           .backgroundColor,
       };
@@ -518,6 +524,7 @@ test('in Portuguese and in both themes: the names of the card, its text readable
     expect(seen.control, theme).toBe('tour-shade tour-cutout');
     expect(seen.bar, theme).toBe('tour-shade');
     expect(seen.cutout, theme).toBe('rgba(0, 0, 0, 0)');
+    expect(seen.ring, theme).toContain('2px inset');
     expect(seen.shade, theme).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
     await close();
     await page.context().close();
@@ -826,7 +833,7 @@ test('while the tour is on the rest of the window is inert: Ctrl+K leaves the fo
   await close();
 });
 
-test('a step that left with its control comes back with it: More off the screen in a narrow window, and the window wide again', async ({
+test('More stays reachable on the second toolbar row and the step returns after a hidden control reappears', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('aae-tour', 'seen'));
@@ -836,6 +843,18 @@ test('a step that left with its control comes back with it: More off the screen 
   for (let step = 1; step < steps.length; step++) await primary(page).click();
   await onStep(page, steps, steps.length - 1);
   await page.setViewportSize({ width: 600, height: 360 });
+  await settle(page);
+  await expect(page.locator('[data-tour="more"]')).toBeInViewport({ ratio: 1 });
+  await onStep(page, steps, steps.length - 1);
+  await expectPlaced(page, 'compact toolbar');
+  await page.setViewportSize({ width: 480, height: 360 });
+  await expect(page.locator('[data-tour="more"]')).toBeInViewport({ ratio: 1 });
+  await onStep(page, steps, steps.length - 1);
+  // The location now wraps onto a separate row. Simulate a missing anchor independently of layout.
+  await page.addStyleTag({
+    content: '@media(max-width: 499px){[data-tour="more"]{display:none !important}}',
+  });
+  await expect(page.locator('[data-tour="more"]')).not.toBeInViewport();
   await expect(card(page)).not.toHaveAttribute('data-step', 'more');
   await expect(primary(page)).toBeFocused();
   await page.setViewportSize({ width: 1536, height: 960 });

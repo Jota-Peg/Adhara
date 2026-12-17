@@ -225,7 +225,12 @@ export async function fileFacts(page: Page) {
 
 export async function setAs(page: Page, which: 'A' | 'B') {
   await page.locator('.inspector .inspector-more').click();
-  await page.getByRole('menuitem', { name: `Definir como ${which}`, exact: true }).click();
+  await page
+    .getByRole('menuitem', {
+      name: which === 'A' ? 'Traçar a partir daqui' : 'Traçar até aqui',
+      exact: true,
+    })
+    .click();
 }
 
 export function writeTree(root: string, files: Record<string, string>) {

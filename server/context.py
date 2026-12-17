@@ -622,10 +622,12 @@ class _Session:
             file['reason'] = 'disabled'
             return 'unmet'
         if mode == 'always':
+            file['instructionMode'] = 'both'
             return 'met'
         found, present = self._family()
-        if present is False:
-            return 'met' if mode == 'fallback' else 'unknown'
+        if present is False and mode == 'fallback':
+            file['instructionMode'] = 'fallback'
+            return 'met'
         if present is None or mode is None:
             return 'unknown'
         file['maskedBy'] = self._nearest(found, file['folder'])
@@ -821,6 +823,8 @@ class _Session:
                  'rule': rule['id'], 'kind': kind(owner), 'origin': self._origin(file['path'], rule.get('anchor', '')), 'load': load,
                  'grade': 'inferred' if file.get('inferred') else rule['grade'], 'source': rule['source'],
                  'bytes': self._size(file), 'lines': node.get('lines') if node is not None and node['status'] == 'resolved' else None}
+        if file.get('instructionMode'):
+            entry['instructionMode'] = file['instructionMode']
         if states:
             entry['conditions'] = [{'code': code, 'state': state} for code, state in states]
         return entry

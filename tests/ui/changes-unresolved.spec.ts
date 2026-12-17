@@ -194,7 +194,7 @@ test('model extensions from a newer backend: unresolved-name issues, skill-relat
   await page.goto('/');
   await enterProject(page);
   await page.locator('.explorer').getByTitle(entry, { exact: true }).click();
-  await page.getByRole('button', { name: 'Relações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Relações', exact: true }).click();
   const outgoing = page.locator('.relation-list').first();
   await expect(
     outgoing
@@ -273,11 +273,11 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+  await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
   await expect(page.locator('.changes-times')).toContainText('Leitura salva:');
   await expect(page.locator('.changes-times')).toContainText('Leitura atual:');
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
-  await expect(page.locator('.changes-origin')).toHaveText('desta sessão');
+  await expect(page.locator('.changes-origin')).toHaveText('automática');
   await expect(page.locator('.changes-origin')).not.toHaveAttribute('title', /.*/);
   await expect(page.locator('.changes-origin.unsaved')).toHaveCount(0);
   await expect(page.locator('.changes-content')).not.toContainText('reiniciar');
@@ -286,7 +286,7 @@ test('changes: a link swapped outside the interface is exactly one relation adde
     referenceSaved: true,
   });
   await expect(page.getByRole('button', { name: 'Salvar a leitura atual' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Alterações', exact: true }).click();
+  await page.getByRole('button', { name: 'Comparar leituras', exact: true }).click();
 
   const agents = join(root, 'AGENTS.md');
   const text = readFileSync(agents, 'utf8');
@@ -302,10 +302,10 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await expect(page.locator('.bar-notices')).toHaveCount(0);
   const changesTool = page
     .locator('.dock-tools')
-    .getByRole('button', { name: 'Alterações', exact: true });
+    .getByRole('button', { name: 'Comparar leituras', exact: true });
   await expect(changesTool).toHaveAttribute(
-    'title',
-    /^1 relação adicionada · 1 relação removida · .* desde a leitura salva$/,
+    'data-action-hint',
+    /^Comparar leituras · .*1 relação adicionada · 1 relação removida · .* desde a leitura salva$/,
   );
   await page
     .locator('.app-footer')
@@ -336,8 +336,8 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   );
   expect(comparison.new.length + comparison.resolved.length).toBe(1);
   await expect(
-    page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
-  ).toHaveText(String(3 + comparison.new.length + comparison.resolved.length));
+    page.getByRole('button', { name: 'Comparar leituras', exact: true }).locator('.dock-count'),
+  ).toHaveText('1');
   const observations = page.locator('.changes-section[aria-label="Observações"] .change-row');
   await expect(observations).toHaveCount(comparison.new.length + comparison.resolved.length);
   await expect(observations.first()).toContainText('honeypot/irrelevante.md');
@@ -389,7 +389,7 @@ test('changes: a link swapped outside the interface is exactly one relation adde
   await expect(page.locator('.changes-empty')).toHaveText('Nenhuma alteração.');
   await expect(page.locator('.tool-panel')).not.toContainText(/Leitura de .+ salva\./);
   await expect(
-    page.getByRole('button', { name: 'Alterações', exact: true }).locator('.dock-count'),
+    page.getByRole('button', { name: 'Comparar leituras', exact: true }).locator('.dock-count'),
   ).toHaveCount(0);
   const adopted = (await workspace()).delta;
   expect(adopted.reference.at).toBe(adopted.current.at);

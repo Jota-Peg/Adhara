@@ -94,9 +94,9 @@ async function state(call: (operation: string) => Promise<any>) {
 const homeList = (page: Page) => page.getByRole('region', { name: 'Projetos' });
 const row = (page: Page, path: string) => page.locator(`.home-row[data-project="${path}"]`);
 const forgetButton = (scope: Page | Locator, name: string) =>
-  scope.getByRole('button', { name: `Excluir o projeto ${name} do aplicativo…`, exact: true });
+  scope.getByRole('button', { name: `Remover o projeto ${name} do aplicativo…`, exact: true });
 const confirmation = (page: Page, name: string) =>
-  page.getByRole('dialog', { name: `Excluir ${name} do aplicativo?`, exact: true });
+  page.getByRole('dialog', { name: `Remover ${name} do aplicativo?`, exact: true });
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 
 test.beforeEach(async ({ page }) => {
@@ -150,6 +150,11 @@ test('Home is the list of projects: open ones with their numbers, then the saved
     /Abrir na Auditoria$/,
   );
   await expect(row(page, paths.outro).locator('.observation-marker')).toHaveCount(0);
+  await expect(row(page, paths.outro).locator('.home-clear')).toHaveAttribute(
+    'title',
+    'Sem problemas ou avisos',
+  );
+  await expect(row(page, paths.loja).locator('.home-clear')).toHaveCount(0);
   await expect(homeList(page).locator('.home-group')).toHaveText('Salvos e fechados');
   await expect(page.locator('.home-row.is-closed .structure-open > span')).toHaveText([
     'fechado',
@@ -358,14 +363,14 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   const places = async () => [
     await box(dialog),
     await box(dialog.getByRole('button', { name: 'Cancelar' })),
-    await box(dialog.getByRole('button', { name: 'Excluir projeto' })),
+    await box(dialog.getByRole('button', { name: 'Remover projeto' })),
   ];
   const unchecked = await places();
   await option.check();
   await expect(consequence).toHaveText('As 2 anotações são apagadas agora. Não há como recuperar.');
   expect(await places()).toEqual(unchecked);
   await option.uncheck();
-  await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
+  await dialog.getByRole('button', { name: 'Remover projeto' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(row(page, paths.loja)).toHaveCount(0);
   let now = await state(call);
@@ -377,7 +382,7 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   await expect(row(page, paths.loja)).toBeVisible();
   await forgetButton(row(page, paths.loja), 'loja').click();
   await option.check();
-  await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
+  await dialog.getByRole('button', { name: 'Remover projeto' }).click();
   await expect(dialog).toHaveCount(0);
   now = await state(call);
   expect(now.saved).not.toContain(paths.loja);
@@ -388,7 +393,7 @@ test('forget from Home: the dialog of the app says what goes and what stays, Can
   await expect(confirmation(page, 'outro')).toBeVisible();
   await expect(confirmation(page, 'outro').getByRole('checkbox')).toHaveCount(0);
   await expect(confirmation(page, 'outro').locator('.confirm-consequence')).toHaveCount(0);
-  await confirmation(page, 'outro').getByRole('button', { name: 'Excluir projeto' }).click();
+  await confirmation(page, 'outro').getByRole('button', { name: 'Remover projeto' }).click();
   await expect(row(page, paths.outro)).toHaveCount(0);
   expect(disk(paths.base)).toEqual(before);
   expect(errors).toEqual([]);
@@ -417,7 +422,7 @@ test('forget, the same dialog everywhere: Abrir projeto and its confirmation, no
   await expect(dialog).toHaveCount(0);
   await expect(cases).toBeVisible();
   await forgetButton(cases, 'fechado').click();
-  await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
+  await dialog.getByRole('button', { name: 'Remover projeto' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(cases.locator('.saved-case')).toHaveCount(1);
   expect((await state(call)).saved).toEqual([paths.loja]);
@@ -465,7 +470,7 @@ test('the view of a project has no window controls: another project chosen in th
   };
   const read = await footer();
   const model = await call('workspace');
-  await page.getByRole('button', { name: 'Voltar ao projeto outro', exact: true }).click();
+  await page.getByRole('button', { name: 'Ir para o projeto outro', exact: true }).click();
   await expect(pane(paths.outro)).toBeVisible();
   await expect(pane(paths.loja)).toHaveCount(0);
   expect(await footer()).toEqual(read);
@@ -475,7 +480,7 @@ test('the view of a project has no window controls: another project chosen in th
   expect(after.issues.map((issue: { id: string }) => issue.id)).toEqual(
     model.issues.map((issue: { id: string }) => issue.id),
   );
-  await page.getByRole('button', { name: 'Voltar ao projeto loja', exact: true }).click();
+  await page.getByRole('button', { name: 'Ir para o projeto loja', exact: true }).click();
   await expect(pane(paths.loja)).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await state(call)).roots).toEqual([paths.loja, paths.outro]);
@@ -518,14 +523,14 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   const call = await only(page, [paths.loja, paths.pagamentos, paths.outro]);
   await page.goto('/');
   await forgetButton(row(page, paths.loja), 'loja').click();
-  await confirmation(page, 'loja').getByRole('button', { name: 'Excluir projeto' }).click();
+  await confirmation(page, 'loja').getByRole('button', { name: 'Remover projeto' }).click();
   await expect(row(page, paths.loja)).toHaveCount(0);
   await expect(row(page, paths.pagamentos)).toBeVisible();
   expect((await state(call)).roots).toEqual([paths.pagamentos, paths.outro]);
   await call('open', { path: paths.loja });
   await page.reload();
   await forgetButton(row(page, paths.pagamentos), 'pagamentos').click();
-  await confirmation(page, 'pagamentos').getByRole('button', { name: 'Excluir projeto' }).click();
+  await confirmation(page, 'pagamentos').getByRole('button', { name: 'Remover projeto' }).click();
   await expect(row(page, paths.pagamentos)).toHaveCount(0);
   await expect(row(page, paths.loja)).toBeVisible();
   await call('open', { path: paths.sem });
@@ -548,7 +553,7 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   const cases = page.getByRole('dialog', { name: 'Abrir projeto' });
   await runProjectsAction(page, 'Abrir projeto');
   await forgetButton(cases, 'loja').click();
-  await confirmation(page, 'loja').getByRole('button', { name: 'Excluir projeto' }).click();
+  await confirmation(page, 'loja').getByRole('button', { name: 'Remover projeto' }).click();
   await expect(confirmation(page, 'loja')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(cases).toHaveCount(0);
@@ -561,14 +566,14 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await page.getByRole('button', { name: 'Fechar vista Cita a loja', exact: true }).click();
   await page
     .locator('.dock-tools')
-    .getByRole('button', { name: 'Alterações', exact: true })
+    .getByRole('button', { name: 'Comparar leituras', exact: true })
     .click();
   const changes = page.locator('.tool-panel.tool-changes');
   await expect(changes).toBeVisible();
   await runProjectsAction(page, 'Abrir projeto');
   await forgetButton(cases, 'sem-instrucoes').click();
   await confirmation(page, 'sem-instrucoes')
-    .getByRole('button', { name: 'Excluir projeto' })
+    .getByRole('button', { name: 'Remover projeto' })
     .click();
   await expect(confirmation(page, 'sem-instrucoes')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -579,7 +584,7 @@ test('forget the last project, a parent or a nested one, with a traced path, a s
   await expect(changes).not.toContainText(paths.loja);
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await forgetButton(row(page, paths.outro), 'outro').click();
-  await confirmation(page, 'outro').getByRole('button', { name: 'Excluir projeto' }).click();
+  await confirmation(page, 'outro').getByRole('button', { name: 'Remover projeto' }).click();
   await expect(page.locator('.welcome-actions button.primary')).toHaveText('Adicionar pasta');
   await expect(homeList(page)).toHaveCount(0);
   await expect(page.locator('.error-banner')).toHaveCount(0);
@@ -596,18 +601,18 @@ test('switch to another project and back, read again, forget it from Home: the v
   await page.goto('/');
   await row(page, paths.loja).click();
   const pane = (path: string) => page.locator(`.map-workspace > .scope-pane[data-scope="${path}"]`);
-  await page.getByRole('button', { name: 'Voltar ao projeto outro', exact: true }).click();
+  await page.getByRole('button', { name: 'Ir para o projeto outro', exact: true }).click();
   await expect(pane(paths.outro)).toBeVisible();
   await page.getByRole('button', { name: 'Reler projetos' }).click();
   await expect(page.getByRole('button', { name: 'Reler projetos' })).toBeEnabled();
   await expect(pane(paths.outro)).toBeVisible();
   expect((await state(call)).roots).toEqual([paths.loja, paths.outro]);
   await expectSummaryProjects(page, 2);
-  await page.getByRole('button', { name: 'Voltar ao projeto loja', exact: true }).click();
+  await page.getByRole('button', { name: 'Ir para o projeto loja', exact: true }).click();
   await expect(pane(paths.loja)).toBeVisible();
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await forgetButton(row(page, paths.outro), 'outro').click();
-  await confirmation(page, 'outro').getByRole('button', { name: 'Excluir projeto' }).click();
+  await confirmation(page, 'outro').getByRole('button', { name: 'Remover projeto' }).click();
   await expect(row(page, paths.outro)).toHaveCount(0);
   await page.getByRole('button', { name: 'Voltar seleção' }).click();
   await expect(pane(paths.loja)).toBeVisible();
@@ -626,7 +631,7 @@ test('a note draft not saved: the dialog says it is discarded, and it is', async
     .getByRole('region', { name: 'Estrutura de loja' })
     .locator('.structure-open', { hasText: 'AGENTS.md' })
     .click();
-  await page.getByRole('button', { name: 'Anotações' }).click();
+  await page.getByRole('tab', { name: 'Anotações' }).click();
   await page.getByLabel('Anotação do arquivo').fill('rascunho que não foi salvo');
   await expect(page.locator('.save-status')).toHaveText('Alterações não salvas');
   await page.getByRole('button', { name: 'Início', exact: true }).click();
@@ -638,7 +643,7 @@ test('a note draft not saved: the dialog says it is discarded, and it is', async
   await expect(
     dialog.getByRole('checkbox', { name: 'Apagar também a 1 anotação deste projeto' }),
   ).not.toBeChecked();
-  await dialog.getByRole('button', { name: 'Excluir projeto' }).click();
+  await dialog.getByRole('button', { name: 'Remover projeto' }).click();
   await expect(row(page, paths.loja)).toHaveCount(0);
   await runProjectsAction(page, 'Adicionar pasta');
   await page.getByRole('textbox', { name: 'Caminho da pasta' }).fill(paths.loja);
@@ -647,7 +652,7 @@ test('a note draft not saved: the dialog says it is discarded, and it is', async
     .getByRole('region', { name: 'Estrutura de loja' })
     .locator('.structure-open', { hasText: 'AGENTS.md' })
     .click();
-  await page.getByRole('button', { name: 'Anotações' }).click();
+  await page.getByRole('tab', { name: 'Anotações' }).click();
   await expect(page.getByLabel('Anotação do arquivo')).toHaveValue('');
   await expect(page.locator('.save-status')).toHaveText('');
   expect((await call('workspace')).notes[join(paths.loja, 'docs/guia.md')]).toBe('nota salva');
@@ -702,11 +707,11 @@ test('after forgetting, a restart of the server does not bring the project back;
     await call('note', { node: join(paths.outro, 'CLAUDE.md'), body: 'vai' });
     await page.goto(server.url);
     await forgetButton(row(page, paths.loja), 'loja').click();
-    await confirmation(page, 'loja').getByRole('button', { name: 'Excluir projeto' }).click();
+    await confirmation(page, 'loja').getByRole('button', { name: 'Remover projeto' }).click();
     await expect(row(page, paths.loja)).toHaveCount(0);
     await forgetButton(row(page, paths.outro), 'outro').click();
     await confirmation(page, 'outro').getByRole('checkbox').check();
-    await confirmation(page, 'outro').getByRole('button', { name: 'Excluir projeto' }).click();
+    await confirmation(page, 'outro').getByRole('button', { name: 'Remover projeto' }).click();
     await expect(page.locator('.welcome-actions button.primary')).toBeVisible();
     await stopServer(server.child);
     server = await startServer(stateDir);

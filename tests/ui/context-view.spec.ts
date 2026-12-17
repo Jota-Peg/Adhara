@@ -209,9 +209,17 @@ test('Claude Code at the root: the start in order with the cut of MEMORY.md and 
   expect(indents[4]).toBeGreaterThan(indents[3]);
   await expect(section(page, 'start').locator('.context-total')).toHaveText(/^at least \d/);
   const hookRow = row(page, 'start', 'scripts/context.sh');
+  await expect(section(page, 'start').locator('.context-number').first()).toHaveAttribute(
+    'title',
+    /loading order/,
+  );
+  await expect(section(page, 'start').locator('.context-size').first()).toHaveAttribute(
+    'title',
+    /bytes/,
+  );
   await expect(hookRow.locator('.context-size')).toHaveText('');
   await expect(hookRow.locator('.context-seg')).toHaveCount(0);
-  await expect(page.locator('.context-bar')).toHaveText(
+  await expect(page.locator('.context-tabs')).toHaveText(
     'Claude CodeCodexCursorAntigravityAGENTS.md convention',
   );
   await expect(harness(page, 'Claude Code')).not.toHaveClass(/is-conditional/);
@@ -549,13 +557,17 @@ test('does not enter: the files of another convention are one row per convention
   ).toHaveText('não é lido automaticamente');
 });
 
-test('the inspector names no session inside the view; outside it, in its “…”, the tabs whose table names the file', async ({
+test('the Relations tab names the applicable conventions only outside the Context view', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1512, height: 671 });
   await open(page);
-  const conventions = async () =>
-    (await fileFacts(page)).filter((fact) => fact.startsWith('Conventions'));
+  const conventions = async () => {
+    await page.getByRole('tab', { name: 'Relations', exact: true }).click();
+    const labels = await page.locator('.inspector .relation-conventions').allTextContents();
+    await page.getByRole('tab', { name: 'File', exact: true }).click();
+    return labels;
+  };
   await row(page, 'start', 'docs/conventions.md').click();
   await expect(inspectorPath(page)).toHaveAttribute(
     'title',
@@ -628,6 +640,10 @@ test('the sections open by default, and stay as left when the view is left and e
   await expect(empty.locator('button')).toHaveCount(0);
   await expect(empty.locator('.context-chevron')).toHaveCount(0);
   await expect(empty.locator('.context-title')).toHaveText('Description only');
+  const label = await empty.locator('.context-title').boundingBox();
+  const detail = await empty.locator('.context-total').boundingBox();
+  expect(detail!.y).toBeCloseTo(label!.y, 0);
+  expect(detail!.x).toBeGreaterThan(label!.x);
   await expect(empty.locator('.context-title')).toHaveCSS('font-weight', '400');
   expect(await readable(empty.locator('.context-title'))).toBeGreaterThanOrEqual(4.5);
   await title('start').click();
@@ -682,7 +698,7 @@ test("a base's files are not the project's: the map groups them under the base's
   const options = await classes.allTextContents();
   expect(options.some((text) => text.startsWith('Memory'))).toBe(false);
   for (const text of options) expect(text).not.toMatch(/ · 0$/);
-  await page.getByRole('button', { name: 'Changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Compare scans', exact: true }).click();
   await expect(page.locator('.changes-empty')).toHaveText('No changes.');
   await page.goto(`${server.url}/?lang=en`);
   await expect(
@@ -709,6 +725,15 @@ test('the small window, in Portuguese and in both themes: the rows, the cut in t
       expect(await readable(locator), theme).toBeGreaterThanOrEqual(4.5);
     await capture(page, `small-${theme}.png`);
     await memoryRow.click();
+    const convention = harness(page, 'Convenção do AGENTS.md');
+    await expect(convention).toBeInViewport({ ratio: 1 });
+    await expect(convention.locator('span')).toBeHidden();
+    await expect
+      .poll(() => convention.evaluate((tab) => getComputedStyle(tab, '::after').content))
+      .toBe('"Convenção AGENTS.md"');
+    await expect
+      .poll(() => convention.evaluate((tab) => tab.scrollWidth <= tab.clientWidth))
+      .toBe(true);
     const cut = page.locator('.inspector .source-cut');
     await expect(cut).toHaveText('Linhas 201 a 250: não entram');
     await expect(cut).toBeInViewport();
@@ -815,6 +840,33 @@ test('the small window: the ceiling and the cut fit or give way with their whole
   }
 });
 
+test('linked folders leave the project tree visible and keep the choice for each window height', async ({
+  page,
+}) => {
+  const desktop = { width: 1512, height: 806 };
+  const split = { width: 1512, height: 396 };
+  await page.setViewportSize(desktop);
+  await open(page);
+  const heading = linked(page).locator('.linked-heading');
+  const list = linked(page).locator('.linked-list');
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+  await expect(list).toBeVisible();
+  await page.setViewportSize(split);
+  await expect(heading).toHaveAttribute('aria-expanded', 'false');
+  await expect(list).toBeHidden();
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await heading.click();
+  await expect(list).toBeVisible();
+  await page.setViewportSize(desktop);
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+  await heading.click();
+  await expect(list).toBeHidden();
+  await page.setViewportSize(split);
+  await expect(list).toBeVisible();
+  await page.setViewportSize(desktop);
+  await expect(list).toBeHidden();
+});
+
 test('the linked roots: no row shows above their heading while the group scrolls', async ({
   page,
 }) => {
@@ -851,7 +903,7 @@ test('the linked roots: each base with the files the harness reads, opened in th
     'User · Cursor',
   ]);
   await group.getByRole('button', { name: 'Expand folder Memory · Claude Code' }).click();
-  await expect(group.locator('.tree-file-row')).toHaveText(['debug.md', 'MEMORY.md', 'old.md']);
+  await expect(group.locator('.tree-file-row')).toHaveText(['MEMORY.md', 'debug.md', 'old.md']);
   await group.locator('.tree-file-row', { hasText: 'MEMORY.md' }).click();
   await expect(inspectorPath(page)).toHaveAttribute('title', join(memory, 'MEMORY.md'));
   await expect(page.locator('.context-view')).toBeVisible();
@@ -859,7 +911,7 @@ test('the linked roots: each base with the files the harness reads, opened in th
 
   await page.locator('.inspector .edit-button').click();
   const memoryDialog = page.getByRole('dialog', {
-    name: 'Allow the app to save the documents of Memory · Claude Code?',
+    name: 'Allow editing in Memory · Claude Code?',
   });
   await expect(memoryDialog.locator('code.edit-dialog-path')).toHaveText(memory);
   await expect(memoryDialog).not.toContainText('credentials');
@@ -918,7 +970,7 @@ test('the linked roots: each base with the files the harness reads, opened in th
   await group.locator('.tree-file-row', { hasText: 'settings.json' }).click();
   await page.locator('.inspector .edit-button').click();
   const userDialog = page.getByRole('dialog', {
-    name: 'Allow the app to save the documents of User · Claude Code, Cursor?',
+    name: 'Allow editing in User · Claude Code, Cursor?',
   });
   await expect(userDialog.locator('code.edit-dialog-path')).toHaveText(join(home, '.claude'));
   await expect(userDialog).toContainText(

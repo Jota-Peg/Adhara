@@ -11,7 +11,14 @@ export type DiffLine = {
   after?: number;
 };
 
-export type Diff = { lines: DiffLine[]; added: number; removed: number; replaced: boolean };
+export type Diff = {
+  lines: DiffLine[];
+  added: number;
+  removed: number;
+  replaced: boolean;
+  finalNewline?: 'added' | 'removed';
+  cursorLine?: number;
+};
 
 type Step = 'same' | 'added' | 'removed';
 // Myers (1986). Bound the edit distance to cap the cost of comparing unrelated files.
@@ -68,9 +75,20 @@ function script(rounds: Int32Array[], last: number, n: number, m: number) {
   return steps.reverse();
 }
 
+// A final newline ends the last line. The editor keeps one more cursor position.
+export function documentLineCount(rows: readonly string[]) {
+  return rows.at(-1) === '' ? rows.length - 1 : rows.length;
+}
+
+export function documentLines(text: string) {
+  const rows = text.split('\n');
+  rows.length = documentLineCount(rows);
+  return rows;
+}
+
 export function diffLines(before: string, after: string, budget = DIFF_BUDGET): Diff {
-  const a = before.split('\n'),
-    b = after.split('\n');
+  const a = documentLines(before),
+    b = documentLines(after);
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let endA = a.length,
@@ -124,6 +142,13 @@ export function diffLines(before: string, after: string, budget = DIFF_BUDGET): 
     added: middle.filter((line) => line.kind === 'added').length,
     removed: middle.filter((line) => line.kind === 'removed').length,
     replaced: replaced && endA > start && endB > start,
+    cursorLine: !after || after.endsWith('\n') ? b.length + 1 : undefined,
+    finalNewline:
+      !before || !after || before.endsWith('\n') === after.endsWith('\n')
+        ? undefined
+        : after.endsWith('\n')
+          ? 'added'
+          : 'removed',
   };
 }
 
@@ -178,6 +203,8 @@ export function markRows(diff: Diff): MarkRow[] {
     for (const each of added.slice(pairs))
       rows.push({ kind: 'added', text: each.text, line: each.after! });
   }
+  // Keep the caret row aligned with the textarea without counting it as an edit.
+  if (diff.cursorLine) rows.push({ kind: 'same', text: '', line: diff.cursorLine });
   return rows;
 }
 
@@ -220,7 +247,12 @@ export function lineColumn(text: string, offset: number) {
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function targetRanges(text: string, target: string, syntax = ''): [number, number][] {
+export function targetRanges(
+  text: string,
+  target: string,
+  syntax = '',
+  exactSyntax = false,
+): [number, number][] {
   if (!target || syntax === 'declared' || syntax === 'scope') return [];
   const around: Record<string, [string, string]> = {
     markdown: [String.raw`\]\(\s*<?`, String.raw`(?=>|\)|\s)`],
@@ -234,7 +266,24 @@ export function targetRanges(text: string, target: string, syntax = ''): [number
       return [start, start + target.length] as [number, number];
     });
   const placed = around[syntax] ? find(around[syntax]) : [];
-  return placed.length ? placed : find(['', '']);
+  return placed.length || exactSyntax ? placed : find(['', '']);
+}
+
+// Mark only destinations in the scanned link syntax, never plain mentions of the same name.
+export function brokenTargets(issues: readonly Issue[], path: string, title: string) {
+  const byLine = new Map<number, Issue[]>();
+  for (const issue of issues) {
+    if (issue.code !== 'broken' || !issue.line || !issue.target || issue.node !== path) continue;
+    const items = byLine.get(issue.line) ?? [];
+    items.push(issue);
+    byLine.set(issue.line, items);
+  }
+  return (number: number, text: string) => {
+    const ranges = byLine
+      .get(number)
+      ?.flatMap((issue) => targetRanges(text, issue.target!, issue.syntax, true));
+    return ranges?.length ? { ranges, title } : undefined;
+  };
 }
 
 export function placeAt(text: string, line: number, target = '', syntax = '') {

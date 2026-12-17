@@ -1,4 +1,13 @@
-import { Bot, Braces, Brain, FileSymlink, FileText, ScrollText, Sparkles } from 'lucide-react';
+import {
+  Bot,
+  Braces,
+  Brain,
+  FileMinus,
+  FileSymlink,
+  FileText,
+  ScrollText,
+  Sparkles,
+} from 'lucide-react';
 import { useI18n } from './i18n';
 import type { Translator } from './i18n';
 import type { FileNode } from './types';
@@ -28,6 +37,17 @@ const named = new Set<string>(['entry', 'memory', 'skill', 'agent', 'manifest'])
 export const classOf = (node: FileNode): FileClass =>
   named.has(node.kind) ? (node.kind as FileClass) : 'other';
 export const filterActive = (filter: ClassFilter) => filter.only !== null || filter.observed;
+
+export function DeletedFile({ name }: { name: string }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <FileMinus size={15} aria-hidden />
+      <del dir="ltr">{name}</del>
+      <small>{t('Deleted')}</small>
+    </>
+  );
+}
 
 export function ClassIcon({ node, size = 14 }: { node: FileNode; size?: number }) {
   const { t } = useI18n();

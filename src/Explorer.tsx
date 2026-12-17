@@ -25,11 +25,14 @@ import {
   FolderOpen,
   GripVertical,
   MoreHorizontal,
+  PanelRight,
   Search,
+  ShieldCheck,
   X,
   Layers,
   NotebookPen,
 } from 'lucide-react';
+import type { GitFileStatus } from './itemDecorations';
 import type { FileNode, Issue, Model, Root } from './types';
 import {
   isCountedFile,
@@ -42,12 +45,33 @@ import {
 } from './types';
 import LinkedRoots from './LinkedRoots';
 import { ItemDecorationsContext } from './itemDecorations';
-import { ClassIcon, classKeys, classLabel, classOf } from './fileClasses';
+import { ClassIcon, classKeys, classLabel, classOf, DeletedFile } from './fileClasses';
 import type { ClassFilter } from './fileClasses';
 import { nodeIndex, projectOf, showsMarker } from './observations';
 import { useI18n } from './i18n';
 
 const SEARCH_LIMIT = 150;
+
+function searchKey(text: string) {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+// Keep path matches first, even if many documents have the same heading.
+function searchFiles(nodes: FileNode[], query: string) {
+  const paths: FileNode[] = [];
+  const headings: FileNode[] = [];
+  if (!query) return [];
+  for (const node of nodes) {
+    if (node.kind === 'directory') continue;
+    if (searchKey(node.path).includes(query) || searchKey(node.relative).includes(query))
+      paths.push(node);
+    else if (node.title && searchKey(node.title).includes(query)) headings.push(node);
+  }
+  return paths.concat(headings);
+}
 
 function objectGroups(model: Model) {
   if (model.roots.length < 2) return [{ root: null, objects: model.objects }];
@@ -66,23 +90,38 @@ const TreeRow = memo(function TreeRow({
   depth,
   open,
   current,
+  inspect,
   note,
+  unsaved,
+  savedHere,
+  git,
   marker,
   toggle,
   choose,
+  contextMenu,
 }: {
   node: FileNode;
   depth: number;
   open: boolean;
   current: boolean;
+  inspect?: () => void;
   note: boolean;
+  unsaved?: boolean;
+  savedHere?: boolean;
+  git?: GitFileStatus;
   marker?: (node: FileNode) => ReactNode;
   toggle: (path: string) => void;
   choose: (node: FileNode) => void;
+  contextMenu: (id: string, trigger: HTMLButtonElement, x: number, y: number) => void;
 }) {
   const { t } = useI18n();
   const isDir = node.kind === 'directory';
   const mark = marker?.(node);
+  const saveStatus = unsaved
+    ? t('Unsaved draft in this window')
+    : savedHere
+      ? t('Edited and saved in this window. Open Git to check pending changes.')
+      : undefined;
   return (
     <div
       className={
@@ -108,18 +147,65 @@ const TreeRow = memo(function TreeRow({
       )}
       <button
         title={node.path}
+        aria-label={git && !unsaved ? `${node.name}, ${git.label}` : undefined}
+        aria-description={unsaved ? saveStatus : (git?.description ?? saveStatus)}
         aria-expanded={isDir ? open : undefined}
         aria-current={current ? 'true' : undefined}
         className={`tree-item ${current ? 'selected' : ''} ${node.kind === 'entry' ? 'entry' : ''}`}
         style={{ paddingLeft: isDir ? 3 : 12 + depth * 14 }}
         onClick={() => choose(node)}
+        onContextMenu={
+          isDir
+            ? undefined
+            : (event) => {
+                event.preventDefault();
+                contextMenu(node.id, event.currentTarget, event.clientX, event.clientY);
+              }
+        }
       >
         {!isDir && <span className="tree-spacer" />}
         {isDir ? open ? <FolderOpen size={15} /> : <Folder size={15} /> : <ClassIcon node={node} />}
         <span>{node.name}</span>
+        {unsaved ? (
+          <i aria-hidden className="draft-dot" title={saveStatus} />
+        ) : git ? (
+          <small className="git-file-status" aria-hidden title={git.description}>
+            {git.label}
+          </small>
+        ) : (
+          savedHere && (
+            <small aria-hidden className="tree-saved" title={saveStatus}>
+              {t('Saved')}
+            </small>
+          )
+        )}
         {note && <NotebookPen size={12} />}
       </button>
+      {inspect && (
+        <button
+          className="tree-inspect"
+          title={t('Open {name} in the inspector', { name: node.name })}
+          aria-label={t('Open {name} in the inspector', { name: node.name })}
+          onClick={inspect}
+        >
+          <PanelRight size={14} aria-hidden />
+        </button>
+      )}
       {mark && <span className="tree-marker">{mark}</span>}
+      {!isDir && (
+        <button
+          className="tree-actions"
+          aria-haspopup="menu"
+          aria-label={t('File actions for {name}', { name: node.name })}
+          title={t('File actions for {name}', { name: node.name })}
+          onClick={(event) => {
+            const { right, top } = event.currentTarget.getBoundingClientRect();
+            contextMenu(node.id, event.currentTarget, right + 4, top);
+          }}
+        >
+          <MoreHorizontal size={14} aria-hidden />
+        </button>
+      )}
     </div>
   );
 });
@@ -133,14 +219,17 @@ export default function Explorer({
   model,
   selected,
   select,
+  inspect,
   remove,
   reorder,
   search,
   setSearch,
   observations,
+  shortFilters,
   classFilter,
   setClassFilter,
   overview,
+  contextMenu,
   busy,
   hidden,
   leaving = false,
@@ -150,20 +239,23 @@ export default function Explorer({
   leaving?: boolean;
   onLeft?: () => void;
   overview: (path: string) => void;
+  contextMenu: (id: string, trigger: HTMLButtonElement, x: number, y: number) => void;
   busy: boolean;
   model: Model;
   selected: string;
   select: (id: string) => void;
+  inspect?: () => void;
   remove: (path: string) => void;
   reorder: (order: string[]) => Promise<void>;
   search: string;
   setSearch: (s: string) => void;
   observations: Map<string, Issue[]>;
+  shortFilters: boolean;
   classFilter: ClassFilter;
   setClassFilter: (filter: ClassFilter) => void;
 }) {
   const { t, plural, formatNumber } = useI18n();
-  const { marker, include } = useContext(ItemDecorationsContext);
+  const { marker, include, unsaved, savedFiles, git } = useContext(ItemDecorationsContext);
   const [collapsedRoots, setCollapsedRoots] = useState<Set<string>>(() => {
     try {
       const value: unknown = JSON.parse(localStorage.getItem('aae-collapsed-roots') || '[]');
@@ -243,6 +335,59 @@ export default function Explorer({
     moved: boolean;
   } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const selectedProject = projectOf(model.roots, selected)?.path;
+  // Reveal the current place on reopen or project switch, without following
+  // every file selection or moving keyboard focus.
+  useLayoutEffect(() => {
+    const tree = scrollRef.current;
+    if (hidden || leaving || !tree) return;
+    const current = tree.querySelector<HTMLElement>(
+      '.root-overview[aria-current], .tree-item[aria-current]',
+    );
+    if (!current) return;
+    const header = current.closest<HTMLElement>('[data-root-header]');
+    const row = (header ?? current).getBoundingClientRect();
+    const viewport = tree.getBoundingClientRect();
+    const list = current.closest('.project-list');
+    if (list && list.getBoundingClientRect().height <= tree.clientHeight) {
+      tree.scrollTop = 0;
+      return;
+    }
+    // Keep room below a project name for its first files.
+    const section = header?.parentElement;
+    const bottom = section
+      ? Math.min(section.getBoundingClientRect().bottom, row.bottom + 2 * row.height)
+      : row.bottom;
+    const pinned = current
+      .closest('.root-section')
+      ?.querySelector<HTMLElement>('[data-root-header]');
+    const sticky = pinned && getComputedStyle(pinned).position === 'sticky';
+    const inset = !header && sticky ? pinned.offsetHeight : 0;
+    if (row.top < viewport.top + inset || bottom > viewport.bottom)
+      tree.scrollTop +=
+        row.top - viewport.top - (header ? 0 : Math.max(inset, (viewport.height - row.height) / 2));
+    if (!sticky || !tree.scrollTop) return;
+    // At the end of the list, centering can leave a row half hidden under a sticky project name.
+    for (const title of tree.querySelectorAll<HTMLElement>('[data-root-header]')) {
+      const bounds = title.getBoundingClientRect();
+      if (bounds.top > viewport.top || bounds.bottom <= viewport.top) continue;
+      // Directory controls can be taller than file rows in a short window.
+      const rows = title.parentElement?.querySelectorAll(
+        '.tree-directory-row, .tree-file-row, .tree-deletion',
+      );
+      for (const item of rows ?? []) {
+        const rect = item.getBoundingClientRect();
+        if (rect.bottom <= bounds.bottom) continue;
+        const covered = bounds.bottom - rect.top;
+        if (covered > 0) {
+          const free = viewport.bottom - (header ?? current).getBoundingClientRect().bottom;
+          tree.scrollTop += free >= covered ? -covered : rect.height - covered;
+        }
+        break;
+      }
+      break;
+    }
+  }, [hidden, leaving, selectedProject]);
   const refocus = useRef('');
   useLayoutEffect(() => {
     const path = refocus.current;
@@ -406,8 +551,10 @@ export default function Explorer({
       showsMarker(observations.get(node.id) ?? []) &&
       (!classFilter.only || classOf(node) === classFilter.only),
   ).length;
+  const nodes = nodeIndex(model);
+  // Keep Git-only rows out of the inventory, search, counts and file actions.
   function tree(path: string, root: string, depth = 0): React.ReactNode {
-    return children
+    const rows = children
       .get(path)
       ?.filter((n) => n.roots.includes(root) && !outsideInventory.has(n.status) && shown(n))
       .map((n) => {
@@ -420,24 +567,52 @@ export default function Explorer({
               depth={depth}
               open={open}
               current={selected === n.id}
+              inspect={selected === n.id && !isDir ? inspect : undefined}
               note={!!model.notes[n.id]}
+              unsaved={unsaved?.has(n.path)}
+              savedHere={savedFiles?.has(n.path)}
+              git={git?.get(root)?.files.get(n.path)}
               marker={marker}
               toggle={toggle}
               choose={choose}
+              contextMenu={contextMenu}
             />
             {isDir && open && tree(n.path, root, depth + 1)}
           </div>
         );
       });
+    const removed = git?.get(root)?.deletions.get(path);
+    if (!removed) return rows;
+    return (
+      <>
+        {rows}
+        {removed.map((file) => (
+          <div
+            key={file}
+            className="tree-deletion"
+            title={file}
+            style={{ paddingLeft: 30 + depth * 14 }}
+          >
+            <DeletedFile name={file.slice(path.length + 1)} />
+          </div>
+        ))}
+      </>
+    );
   }
-  const nodes = nodeIndex(model);
-  const matches = search
-    ? model.nodes.filter(
-        (n) =>
-          n.kind !== 'directory' &&
-          (n.relative + n.path).toLowerCase().includes(search.toLowerCase()),
-      )
-    : [];
+  const query = searchKey(search);
+  const matches = useMemo(() => searchFiles(model.nodes, query), [model.nodes, query]);
+  function memoryOrigin(node: FileNode) {
+    const folder = node.listRoot && model.external?.find((dir) => dir.path === node.listRoot);
+    if (folder && folder.role === 'memory' && folder.harness.includes('claude-code')) {
+      const names = roots
+        .filter((root) => folder.linkedTo.includes(root.path))
+        .map((root) => root.name);
+      return names.length
+        ? t('Claude Code memory · {project}', { project: names.join(', ') })
+        : t('Claude Code memory');
+    }
+    return '';
+  }
   const hits = matches.filter(isFile),
     unresolved = matches.filter(isUnresolved);
   return (
@@ -458,7 +633,7 @@ export default function Explorer({
           autoCorrect="off"
           id="workspace-search"
           aria-label={t('Search files')}
-          placeholder={t('Search files…')}
+          placeholder={t('Name, path or title…')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
@@ -498,6 +673,12 @@ export default function Explorer({
       </div>
       {tab === 'files' && !search && model.roots.length > 0 && (
         <div className="class-filter" role="group" aria-label={t('Filter files by class')}>
+          {model.roots.length > 1 && (
+            <span className="explorer-scope">
+              {t('All projects')}
+              <span> · {plural(counted.length, '{count} file', '{count} files')}</span>
+            </span>
+          )}
           <select
             aria-label={t('File class')}
             value={classFilter.only ?? ''}
@@ -521,11 +702,21 @@ export default function Explorer({
           </select>
           <button
             className="class-observed"
+            title={t('With observations')}
+            aria-label={`${t('With observations')} · ${formatNumber(observed)}`}
             aria-pressed={classFilter.observed}
             disabled={!observed && !classFilter.observed}
             onClick={() => setClassFilter({ ...classFilter, observed: !classFilter.observed })}
           >
-            {t('With observations')} · <span>{formatNumber(observed)}</span>
+            {shortFilters && model.roots.length > 1 ? (
+              t('{count} obs.', { count: formatNumber(observed) })
+            ) : (
+              <>
+                <ShieldCheck size={14} aria-hidden />
+                <span className="observed-label">{t('With observations')} ·</span>{' '}
+                <span>{formatNumber(observed)}</span>
+              </>
+            )}
           </button>
         </div>
       )}
@@ -540,24 +731,47 @@ export default function Explorer({
                   : ''}
               </p>
               {!hits.length && <p className="empty-small">{t('No file matches the search.')}</p>}
-              {hits.slice(0, SEARCH_LIMIT).map((n) => (
-                <button
-                  key={n.id}
-                  className={selected === n.id ? 'selected' : ''}
-                  onClick={() => select(n.id)}
-                  title={n.path}
-                >
-                  <FileText size={14} />
-                  <span className="list-item-text">
-                    <span className="list-item-name">{n.name}</span>
-                    {n.relative !== n.name && (
-                      <small className="path-tail">
-                        <bdi>{n.relative}</bdi>
-                      </small>
+              {hits.slice(0, SEARCH_LIMIT).map((n) => {
+                const origin = memoryOrigin(n);
+                const heading = n.title && searchKey(n.title).includes(query) ? n.title : '';
+                return (
+                  <button
+                    key={n.id}
+                    className={selected === n.id ? 'selected' : ''}
+                    onClick={() => select(n.id)}
+                    title={n.path}
+                  >
+                    <FileText size={14} />
+                    {unsaved?.has(n.path) && (
+                      <i
+                        role="img"
+                        aria-label={t('Unsaved draft in this window')}
+                        className="draft-dot"
+                        title={t('Unsaved draft in this window')}
+                      />
                     )}
-                  </span>
-                </button>
-              ))}
+                    <span className="list-item-text">
+                      <span className="list-item-name">{n.name}</span>
+                      {heading && (
+                        <small className="search-heading" title={heading} dir="auto">
+                          {heading}
+                        </small>
+                      )}
+                      {origin ? (
+                        <small className="search-origin" title={origin}>
+                          {origin}
+                        </small>
+                      ) : (
+                        n.relative !== n.name && (
+                          <small className="path-tail">
+                            <bdi>{n.relative}</bdi>
+                          </small>
+                        )
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             {unresolved.length > 0 && (
               <details className="unresolved-group search-unresolved">
@@ -716,7 +930,7 @@ export default function Explorer({
                   </button>
                   <button
                     className="root-overview"
-                    aria-label={t('Back to project {name}', { name: root.name })}
+                    aria-label={t('Go to project {name}', { name: root.name })}
                     aria-current={selected === root.path ? 'true' : undefined}
                     onClick={() => overview(root.path)}
                   >

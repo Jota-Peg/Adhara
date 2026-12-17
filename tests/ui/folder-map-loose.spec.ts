@@ -233,7 +233,7 @@ test('"Todos | Com vínculo": hides the items without arrows without moving the 
   const root = loja();
   const map = await mapOf(page, root);
   const controls = map.locator('.map-controls');
-  const all = controls.getByRole('button', { name: 'Todos · 16', exact: true });
+  const all = controls.getByRole('button', { name: 'Todos · 16 cartões', exact: true });
   const linked = controls.getByRole('button', { name: 'Com vínculo · 4', exact: true });
   await expect(controls.locator(':scope > *').first()).toHaveClass('map-items');
   await expect(all).toHaveAttribute('aria-pressed', 'true');
@@ -273,13 +273,12 @@ test('"Todos | Com vínculo": hides the items without arrows without moving the 
     'true',
   );
   await expect(again.locator('.react-flow__node-file')).toHaveCount(4);
-  await again.getByRole('button', { name: 'Todos · 16', exact: true }).click();
+  await again.getByRole('button', { name: 'Todos · 16 cartões', exact: true }).click();
   await page.reload();
   const back = await showMap(page, root);
-  await expect(back.getByRole('button', { name: 'Todos · 16', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(
+    back.getByRole('button', { name: 'Todos · 16 cartões', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(back.locator('.react-flow__node-file')).toHaveCount(16);
 
   for (const [folder, cards] of [
@@ -292,9 +291,7 @@ test('"Todos | Com vínculo": hides the items without arrows without moving the 
     await expect(back.locator('.map-items')).toHaveCount(0);
     await expect(back.locator('.react-flow__node-file.folder-loose')).toHaveCount(0);
   }
-  await expect(back.locator('.folder-lane')).toHaveText(
-    'Nenhuma referência entre os itens desta pasta.',
-  );
+  await expect(back.locator('.folder-lane')).toHaveText('Sem links entre os itens.');
 });
 
 test('with "Com vínculo" chosen when the folder opens, "Todos" frames the map again when a card of the block would be out of the view, and moves nothing when the block is in view', async ({
@@ -307,7 +304,7 @@ test('with "Com vínculo" chosen when the folder opens, "Todos" frames the map a
   await page.evaluate(() => localStorage.setItem('aae-map-items', 'linked'));
   await page.reload();
   const map = await showMap(page, root);
-  const all = map.getByRole('button', { name: 'Todos · 16', exact: true });
+  const all = map.getByRole('button', { name: 'Todos · 16 cartões', exact: true });
   const linked = map.getByRole('button', { name: 'Com vínculo · 4', exact: true });
   await expect(linked).toHaveAttribute('aria-pressed', 'true');
   await expect(map.locator('.react-flow__node-file')).toHaveCount(4);
@@ -333,7 +330,7 @@ test('with "Com vínculo" chosen when the folder opens, "Todos" frames the map a
   await expect(page.locator('.breadcrumbs [aria-current="location"]')).toHaveText('.claude');
   await expect(map.locator('.react-flow__node-file')).toHaveCount(2);
   const before = await framed(map);
-  await map.getByRole('button', { name: 'Todos · 4', exact: true }).click();
+  await map.getByRole('button', { name: 'Todos · 4 cartões', exact: true }).click();
   await expect(map.locator('.react-flow__node-file')).toHaveCount(4);
   expect(await framed(map)).toBe(before);
   const small = await measure(map);
@@ -350,10 +347,9 @@ test('a drawing wider than the view: the block under it, from its first column, 
   await expect(map.locator('.react-flow__node-file')).toHaveCount(24);
   await expect(map.locator('.react-flow__node-file.folder-loose')).toHaveCount(10);
   await expect(map.locator('.map-notes')).toHaveText('12 itens além do limite de 24 cartões');
-  await expect(map.getByRole('button', { name: 'Todos · 36', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(
+    map.getByRole('button', { name: 'Todos · 37 cartões', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   const found = await measure(map);
   const rule = found.rule!;
   expect(rule.width).toBeGreaterThan(rule.height);
@@ -366,10 +362,10 @@ test('a drawing wider than the view: the block under it, from its first column, 
   expect(Math.min(...found.block.map((box) => box.rect.left))).toBeCloseTo(firstLeft, 0);
   expect(found.problems).toEqual([]);
   await page.screenshot({ path: test.info().outputPath('atlas-skills.png') });
-  await map.getByRole('button', { name: 'Com vínculo · 14', exact: true }).click();
+  await map.getByRole('button', { name: 'Com vínculo · 15', exact: true }).click();
   await expect(map.locator('.map-notes')).toHaveCount(0);
   await expect(map.locator('.react-flow__node-file')).toHaveCount(14);
-  await map.getByRole('button', { name: 'Todos · 36', exact: true }).click();
+  await map.getByRole('button', { name: 'Todos · 37 cartões', exact: true }).click();
 });
 
 test('a window of 749 × 396 and the light theme: the block under the drawing, the selector readable', async ({

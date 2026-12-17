@@ -25,12 +25,17 @@ test('dock: the bottom bar names its tools, and "Mais" (top bar) opens a menu th
   page.on('pageerror', (error) => errors.push(error.message));
   await openFixture(page);
   const dock = page.getByRole('navigation', { name: 'Ferramentas' });
-  await expect(dock.getByRole('button')).toHaveText([
+  const tools = dock.getByRole('button');
+  await expect(tools).toHaveCount(5);
+  for (const [index, name] of [
     'Caminho',
     'Auditoria',
-    'Alterações',
-    'Filtros',
-  ]);
+    'Comparar leituras',
+    'Sem Git',
+    'Filtros do mapa',
+  ].entries())
+    await expect(tools.nth(index)).toHaveAccessibleName(name);
+  await expect(dock.locator('.git-unavailable')).toHaveAttribute('aria-expanded', 'false');
   await expect(dock.getByRole('checkbox')).toHaveCount(0);
   const more = moreButton(page);
   await expect(more).toHaveAttribute('aria-haspopup', 'menu');
@@ -171,7 +176,7 @@ test('dock: a tool panel has no strip above its content; its × closes it from t
     await page.setViewportSize(size);
     for (const [tool, line, first] of [
       ['Auditoria', '.audit-summary', '.audit-levels'],
-      ['Alterações', '.changes-summary', '.changes-actions'],
+      ['Comparar leituras', '.changes-summary', '.changes-actions'],
       ['Caminho', '.trace-bar', '.trace-field'],
     ]) {
       await dock.getByRole('button', { name: tool, exact: true }).click();

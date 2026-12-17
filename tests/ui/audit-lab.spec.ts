@@ -87,7 +87,7 @@ test('fictional audit lab: real evidence, negative trace, ambiguous source and c
     await expect(page.locator('.highlight-line')).toContainText('[[');
     await page.screenshot({ path: test.info().outputPath('aurora-ambiguity.png') });
 
-    await page.getByRole('button', { name: 'Anotações', exact: true }).click();
+    await page.getByRole('tab', { name: 'Anotações', exact: true }).click();
     await page
       .getByLabel('Anotação do arquivo')
       .fill('Auditoria sintética: verificar ambiguidade.');

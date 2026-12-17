@@ -168,7 +168,7 @@ test('the keys of a JSON file: pairs, indent on Enter and Tab, Ctrl+Z step by st
     await expect(text).not.toBeFocused();
     await text.focus();
     await page.keyboard.press('Control+s');
-    await expect(outcome(page)).toContainText('Gravado');
+    await expect(outcome(page)).toContainText('Salvo');
     expect(readFileSync(join(root, 'hooks.json'), 'utf8')).toBe(await text.inputValue());
   } finally {
     await cleanup();
@@ -204,10 +204,10 @@ test('invalid JSON: its line number and place in the problem tone, the line and 
     await expect(status.locator('svg')).toHaveCount(0);
 
     await page.keyboard.press('Control+s');
-    await expect(status).toContainText('Não gravado · JSON inválido: linha 3, coluna 3');
+    await expect(status).toContainText('Não salvo · JSON inválido: linha 3, coluna 3');
     await expect(status.locator('.editor-status-text')).toHaveAttribute(
       'title',
-      'O texto não é JSON válido: linha 3, coluna 3. Nada foi gravado.',
+      'O texto não é JSON válido: linha 3, coluna 3. Nada foi salvo.',
     );
     expect(readFileSync(join(root, 'settings.json'), 'utf8')).toBe('{\n  "a": 1\n}\n');
 
@@ -218,16 +218,16 @@ test('invalid JSON: its line number and place in the problem tone, the line and 
     await expect(status).not.toContainText('JSON inválido');
     await expect(status.locator('.tone-problem')).toHaveCount(0);
     await page.keyboard.press('Control+s');
-    await expect(status).toContainText('Gravado');
+    await expect(status).toContainText('Salvo');
     expect(readFileSync(join(root, 'settings.json'), 'utf8')).toBe('{\n  "a": 1,\n  "b": 2\n}\n');
     await editorText(page, 'settings.json').fill('{"a": NaN}\n');
     await expect(status).toContainText('JSON inválido: linha 1, coluna 7');
     await page.keyboard.press('Control+s');
-    await expect(status).toContainText('Não gravado · JSON inválido: linha 1, coluna 7');
+    await expect(status).toContainText('Não salvo · JSON inválido: linha 1, coluna 7');
     await text.evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(0, 0));
     await page.keyboard.type(' ');
     await expect(status).toContainText('JSON inválido: linha 1, coluna 8');
-    await expect(status).not.toContainText('Não gravado');
+    await expect(status).not.toContainText('Não salvo');
     await text.fill('{\n  "a": 1,\n  "b": 2\n}\n');
     await expect(status).not.toContainText('JSON inválido');
   } finally {
@@ -250,7 +250,7 @@ test('never worse: a JSON file that was not strict JSON on disk is saved without
     await text.fill('{\n  // servers\n  "mcpServers": { "docs": {} },\n}\n');
     await expect(page.locator('.inspector .editor-code u.code-error')).toHaveCount(0);
     await page.keyboard.press('Control+s');
-    await expect(status).toContainText('Gravado');
+    await expect(status).toContainText('Salvo');
     expect(readFileSync(join(root, '.mcp.json'), 'utf8')).toBe(
       '{\n  // servers\n  "mcpServers": { "docs": {} },\n}\n',
     );

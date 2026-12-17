@@ -79,19 +79,19 @@ test('edit with a server of its own: the permission survives a reload and a rest
     await selectFile(page, join(root, 'doc.md'));
     await startEditing(page, 'doc.md');
     await editorText(page, 'doc.md').fill('# Doc\n\nDepois do reinício.\n');
-    await page.locator('.inspector').getByRole('button', { name: 'Anotações' }).click();
+    await page.locator('.inspector').getByRole('tab', { name: 'Anotações' }).click();
     await page.getByLabel('Anotação do arquivo').fill('Nota depois do reinício');
 
     await stopServer(server.child);
     server = await startServer(state, server.port);
     await page.getByRole('button', { name: 'Salvar anotação' }).click();
     await expect(page.locator('.note-editor .save-status')).toHaveText('');
-    await page.locator('.inspector').getByRole('button', { name: 'Arquivo', exact: true }).click();
+    await page.locator('.inspector').getByRole('tab', { name: 'Arquivo', exact: true }).click();
     await expect(editorText(page, 'doc.md')).toHaveValue('# Doc\n\nDepois do reinício.\n');
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
-    await expect(outcome(page)).toContainText('Gravado · +1 −1');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(outcome(page)).toContainText('Salvo · +1 −1');
     expect(readFileSync(join(root, 'doc.md'), 'utf8')).toBe('# Doc\n\nDepois do reinício.\n');
-    await expect(outcome(page).locator('.editor-status-text')).toHaveText('Gravado · +1 −1');
+    await expect(outcome(page).locator('.editor-status-text')).toHaveText('Salvo · +1 −1');
     await expect(outcome(page).locator('.tone-warning')).toHaveCount(0);
     await expect(outcome(page).locator('.editor-status-more')).toHaveCount(0);
     await expect(outcome(page)).not.toContainText('mudou de novo');
@@ -99,8 +99,8 @@ test('edit with a server of its own: the permission survives a reload and a rest
     server.child.kill('SIGKILL');
     await new Promise((resolve) => server.child.once('exit', resolve));
     server = await startServer(state, server.port);
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
-    await expect(outcome(page).locator('.editor-status-text')).toHaveText('Gravado · +1 −1');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(outcome(page).locator('.editor-status-text')).toHaveText('Salvo · +1 −1');
     await expect(outcome(page).locator('.tone-warning')).toHaveCount(0);
     await expect(outcome(page).locator('.editor-status-more')).toHaveCount(0);
     await expect(outcome(page)).not.toContainText('mudou de novo');
@@ -189,7 +189,7 @@ test('edit with a server of its own: a protected project refuses with the explan
     await selectFile(page, join(open, 'ligado.md'));
     await page.locator('.inspector .edit-button').click();
     await expect(refusal).toHaveText(
-      'O arquivo tem mais de um nome (link físico); gravar separaria os nomes.',
+      'O arquivo tem mais de um nome (link físico); salvar separaria os nomes.',
     );
     await selectFile(page, join(open, 'binario.md'));
     await page.locator('.inspector .edit-button').click();
@@ -203,7 +203,7 @@ test('edit with a server of its own: a protected project refuses with the explan
   }
 });
 
-test('edit with a server of its own: the server stopped when Gravar is clicked; the screen never says saved, the text stays, and when the server is back the window checks the disk by itself', async ({
+test('edit with a server of its own: the server stopped when Salvar is clicked; the screen never says saved, the text stays, and when the server is back the window checks the disk by itself', async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -221,21 +221,21 @@ test('edit with a server of its own: the server stopped when Gravar is clicked; 
     await startEditing(page, 'doc.md');
     await editorText(page, 'doc.md').fill('# Doc\n\nCom o servidor parado.\n');
     await stopServer(server.child);
-    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(outcome(page)).toContainText('Sem resposta do servidor');
     await expect(outcome(page).locator('.editor-status-text')).toHaveAttribute(
       'title',
       'Sem resposta do servidor. Seu texto continua nesta janela.',
     );
-    await expect(outcome(page)).not.toContainText('Gravado');
+    await expect(outcome(page)).not.toContainText('Salvo');
     await expect(editorText(page, 'doc.md')).toHaveValue('# Doc\n\nCom o servidor parado.\n');
     expect(readFileSync(join(root, 'doc.md'), 'utf8')).toBe('# Doc\n\nAntes.\n');
     server = await startServer(state, server.port);
-    await expect(outcome(page)).toContainText('Não gravado; o disco não mudou', {
+    await expect(outcome(page)).toContainText('Não salvo; o disco não mudou', {
       timeout: 15000,
     });
-    await outcome(page).getByRole('button', { name: 'Gravar' }).click();
-    await expect(outcome(page)).toContainText('Gravado · +1 −1');
+    await outcome(page).getByRole('button', { name: 'Salvar' }).click();
+    await expect(outcome(page)).toContainText('Salvo · +1 −1');
     expect(readFileSync(join(root, 'doc.md'), 'utf8')).toBe('# Doc\n\nCom o servidor parado.\n');
   } finally {
     await stopServer(server.child);
