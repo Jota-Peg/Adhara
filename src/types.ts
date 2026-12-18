@@ -441,7 +441,7 @@ export type CommitReceipt = {
   branch: string;
   message: string;
   files: { path: string; status: 'added' | 'modified' | 'deleted' }[];
-  // Verified by the server during the commit. null means a deletion.
+  // A null hash records a deletion.
   versions: Readonly<Record<string, string | null>>;
   remaining: number;
   remainingStaged?: string;

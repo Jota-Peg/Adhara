@@ -109,7 +109,6 @@ export function deltaCount(delta: Totals | null | undefined) {
   return documents + links + observations;
 }
 
-// Home can report one commit only when every changed file belongs to the same project.
 export function changedFileRoot({ files }: Delta) {
   const { changed, added, removed } = files;
   const root = (changed[0] ?? added[0] ?? removed[0])?.root;
@@ -122,8 +121,7 @@ export function committedFiles(model: Model, delta: Delta, lastCommit?: CommitRe
   const nodes = nodeIndex(model);
   const { files } = delta;
   const exists = (path: string) => nodes.get(path)?.status === 'resolved';
-  // A receipt describes the exact saved contents, not the live Git index.
-  // Only count rows we can verify against this scan.
+  // The receipt identifies saved versions independently of the current Git index.
   const recorded = new Set<string>();
   if (lastCommit) {
     for (const item of [...files.changed, ...files.added]) {

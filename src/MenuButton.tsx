@@ -129,7 +129,7 @@ export function ActionMenu({
     if (focus) trigger?.focus({ preventScroll: true });
   };
   useEffect(() => {
-    // The editor's overflow sometimes contains only facts. Escape still belongs to it.
+    // A menu with no actions still needs focus to handle Escape.
     (menu.current?.querySelector<HTMLElement>('[role="menuitem"]') ?? menu.current)?.focus();
     const away = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -257,7 +257,6 @@ export function ActionMenu({
   );
 }
 
-// One layer for controls in scrollable panels, toolbars and dialogs.
 export function ActionHint() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

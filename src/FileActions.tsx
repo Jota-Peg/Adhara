@@ -94,8 +94,7 @@ export function EditLinkButton({
   const { t } = useI18n();
   const source = issue.node && nodeIndex(model).get(issue.node);
   const limits = editLimits();
-  // The line number belongs to the last scan. A draft can have a different
-  // target at the same offset, so leave draft navigation to the inspector.
+  // A draft can have a different target at the scanned line.
   if (
     !source ||
     !issue.line ||
@@ -640,7 +639,6 @@ export function CommitDialog({
         setChanges(result);
         onReviewed(result.files);
         if (!scan && resume) {
-          // After a visit to a source line, never silently restore a selection on a changed tree.
           if (resume.revision === result.revision)
             setSelected(resume.selected.filter((path) => !editing.store.get(path)?.dirty));
         } else if (!scan)

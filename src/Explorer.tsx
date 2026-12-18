@@ -59,7 +59,6 @@ function searchKey(text: string) {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
-// Keep path matches first, even if many documents have the same heading.
 function searchFiles(nodes: FileNode[], query: string) {
   const paths: FileNode[] = [];
   const headings: FileNode[] = [];
@@ -336,8 +335,7 @@ export default function Explorer({
   } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const selectedProject = projectOf(model.roots, selected)?.path;
-  // Reveal the current place on reopen or project switch, without following
-  // every file selection or moving keyboard focus.
+  // Following every selection would disrupt manual scrolling.
   useLayoutEffect(() => {
     const tree = scrollRef.current;
     if (hidden || leaving || !tree) return;
@@ -353,7 +351,6 @@ export default function Explorer({
       tree.scrollTop = 0;
       return;
     }
-    // Keep room below a project name for its first files.
     const section = header?.parentElement;
     const bottom = section
       ? Math.min(section.getBoundingClientRect().bottom, row.bottom + 2 * row.height)
@@ -371,7 +368,6 @@ export default function Explorer({
     for (const title of tree.querySelectorAll<HTMLElement>('[data-root-header]')) {
       const bounds = title.getBoundingClientRect();
       if (bounds.top > viewport.top || bounds.bottom <= viewport.top) continue;
-      // Directory controls can be taller than file rows in a short window.
       const rows = title.parentElement?.querySelectorAll(
         '.tree-directory-row, .tree-file-row, .tree-deletion',
       );
@@ -552,7 +548,6 @@ export default function Explorer({
       (!classFilter.only || classOf(node) === classFilter.only),
   ).length;
   const nodes = nodeIndex(model);
-  // Keep Git-only rows out of the inventory, search, counts and file actions.
   function tree(path: string, root: string, depth = 0): React.ReactNode {
     const rows = children
       .get(path)

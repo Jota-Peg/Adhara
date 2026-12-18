@@ -213,7 +213,6 @@ export function ReferenceCounts({
   );
 }
 
-// A card with a diagnostic or inspector button needs a separate action for its name.
 export function CardName({
   path,
   name,
@@ -366,7 +365,6 @@ export function MemoryBox({ data }: NodeProps<Node<MemoryData>>) {
   const linked = showLinks && links.length > 0;
   const currentFile = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    // Reveal the selection inside the card without panning the surrounding map.
     const row = currentFile.current;
     const list = row?.parentElement;
     if (!row || !list) return;

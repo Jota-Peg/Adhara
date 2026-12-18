@@ -144,8 +144,7 @@ export function positionFiles(
     },
     () => [],
   );
-  // Keep siblings next to the selection so their shared source can reach
-  // both without routing an edge through the selected card.
+  // Adjacent siblings keep shared edges from crossing the selected card.
   const peers = new Set<string>();
   if (!traceOrder.size && (incoming.size || outgoing.size)) {
     for (const edge of edges) {

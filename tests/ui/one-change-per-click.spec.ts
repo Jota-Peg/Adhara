@@ -854,7 +854,6 @@ test.describe('one change per click', () => {
         await expect(inspector(page)).toBeVisible();
         await framed(page, 'clique duplo em ausente.md');
         await closeIfOpen(page);
-        // Take the next double-click coordinates from the expanded canvas.
         await framed(page, 'ausente.md após fechar o inspetor');
         next = await neighbor(page);
         await page.mouse.dblclick(next.x, next.y);

@@ -437,7 +437,7 @@ for (const size of [
       await page.locator('.inspector .edit-button').focus();
       await page.keyboard.press('Enter');
       await expect(text).toBeFocused();
-      // The newline hint can move Close into More. Follow the visible focus order.
+      // The newline hint can move Close into More.
       const focused = page.locator('.inspector .editor-status button:focus-visible');
       await page.keyboard.press('Tab');
       await expect(focused).toHaveCount(1);

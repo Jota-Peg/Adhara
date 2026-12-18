@@ -204,7 +204,6 @@ for (const size of WINDOWS) {
         await still(page);
         const after = await numbers(page);
         const expected = before.map((number) => number.n);
-        // At full height the editor also shows the typing position after the last newline.
         if (W === 1536) {
           const lineCount = COMPOSITION_AGENTS.split('\n').length;
           expect(before.length).toBe(lineCount - 1);
@@ -336,7 +335,6 @@ for (const size of WINDOWS) {
         const tops = await editorTops(page);
         const shown = await numbers(page);
         const area = (await page.locator('.inspector-scroll').boundingBox())!;
-        // The final cursor position has an end marker, not a line number.
         const inView = tops
           .slice(0, lines.length)
           .map((top, index) => ({ top, n: index + 1 }))

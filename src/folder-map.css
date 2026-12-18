@@ -247,7 +247,6 @@
 .contextual-canvas.folder-map .react-flow__edge {
   transition: opacity 120ms ease-out;
 }
-/* Preserve the other routes when one arrow or card is highlighted. */
 :root[data-theme='light'] .contextual-canvas.folder-map {
   --edge-color: #415f83;
 }
@@ -649,7 +648,6 @@ html[data-theme] .memory-leaves button,
   min-width: 0;
   flex: 1;
 }
-/* Keep the path readable first. A long heading gets the remaining space. */
 html[data-theme] .memory-leaf button:first-child:has(.memory-title) {
   display: grid;
   grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);

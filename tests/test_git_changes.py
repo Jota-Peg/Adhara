@@ -745,8 +745,6 @@ class CommitTests(Fixture, unittest.TestCase):
 
 
 class ProjectProgramTests(Fixture, unittest.TestCase):
-    """The repository configuration is project data: none of the programs it names may run."""
-
     def install_spies(self):
         markers = []
         hooks = self.repo / '.git' / 'hooks'

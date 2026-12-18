@@ -153,7 +153,6 @@ html[data-theme] .tree-file-row > .tree-actions {
   right: 4px;
   color: var(--muted);
 }
-/* Keep a stable target for the first click, even before the row receives hover. */
 html[data-theme] .tree-file-row:not(:hover, :focus-within, :has(> .selected)) > .tree-actions {
   color: var(--muted);
   opacity: 0.72;

@@ -48,7 +48,6 @@ class ReorderTests(unittest.TestCase):
         restored = self.ws.open(self.b, before=self.c)
         self.assertEqual(self.roots(restored), [self.a, self.b, self.c])
         self.assertEqual(self.roots(Workspace(self.state).snapshot()), [self.a, self.b, self.c])
-        # Reopening after another window already did so must not move an active project.
         self.assertEqual(self.roots(self.ws.open(self.b, before=self.a)), [self.a, self.b, self.c])
         self.ws.close(self.a)
         self.ws.close(self.b)

@@ -410,7 +410,6 @@ html .tool-changes .bottom-content {
     --compact-comparison: true;
   }
 }
-/* Keep the file list and findings together when the inspector leaves little room. */
 @container comparison style(--compact-comparison: true) or ((max-height: 265px) and (max-width: 690px)) {
   html .changes-content .changes-summary {
     display: flex;

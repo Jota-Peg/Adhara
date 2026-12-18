@@ -23,7 +23,6 @@ const translators: Record<Language, Translator> = {
   pt: translator('pt', ptBR),
 };
 
-// Write the switch in its destination language so it is recognizable on first use.
 export function languageAction(destination: Language) {
   const { t } = translators[destination];
   return destination === 'pt' ? t('Switch to Portuguese') : t('Switch to English');

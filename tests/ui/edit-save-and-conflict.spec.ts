@@ -443,7 +443,6 @@ for (const size of [
       await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
       await showAudit(page, 'Problemas');
       await auditRow(page, 'anexo-ausente.md').first().locator('.file-observation-line').click();
-      // Opening the source in the compact map gives the inspector the tool's space.
       if (size.width <= 1023) await expect(page.locator('.bottom-panel')).toBeHidden();
       else await page.getByRole('button', { name: 'Auditoria', exact: true }).click();
       const text = await startEditing(page, 'guia.md');

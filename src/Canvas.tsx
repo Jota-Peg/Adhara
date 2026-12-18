@@ -134,7 +134,6 @@ function cardAccess(file: FileNode, withControls: boolean, hint?: string) {
 function FileTile({ data }: NodeProps<Node<FileData>>) {
   const n = data.file;
   const refreshHandles = useUpdateNodeInternals();
-  // Recalculate handle positions when switching between columns and the stacked layout.
   const ports = data.ports.map(({ id, side, offset }) => JSON.stringify([id, side, offset])).join();
   const measuredPorts = useRef(ports);
   useLayoutEffect(() => {
@@ -376,7 +375,6 @@ function noArrowsSentence(t: Translator['t'], sums: FolderSums) {
   return t('No links between items.');
 }
 
-// Leave room for both ends of a relation beside the inspector, without shrinking type.
 const TIGHT = { ...NARROW, cardWidth: 146, corridor: 26, gap: 10 };
 // Keep two cards and the return paths legible in a 320px center.
 const SLIM = { ...TIGHT, cardWidth: 117 };
@@ -400,8 +398,7 @@ function fitReadable(
 ) {
   const height = Math.max(1, fullHeight - CORNER_ROOM);
   const nodes = ids.map((id) => flow.getInternalNode(id)).filter((node) => !!node);
-  // Stacked links bend to the left. A cubic with both controls at the
-  // same offset reaches three quarters of that offset at its midpoint.
+  // The cubic reaches 75% of the shared control offset at its midpoint.
   const arc = nodes.some(
     ({ data }) => data.stacked && Array.isArray(data.ports) && data.ports.length,
   )
@@ -445,8 +442,7 @@ function fitReadable(
   const stacked = boxes.every((box) => box.x === boxes[0].x);
   const stackHeight =
     Math.max(...boxes.map((box) => box.y + box.height)) - Math.min(...boxes.map((box) => box.y));
-  // Trade margin for height only if the whole file map can fit. A partial view
-  // of a larger graph should keep the selected file at its usual size.
+  // Only a complete file map justifies shrinking the margins.
   const minStackZoom = 0.65;
   const spare = height / (stackHeight * (stacked ? minStackZoom : 0.8)) - 1;
   const fitAll = fileMap && boxes.length === cards.length && spare >= 0.02;
@@ -732,7 +728,6 @@ export default function Canvas({
   const folder = useMemo(() => {
     if (!sums) return null;
     const layout = folderLayout(sumsModel, overviewPath, geometry);
-    // When deletion removed the last link, keep its target beside the source if space allows.
     if (missingOnly && layout.grid && layout.outsideBox && layout.columns.length === 1) {
       const { cardWidth, corridor } = geometry;
       const width = 2 * cardWidth + corridor;
@@ -757,15 +752,13 @@ export default function Canvas({
     : 0;
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
-  // Keep a single unrelated card with the memory when opening the inspector.
   const place = !folder?.layout.blocks
     ? null
     : memory && folder.layout.blocks.below.cards.length === 1
       ? 'below'
       : loosePlace(folder.layout, mapWidth, folderReadableZoom());
   const placement = folder?.layout;
-  // Choose the side column by width, so a change in tool height never moves
-  // the memory and unrelated cards to the opposite side of the graph.
+  // Height changes must not move the memory card across the graph.
   const sideGap = tight || geometry === SMALL ? 12 : 24;
   const availableWidth = geometry === SMALL ? mapWidth - 22 : Math.floor(mapWidth * 0.985);
   const sideRoom = availableWidth - (placement?.width ?? 0) - sideGap;
@@ -776,8 +769,6 @@ export default function Canvas({
     sideRoom >= (tight ? 166 : geometry === SMALL ? 204 : preferredWidth) &&
     (!placement.blocks || placement.blocks.below.cards.length === 1);
   const headroom = mapHeight - CORNER_ROOM - (placement?.height ?? 0) - 10;
-  // Fold the memory only if doing so fits the graph below it. The user
-  // can still expand it to browse every file.
   const foldedHeight = 58;
   const useHeading = tight && !sideFits && headroom >= foldedHeight && headroom < expandedHeight;
   const memoryOpen =
@@ -797,8 +788,7 @@ export default function Canvas({
       : Math.min(placement?.grid ? -32 : 0, placement?.inboundBox?.y ?? 0) -
         memoryHeight -
         (tight || geometry === SMALL ? 10 : 24);
-  // A short group of unrelated cards can use the space beside the memory directory.
-  // Keep this out of the routing area, including the return paths at the left.
+  // Leave the return paths on the left clear.
   const looseBlock = useMemo(() => {
     const block = place && placement?.blocks?.[place];
     if (!block || !placement || place !== 'below' || !memoryHeight) return block;
@@ -852,8 +842,7 @@ export default function Canvas({
       folder ? NO_GRAPH : contextualGraph(model, graphFocus, trace, overviewPath, filter, isolate),
     [folder, model, graphFocus, trace, overviewPath, filter, isolate],
   );
-  // When three columns would halve the type size, use the spare height
-  // beside the inspector for the sources, selection and targets instead.
+  // Stack small graphs beside the inspector to keep the text legible.
   const stackFiles =
     compact ||
     (mapWidth < 960 &&
@@ -921,8 +910,7 @@ export default function Canvas({
     },
     [t, pluralOf, overviewPath, sumsModel],
   );
-  // A grid has no arrows crossing its caption. On short maps reduce the
-  // whitespace around the caption before letting the last row fall below it.
+  // Grid captions need no clearance for arrows.
   const shortGrid = !!(
     folder?.layout.grid &&
     folder.layout.inboundBox &&
@@ -1016,7 +1004,6 @@ export default function Canvas({
           open: memoryOpen,
           selected: memorySelection,
           select: (id: string) => {
-            // Once a document opens, let the panel layout fit the map again.
             setMemoryChoice(undefined);
             selectRef.current(id);
           },
@@ -1127,7 +1114,6 @@ export default function Canvas({
         animated: false,
       };
     });
-    // Connect a missing group only when there is one origin and an empty corridor.
     const box = placed.outsideBox;
     const group = sums.outside.length === 1 && sums.outside[0];
     if (box && group && group.kind === 'missing' && group.sources.length === 1) {
@@ -1406,7 +1392,6 @@ export default function Canvas({
         ].filter((id, i, ids) => ids.indexOf(id) === i)
       : [];
   // An entry file can be connected to a neighbor without touching the focus.
-  // Frame the complete small network, keeping the selected card first.
   if (selected && !trace?.found && !filter && graph.files.length <= 5) {
     for (const { source, target } of graph.bundles) {
       if (!focusIds.includes(source)) focusIds.push(source);
@@ -1466,8 +1451,7 @@ export default function Canvas({
   }
   useEffect(() => {
     if (refocus.current !== selected || !selected) return;
-    // React Flow replaces the plain card with a group when its actions appear.
-    // Focus the new name button after that update, before the next paint.
+    // React Flow replaces the focus target when a card gains actions.
     const frame = requestAnimationFrame(() => {
       const tile = [
         ...(containerRef.current?.querySelectorAll<HTMLElement>('.react-flow__node-file') ?? []),

@@ -102,7 +102,6 @@ export function visit(
     const held = listed
       ? (previous.held ?? viewFor(previous.selected, previous.views)?.path)
       : undefined;
-    // The memory card belongs to the project overview, outside any file's focus map.
     if (held && listed?.listRoot && linkedMemoryRoot(model, held)?.path === listed.listRoot) {
       const views = previous.views.map(
         (view): ScopeView =>
@@ -170,7 +169,6 @@ export function withMode(entry: Visit, path: string, mode: ViewMode, folder?: st
       if (view.path !== path) return view;
       const { folderMap: _shown, contextFolder: _opened, ...rest } = view;
       // A session can start in a subfolder while the map shows its parent.
-      // A new selection in Context drops that map in visit().
       const previousMap = typeof view.folderMap === 'string' ? view.folderMap : undefined;
       if (mode === 'context')
         return {

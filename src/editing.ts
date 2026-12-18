@@ -203,7 +203,6 @@ export function markRows(diff: Diff): MarkRow[] {
     for (const each of added.slice(pairs))
       rows.push({ kind: 'added', text: each.text, line: each.after! });
   }
-  // Keep the caret row aligned with the textarea without counting it as an edit.
   if (diff.cursorLine) rows.push({ kind: 'same', text: '', line: diff.cursorLine });
   return rows;
 }
@@ -269,7 +268,6 @@ export function targetRanges(
   return placed.length || exactSyntax ? placed : find(['', '']);
 }
 
-// Mark only destinations in the scanned link syntax, never plain mentions of the same name.
 export function brokenTargets(issues: readonly Issue[], path: string, title: string) {
   const byLine = new Map<number, Issue[]>();
   for (const issue of issues) {

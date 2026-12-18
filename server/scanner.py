@@ -2975,7 +2975,7 @@ def with_external(model, collected):
             (facts['codex'] if key.endswith('.toml') else facts['settings'])[key] = outside[key]
         facts['repository'] = {root: collected['repositories'][root] for root in roots if root in collected['repositories']}
         facts['bases'] = bases
-        # An open root may already own the memory directory. Reuse its inventory without a second read or grant.
+        # An open root already supplies the inventory and permissions for its memory files.
         if collected.get('openedMemory'):
             mapped = {base: {'folder': base, 'linkedTo': linked, 'files': []}
                       for base, linked in collected['openedMemory'].items()}

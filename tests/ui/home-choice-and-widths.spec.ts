@@ -322,7 +322,6 @@ async function overlaps(line: Locator) {
       return { left, right, top, bottom };
     };
     const found: string[] = [];
-    // The class can wrap below the name. Check every pair in both dimensions.
     const boxes = cells.map(extent);
     for (const [i, a] of boxes.entries()) {
       for (const [j, b] of boxes.entries()) {

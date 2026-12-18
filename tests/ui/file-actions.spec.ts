@@ -119,8 +119,6 @@ test('tree file actions are accessible from the keyboard and describe split desk
     await expect(file).not.toHaveAttribute('aria-current', 'true');
     await file.click();
     await expect(file).toHaveAttribute('aria-current', 'true');
-    // Start wide with the inspector explicitly closed. A stale wide preference must
-    // not hide the document the user opens later in the split window.
     await page.locator('.inspector-close').click();
     await expect(page.locator('.inspector')).toHaveCount(0);
     await page.setViewportSize({ width: 749, height: 396 });
@@ -4752,7 +4750,6 @@ test('a lost Git response cannot cause another commit or include an unrelated st
     await expect(button(page, 'Tentar de novo')).toHaveCount(0);
     await button(page, 'Atualizar alterações').click();
     await expect(dialog.getByRole('checkbox')).toHaveCount(1);
-    // A reload recovers the server confirmation even when the commit response never arrived.
     await page.reload();
     await enterProject(page, 'demo-git');
     await button(page, 'Commit no Git em demo-git').click();
@@ -5044,8 +5041,7 @@ test('a deletion keeps the source line, memory and review shortcuts accessible a
             .filter((node) => node.querySelector('.memory-box,.item-tile,.outside-box'))
             .map((node) => [node.getAttribute('data-id'), (node as HTMLElement).style.transform]),
         );
-    // The inspector is still closing after deletion. Wait for the memory
-    // column to take its desktop position before comparing the two views.
+    // The closing inspector temporarily changes the memory column position.
     await expect(page.locator('.inspector')).toHaveCount(0);
     await still(page);
     await expect

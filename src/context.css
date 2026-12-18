@@ -220,7 +220,6 @@
 .context-dir:not(:empty) {
   min-width: 3ch;
 }
-/* If the prefix wraps, keep only the last line with the existing ellipsis. */
 .context-memory {
   display: flex;
   flex-wrap: wrap;
@@ -562,7 +561,6 @@
   .context-bar .context-tabs {
     gap: 7px;
   }
-  /* Keep the filename intact. The tab and its tooltip retain the full name. */
   .context-tabs [data-harness='agents-md'] > span {
     display: none;
   }

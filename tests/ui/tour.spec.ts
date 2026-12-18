@@ -850,7 +850,7 @@ test('More stays reachable on the second toolbar row and the step returns after 
   await page.setViewportSize({ width: 480, height: 360 });
   await expect(page.locator('[data-tour="more"]')).toBeInViewport({ ratio: 1 });
   await onStep(page, steps, steps.length - 1);
-  // The location now wraps onto a separate row. Simulate a missing anchor independently of layout.
+  // Simulate a missing anchor independently of layout.
   await page.addStyleTag({
     content: '@media(max-width: 499px){[data-tour="more"]{display:none !important}}',
   });

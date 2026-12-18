@@ -154,7 +154,6 @@ test('structure first: opening a project selects no file and lists the folder un
   await expect(spoken(script)).toHaveText(['aponta para: outro tipo', 'citado por 0 arquivos']);
   await expect(row(structure, 'CLAUDE.md').locator('.structure-state')).toHaveCount(0);
   const references = row(structure, 'CLAUDE.md').locator('.structure-count');
-  // The sixth target, docs/deploy.md, is missing.
   await expect(count(row(structure, 'CLAUDE.md'))).toHaveText(['5 · 1 ausente', '1'], {
     useInnerText: true,
   });

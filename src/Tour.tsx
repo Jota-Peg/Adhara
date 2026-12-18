@@ -177,7 +177,6 @@ export function useTour(viewShown: boolean, idle: boolean) {
     window.addEventListener('pointerdown', work, true);
     return stop;
   }, [step, viewShown]);
-  // Present the tour with the project. Only defer it if the view is occupied.
   useLayoutEffect(() => {
     if (step !== null || !viewShown || !idle) return;
     if (started.current || tourSeen()) return;
@@ -293,8 +292,6 @@ export function Tour({ tour, git }: { tour: ReturnType<typeof useTour>; git: boo
     if (step === 'view-mode' && place.side === 'below') {
       const columns = [...document.querySelectorAll('.structure-columns')].find(onScreen);
       if (columns) {
-        // In a short list the empty space below the last file leaves the
-        // names, classes and counts visible together on first use.
         const list = columns.nextElementSibling?.getBoundingClientRect();
         const room = Math.min(
           innerHeight - EDGE,

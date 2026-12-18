@@ -1,9 +1,4 @@
-"""Review and commit document changes and file deletions in an open Git project.
-
-The repository's own configuration is data the project controls. Every setting through which Git would start
-another program (hooks, filters, fsmonitor, signing, pager) is overridden as command-line configuration, which
-wins over every configuration file, and the environment of each run is rebuilt from scratch.
-"""
+"""Treat repository configuration as untrusted input to every Git subprocess."""
 from __future__ import annotations
 
 import hashlib
@@ -48,14 +43,13 @@ HOOK_EVENTS = ('applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commi
                'reference-transaction', 'push-to-checkout', 'pre-auto-gc', 'post-rewrite', 'sendemail-validate',
                'fsmonitor-watchman', 'p4-changelist', 'p4-prepare-changelist', 'p4-post-changelist', 'p4-pre-submit',
                'post-index-change')
-# hook.<event>.enabled covers the hooks named in configuration, which core.hooksPath does not reach.
 SAFE_CONFIG = (
     ('core.hooksPath', '/dev/null'),
     ('core.fsmonitor', 'false'),
     ('core.pager', 'cat'),
     ('commit.gpgSign', 'false'),
     ('user.useConfigOnly', 'true'),
-    # A bare repository planted inside the project would otherwise be found first, with its own configuration.
+    # Git could otherwise discover an embedded bare repository first.
     ('safe.bareRepository', 'explicit'),
     ('gc.auto', '0'),
     ('maintenance.auto', 'false'),
@@ -64,17 +58,18 @@ SAFE_CONFIG = (
     ('status.renames', 'false'),
     ('submodule.recurse', 'false'),
     ('protocol.allow', 'never'),
+    # core.hooksPath does not disable hooks defined in configuration.
     *((f'hook.{event}.enabled', 'false') for event in HOOK_EVENTS),
 )
-# The temporary index of a commit must not leave split or sparse index files in the repository.
+# A scratch index must leave no auxiliary files in the repository.
 SCRATCH_CONFIG = (('core.splitIndex', 'false'), ('index.sparse', 'false'))
 KEPT_VARIABLES = ('PATH', 'HOME', 'XDG_CONFIG_HOME', 'TZ', 'TMPDIR', 'USER', 'LOGNAME')
 FIXED_VARIABLES = {
     'LC_ALL': 'C', 'GIT_TERMINAL_PROMPT': '0', 'GIT_OPTIONAL_LOCKS': '0', 'GIT_PAGER': 'cat', 'PAGER': 'cat',
-    # An incomplete clone must stay local even if its remote permits a transport.
+    # A partial clone may otherwise fetch missing objects.
     'GIT_NO_LAZY_FETCH': '1', 'GIT_ALLOW_PROTOCOL': '',
     'GIT_NO_REPLACE_OBJECTS': '1', 'GIT_LITERAL_PATHSPECS': '1', 'GIT_ADVICE': '0',
-    # The trace2 targets of a configuration file could write anywhere; the variables win over them.
+    # Override trace destinations that could write outside the project.
     'GIT_TRACE': '0', 'GIT_TRACE2': '0', 'GIT_TRACE2_EVENT': '0', 'GIT_TRACE2_PERF': '0',
 }
 
@@ -110,7 +105,6 @@ def _refusal(code, message=None):
 
 
 def available(root):
-    """Says whether a .git entry exists at the root or above it, without running Git."""
     if not isinstance(root, str) or not os.path.isabs(root) or '\x00' in root or '.git' in Path(root).parts:
         return False
     if shutil.which('git') is None:
@@ -205,8 +199,7 @@ def _guarded(path, guards):
     code = guards.code_for(path)
     if code:
         return code
-    # A protected folder may be mounted under another name. Check every existing
-    # ancestor, including those of a tracked deletion with no file left on disk.
+    # Bind mounts can alias a protected ancestor even after the file is gone.
     target = Path(path)
     for part in (*reversed(target.parents), target):
         try:
@@ -245,7 +238,7 @@ def _repository(model, root, state_dirs):
     if len(found) < 5:
         raise _refusal('git-not-repository')
     toplevel, gitdir, common, index, algorithm = found[:5]
-    # core.worktree can point the working tree anywhere; only one that holds this project counts.
+    # A repository can redirect core.worktree outside the project.
     if (not os.path.isabs(toplevel) or os.path.realpath(toplevel) != toplevel
             or (toplevel != root and below(root, toplevel) is None)):
         raise _refusal('git-not-repository')
@@ -254,7 +247,7 @@ def _repository(model, root, state_dirs):
             or os.path.islink(marker) or os.path.islink(index) or index != os.path.join(gitdir, 'index')):
         raise _refusal('git-not-repository')
     if gitdir != marker:
-        # A linked worktree must point back to this checkout. A lone gitfile is not proof of ownership.
+        # A linked worktree must point back to this checkout.
         try:
             with open_regular_file(os.path.join(gitdir, 'gitdir')) as stream:
                 backlink = os.fsdecode(stream.read(4097)).rstrip('\n')
@@ -293,7 +286,7 @@ def _repository(model, root, state_dirs):
 
 
 def deletion_info(model, root, state_dirs, path):
-    """Report known recovery options without making deletion depend on Git."""
+    # Deletion must still work when Git cannot report recovery options.
     result = {}
     if not available(root):
         return result
@@ -313,7 +306,7 @@ def deletion_info(model, root, state_dirs, path):
             meta, _, name = entry.removesuffix(b'\0').partition(b'\t')
             if name == os.fsencode(relative):
                 result['inLastCommit'] = meta.split(b' ', 1)[0] in (b'100644', b'100755')
-        # Only a staged addition or modification holds a change the user could still commit.
+        # A staged deletion has no recoverable index copy.
         _, staged = git.run('diff', '--cached', '--name-only', '-z', '--no-renames', '--no-ext-diff',
                             '--no-textconv', '--diff-filter=AM', '--', relative, cwd=repo['toplevel'],
                             action=say('read the changes'))
@@ -363,7 +356,7 @@ def _eligible(repo, model, excluder, path, *, deleted):
     name = parts[-1]
     if any(part in EXCLUDED for part in parts[:-1]) or name.casefold() in RESERVED_NAMES:
         return False
-    # The inspector can delete inventoried project files even when their format has no editor.
+    # Tracked deletions can include formats the editor cannot open.
     if not deleted and Path(name).suffix.lower() not in EDITABLE and name not in JSON_NAMES:
         return False
     if excluder is not None and any(excluder.leaves('/'.join(parts[:end])) for end in range(1, len(parts))):
@@ -388,7 +381,6 @@ def _content(path, *, metadata_only=False):
 
 
 def _filtered(repo, paths):
-    """Paths whose bytes Git would pass through a configured filter, which never runs here."""
     if not paths or not repo['drivers']:
         return set()
     data = b''.join(os.fsencode(below(path, repo['root'])) + b'\0' for path in paths)
@@ -408,8 +400,7 @@ def _entries(repo, model, *, metadata_only):
                         '--ignore-submodules=all', '--', '.', action=say('read the changes'))
     excluder = _excluder(model, repo['root'])
     tracked, untracked, unmerged = {}, set(), False
-    # Count each path once, including staged deletions recreated as untracked files.
-    # No paths or contents of excluded files leave this scan.
+    # A staged deletion can reappear as untracked under the same name.
     changed_paths = set()
     for kind, flags, modes, raw in _records(output):
         changed_paths.add(raw)
@@ -438,7 +429,7 @@ def _entries(repo, model, *, metadata_only):
         if not in_head and not in_worktree and flags != 'AD':
             continue
         status = 'added' if not in_head else 'deleted' if not in_worktree else 'modified'
-        # The staged version differs from the commit and from the disk: a commit of the disk would drop it.
+        # Committing the disk version would discard distinct staged content.
         partial = flags[0] not in '.?' and (flags[1] != '.' or path in untracked)
         digest, executable = None, False
         if in_worktree:
@@ -493,7 +484,7 @@ def changes(model, root, state_dirs, recent=None):
     repo = _repository(model, root, state_dirs)
     entries, _, _, revision, others = _scan(repo, model)
     branch = repo['branch'] or ''
-    # Bound extra object reads. Hints never change eligibility or the commit itself.
+    # Limit extra blob reads for suggestions.
     hints = recent if isinstance(recent, dict) and len(recent) <= 32 else {}
     files = []
     for entry in entries:
@@ -519,7 +510,6 @@ def _review_blob(git, oid, *, optional=False):
 
 
 def preview(model, root, state_dirs, revision, path):
-    """Compare a reviewed document with its own blobs in HEAD and the index."""
     repo = _repository(model, root, state_dirs)
     entries, _, _, current, _ = _scan(repo, model)
     entry = next((item for item in entries if item['path'] == path), None)
@@ -667,7 +657,7 @@ def _tree(repo, lines):
 
 
 def _update_index(repo, lines):
-    """Writes the committed entries into the real index while this process holds index.lock."""
+    # The caller must hold index.lock until the replacement is complete.
     index = repo['index']
     temporary = os.path.join(os.path.dirname(index), f'index.aae-{secrets.token_hex(8)}')
     try:
@@ -716,7 +706,7 @@ def commit(model, root, state_dirs, revision, paths, message):
         git.run('var', variable, action=say('read the author of the commit'))
     lock, identity = _lock(repo)
     try:
-        # A checkout before index.lock can change the branch without changing the commit or any file.
+        # A checkout can switch branches without changing the commit or any file.
         if _branch(git) != repo['branch']:
             raise _refusal('git-stale')
         entries, unmerged, operation, current, _ = _scan(repo, model)
@@ -764,8 +754,7 @@ def commit(model, root, state_dirs, revision, paths, message):
                                             'could not be updated ({cause}). Run git status before the next commit.',
                                             hash=made, cause=of(exc) if isinstance(exc, Refusal)
                                             else exc.strerror or type(exc).__name__)) from None
-        # Describe the exact review that passed under index.lock. No second Git
-        # read after moving the branch, and no file contents in the receipt.
+        # Build the receipt from the locked review. A fresh read could already differ.
         selected = set(chosen_paths)
         remaining = [entry for entry in entries if entry['path'] not in selected]
         receipt = {'hash': made, 'branch': repo['branch'][len('refs/heads/'):],

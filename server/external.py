@@ -370,8 +370,7 @@ def memory(root, claude, settings=None, state_dirs=(), environ=None, repo=None):
     if reason == 'present':
         result['folder'] = os.path.join(claude, 'projects', slug, 'memory')
     elif reason == 'slug-only':
-        # A project can already have a session directory before its first automatic memory.
-        # Show its name on the map without listing it or granting access to its other contents.
+        # A session directory can predate memory. Expose its name only.
         try:
             result['emptySlug'] = checked_base(os.path.join(claude, 'projects', slug), 'memory', state_dirs)
         except Refused:

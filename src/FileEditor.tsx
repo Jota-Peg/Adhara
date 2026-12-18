@@ -227,7 +227,7 @@ export function useEditing(context: EditingContext) {
     const candidates = [...recent.current].filter(
       ([path, edit]) => edit.root === root && !store.get(path)?.dirty && !store.get(path)?.busy,
     );
-    // Avoid suggesting an incomplete selection for a large batch.
+    // The server ignores batches above 32 to bound Git object reads.
     if (candidates.length > 32) return {};
     return Object.fromEntries(
       candidates.map(([path, { before, after }]) => [path, { before, after }]),
@@ -307,7 +307,7 @@ export function useEditing(context: EditingContext) {
         bom: disk.bom,
         open: true,
         undo: same ? existing.undo : undefined,
-        // Undo has no redo action. Its confirmation belongs to the editor that ran it.
+        // Undo has no redo, so confirm it only in the originating editor.
         outcome:
           same && !(existing.outcome?.kind === 'saved' && existing.outcome.undone)
             ? existing.outcome
@@ -745,7 +745,6 @@ export function useEditing(context: EditingContext) {
     setStale((previous) => previous.filter((item) => item.after >= reading));
     const active = splitExpected(model).issues;
     const byId = new Map(model.nodes.filter(isDocument).map((node) => [node.id, node]));
-    // The explorer reports saves verified by the scan, independent of Git's staging state.
     const verified = new Set<string>();
     for (const [path, edit] of recent.current) {
       if (edit.after && byId.get(path)?.sha256 === edit.after) verified.add(path);
@@ -835,7 +834,7 @@ export function useEditing(context: EditingContext) {
     savedFiles,
     gitSuggestions,
     restoreSuggestions(root: string, edits: ReturnType<typeof gitSuggestions>) {
-      // Reopen restores only hashes. Git still verifies HEAD, index, mode and disk on review.
+      // Restored hashes are hints only. Git rechecks the index and working tree.
       for (const [path, edit] of Object.entries(edits)) {
         if (!recent.current.has(path)) recent.current.set(path, { root, ...edit });
       }
@@ -851,7 +850,7 @@ export function useEditing(context: EditingContext) {
       });
       const draft = store.get(path);
       if (!draft) return;
-      // Retire only the exact save Git just recorded. Never close a newer draft or a conflict.
+      // A new draft or conflict can arrive while the commit is pending.
       if (
         version === draft.baseSha256 &&
         draft.outcome?.kind === 'saved' &&
@@ -1207,7 +1206,7 @@ let held: ScrollPlace | undefined;
 
 function hold(place: ScrollPlace) {
   held = place;
-  // Let the same layout pass finish even if measuring a large file takes over 250 ms.
+  // A slow layout can outlast the timeout within the same event loop turn.
   window.setTimeout(() => {
     if (held === place) held = undefined;
   }, 250);
@@ -2579,7 +2578,6 @@ function DraftEditor({
   const blockText = (count: number) =>
     plural(count, '{count} line replaced as one block', '{count} lines replaced as one block');
   // A draft can reopen in the diff view before its textarea ref is attached.
-  // Measure again after mounting and whenever wrapping changes in the inspector.
   const [marksWidth, setMarksWidth] = useState<number>();
   const layout = useMemo(() => {
     const element = area.current;
@@ -2761,7 +2759,6 @@ function DraftEditor({
         by = Math.max(by, textTop + by - place.top);
       if (by) slide(place.area, Math.max(0, Math.min(max, place.area.scrollTop + by)));
     } else if (document.activeElement === document.body || foot?.contains(document.activeElement)) {
-      // Returning from the diff should let the user type without moving the selection.
       element.focus({ preventScroll: true });
     }
     view();
@@ -2969,9 +2966,7 @@ function DraftEditor({
               if (codeKey(event, input, keys.current)) event.preventDefault();
               return;
             }
-            // Ctrl+End keeps its native destination for typing, pasting and selection.
-            // If Enter follows it, open a line before the terminator, leaving the
-            // actual insertion (and undo history) to the browser.
+            // Let the browser insert the newline so native undo still works.
             const append = afterEnd.current;
             const plain = !event.shiftKey && !event.altKey && !event.nativeEvent.isComposing;
             afterEnd.current = plain && (event.ctrlKey || event.metaKey) && event.key === 'End';

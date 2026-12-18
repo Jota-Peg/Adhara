@@ -134,7 +134,7 @@ class Workspace:
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self._delete_permits = {}
-        # Session only. Never put Git messages or selections in saved state or scans.
+        # Git messages and selections must stay out of persisted state and scans.
         self._git_receipts = {}
         self.state_file = self.state_dir / 'workspace.json'
         self.restore_errors = []
@@ -416,7 +416,7 @@ class Workspace:
     def edit_delete(self, path, base_sha256, permit=None):
         grants = self.state.get(EDITING, {})
         if permit is not None:
-            # Consume the approval before checking the disk. A retry needs a new review.
+            # Every retry requires a fresh review, even if the disk check fails.
             review = self._delete_permits.pop(permit, None) if isinstance(permit, str) else None
             if (not review or review['path'] != path or review['sha256'] != base_sha256
                     or time.monotonic() >= review['expires']):
@@ -427,7 +427,7 @@ class Workspace:
         try:
             updated = self.refresh()
         except Exception as exc:
-            # A failed scan cannot undo the unlink. Do not report a failed write or invite a retry.
+            # The unlink succeeded. Reporting a failed write could invite a retry.
             raise editing.Refusal('deleted-scan-failed', say('File deleted. Rescan to update the project.')) from exc
         return {**updated, 'deletion': result}
 
@@ -559,8 +559,7 @@ class Workspace:
             raise ValueError(say('The option to replace the project must be a boolean.'))
         path = self._path(path, strict=True)
         previous, errors = self._available_roots([] if replace else [r['path'] for r in self.model['roots']])
-        # Reopen from the close notice in the original position. The anchor is
-        # only a hint among active roots, never another path to open or probe.
+        # The position hint must never cause a new path to be opened or probed.
         roots = list(previous)
         if path not in roots:
             index = roots.index(before) if isinstance(before, str) and before in roots else len(roots)

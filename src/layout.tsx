@@ -103,8 +103,6 @@ export function useLayout(width: number, fileSelected: string) {
       // Keep the current layout in memory if storage is full.
     }
   }, [layout]);
-  // One width drives both panel visibility and the room for the editor buttons.
-  // A separate media listener could miss a resize while a deletion changed the selection.
   const compact = width < 1024;
   const narrow = width < 540;
   const wasCompact = useRef(compact);
@@ -121,7 +119,6 @@ export function useLayout(width: number, fileSelected: string) {
       setLayout((current) => (current.inspector ? current : { ...current, inspector: true }));
       return;
     }
-    // Keep the current document beside the view unless an open tool needs that space.
     const keepReader = fileSelected && !layout.bottom && width >= 600;
     const restore = compact && layout.inspector && (keepReader || compactPanel === 'inspector');
     setCompactPanel(restore ? 'inspector' : null);

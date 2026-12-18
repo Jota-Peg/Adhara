@@ -31,7 +31,6 @@ const firstLine = (page: Page) =>
       : [...document.querySelectorAll<HTMLElement>('.inspector .source-code > [data-line]')].map(
           (row) => [Number(row.dataset.line), row.getBoundingClientRect().top] as const,
         );
-    // A marker for the typing position after a newline is not a numbered line.
     const shown = list
       .filter(([line, top]) => line > 0 && top >= area.top - 1)
       .sort((a, b) => a[0] - b[0]);

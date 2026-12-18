@@ -2428,7 +2428,6 @@ html .app-shell .inspector.is-leaving {
   animation: inspector-out var(--motion-panel-out) cubic-bezier(0.4, 0, 1, 1) forwards;
   pointer-events: none;
 }
-/* Keep the backdrop in place as Git review, diff and receipt replace one another. */
 html
   :is(
     .dock-menu,

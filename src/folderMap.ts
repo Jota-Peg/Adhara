@@ -5,7 +5,7 @@ import { writtenPath } from './tracePath';
 
 export const FOLDER_MAP_LIMIT = 24;
 
-// A memory folder is linked by the harness. It is neither a child on disk nor a written reference.
+// The harness links memory independently of the folder hierarchy and written references.
 export function projectMemory(model: Model, project: string) {
   const base = linkedMemoryRoot(model, project);
   const facts = model.stats.conventions?.facts;
@@ -1145,8 +1145,6 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
   }
   index();
   let othersLabel: Slot | null = null;
-  // On compact cards the gap between the entries and other sources
-  // takes space away from the last row under the map controls.
   if (columns.length && cardWidth >= NARROW.cardWidth) {
     const first = columns[0].findIndex((s) => s.kind === 'card' && group(s.id) === 'source');
     if (first > 0 && entries.size) {
@@ -1571,8 +1569,7 @@ function layoutSums(sums: FolderSums, geometry: Geometry, limit: number): Folder
       marginRight = channel === columnCount ? OUTER : margin('R');
     const busRoom = (bus?.lines.size ?? 0) * (TRACK + 2);
     const inner = marginLeft + marginRight + busRoom + tracks.reduce((sum, w) => sum + w, 0);
-    // At the narrowest card size, rounding both channels up to 16px can
-    // cost an entire arrow lane. Keep the same margins and track widths.
+    // Rounding both channels up to 16px can cost a whole arrow lane.
     const step = cardWidth < 130 ? 2 : STEP;
     const stepped = Math.ceil(inner / step) * step;
     const width = outside ? (hops.length || bus ? stepped : 0) : Math.max(corridor, stepped);
@@ -2127,8 +2124,6 @@ function fileTallies(model: Model) {
   });
 }
 
-// The Structure, folder map and file map count the same distinct targets.
-// A missing target remains navigable, but it is no longer a file on disk.
 export function referenceCounts(model: Model, node: FileNode) {
   if (node.kind === 'directory') return folderBoundary(model, node.path);
   const { incoming, outgoing, missing } = fileTallies(model);
@@ -2150,7 +2145,6 @@ const boundaryCache: Cache<Map<string, Boundary>> = new WeakMap();
 export function folderBoundary(model: Model, folder: string) {
   const index = cached(boundaryCache, model, '', () => {
     const result = new Map<string, Boundary>();
-    // Many links share the same endpoints. Resolve the parent of each path only once.
     const parents = new Map<string, Boundary | null>();
     const parent = (path: string) => {
       const known = parents.get(path);
@@ -2181,7 +2175,6 @@ export function folderBoundary(model: Model, folder: string) {
       const absent = missing.has(edge.target);
       for (let up = parent(edge.source); up && !holds(up, edge.target); up = parent(up.path))
         up[absent ? 'missing' : 'out'].add(edge.target);
-      // Do not count broken references as incoming links to the former folder.
       if (listed.has(edge.source) || absent) continue;
       for (let up = parent(edge.target); up && !holds(up, edge.source); up = parent(up.path))
         up.into.add(edge.source);

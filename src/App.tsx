@@ -397,8 +397,7 @@ const SourcePreview = memo(function SourcePreview({
     () => brokenTargets(issues, path, t('Broken reference')),
     [issues, path, t],
   );
-  // Reserve the editor's gutter width even when only its typing position
-  // needs another digit (for example after 999 terminated lines).
+  // The caret after a final newline may need an extra gutter digit.
   const gutterDigits = String(lines.length + (endsWithNewline ? 1 : 0)).length;
   const language = syntaxLanguage(path);
   const spans = useMemo(
@@ -679,7 +678,7 @@ export default function App() {
   }>();
   const deletionBar = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // After a successful deletion the control that opened the dialog no longer exists.
+    // The original focus target may have been deleted.
     if (fileNotice)
       deletionBar.current
         ?.querySelector<HTMLButtonElement>(':scope > button:not(:disabled)')
@@ -845,8 +844,7 @@ export default function App() {
     });
   };
   const dismissInspector = () => {
-    // Carry an explicit close back to the wider window. Opening the explorer only
-    // borrows this space in split view, so it must not change the preference.
+    // Opening the explorer in split view must preserve the wider layout preference.
     if (compact && !onHome && layout.inspector)
       setLayout((previous) => ({ ...previous, inspector: false }));
     showPanel('inspector', false);
@@ -1050,11 +1048,10 @@ export default function App() {
       !overlaid &&
       !item?.listRoot
     ) {
-      // Inspect the file against the destination project's map, before visit replaces its selection.
+      // visit() replaces the destination project's selection.
       const previous = viewFor(id, history[historyIndex].views);
       if (previous) keepFolder = visibleFolderFor(id, previous);
     }
-    // A single file without links has no additional neighbours to reveal.
     if (
       !keepFolder &&
       model &&
@@ -1131,7 +1128,6 @@ export default function App() {
       path !== activeProject?.path && model?.roots.some((root) => root.path === path);
     if (shown('inspector') && (singlePane || switching)) {
       showPanel('inspector', false);
-      // Leave the project overview wide without changing how the next file opens.
       resumeInspector.current = !!switching;
     }
     setHighlight('');
@@ -1173,7 +1169,7 @@ export default function App() {
           summaryRoots[0]?.path ??
           allProjects);
   const activeProject = model && projectOf(model.roots, held || selected);
-  // A manual close applies to this map. Home can intervene between two projects.
+  // A manual close applies to one project, even when switching via Home.
   const previousProject = useRef('');
   useLayoutEffect(() => {
     if (!activeProject) return;
@@ -1181,8 +1177,7 @@ export default function App() {
       resumeInspector.current = true;
     previousProject.current = activeProject.path;
   }, [activeProject?.path]);
-  // On a narrow map the memory card stacks above the project. Reserve room
-  // for both groups without overriding a height the user chose for the tool.
+  // On narrow maps the memory card shares the available height with the graph.
   const mapView = shownView(history[historyIndex]);
   const projectMap =
     currentMode === 'map' &&
@@ -1194,8 +1189,6 @@ export default function App() {
         : mapView?.folderMap && dirname(mapView.selected) === activeProject.path));
   const stackedMap = (shown('inspector') && explorerShown) || windowWidth < 560;
   const reviewingDeletion = projectMap && !!fileNotice && bottom === 'audit';
-  // The notice sits above the status bar. Let the Audit panel use its compact
-  // heading so that both the missing target and its source line stay visible.
   const compactReview = compact && (bottom === 'audit' || bottom === 'changes');
   const toolMin = reviewingDeletion
     ? stackedMap
@@ -1206,7 +1199,6 @@ export default function App() {
       : singlePane
         ? 184
         : 220;
-  // A short split desktop window can show more of both columns side by side.
   const shortReview =
     compact && windowWidth >= 740 && windowHeight < 476 && layout.bottomHeight === null;
   const sideReview =
@@ -1217,8 +1209,6 @@ export default function App() {
     bottomOpen &&
     !explorerShown &&
     !inspectorOpen;
-  // A focused map stacks its cards between two sidebars. Keep four cards
-  // visible above the review without shrinking the list below its useful height.
   const stackedReview =
     currentMode === 'map' &&
     layout.bottomHeight === null &&
@@ -1240,8 +1230,7 @@ export default function App() {
       : shortPath(path, home);
   const countProject =
     !atHome && model && model.roots.length > 1 ? (activeProject ?? undefined) : undefined;
-  // The audit can stay on screen through Home and history navigation. A
-  // project filter belongs to the view where the user selected it.
+  // The audit panel can outlive the project that owns its filter.
   const auditOwner = atHome ? undefined : activeProject?.path;
   const previousAuditOwner = useRef(auditOwner);
   useLayoutEffect(() => {
@@ -1261,7 +1250,6 @@ export default function App() {
   const skipped = totals ? notCompared(totals).length > 0 : false;
   const partial = useMemo(() => partialReading(model), [model]);
   const isDirectory = node?.kind === 'directory';
-  // A folder only has a few actions. Keep the reader's preferred width for documents.
   const contextFolderSelected = isDirectory && currentMode === 'context';
   const inspectorWidth = singlePane
     ? windowWidth
@@ -1308,7 +1296,6 @@ export default function App() {
         .join(', '),
     };
   }, [model, split, countProject, atHome, t]);
-  // Home still opens the full lists. Only name one project if it accounts for both totals.
   const footerProject = useMemo(() => {
     if (!atHome || !model || model.roots.length < 2) return countProject;
     if (skipped) return;
@@ -1361,8 +1348,7 @@ export default function App() {
     const git = new Map<string, GitDecorations>();
     for (const [root, files] of gitLabels.projects) {
       const gitFiles = new Map<string, GitFileStatus>();
-      // Pending Git deletions are annotations only. Both lists use the same
-      // parent, even when an entire folder vanished or a broken link kept a node.
+      // Both views need the same parent for Git deletions, even if the folder is gone.
       const byFolder = new Map<string, string[]>();
       for (const file of files) {
         if (file.status === 'deleted') {
@@ -1526,7 +1512,6 @@ export default function App() {
     if (!id || !name || !count || !full) return setCountShort(false);
     const room = id.clientWidth + count.offsetWidth;
     const facts = meta && !meta.hidden && meta.scrollWidth > 0 ? meta.scrollWidth + 8 : 0;
-    // A stacked heading shares the same width between the filename and its metadata.
     const text =
       name.querySelector('.inspector-title')?.getBoundingClientRect().width ?? name.scrollWidth;
     const needed = head?.hasAttribute('data-stack') ? Math.max(text, facts) : text + facts;
@@ -1821,7 +1806,6 @@ export default function App() {
       // A late workspace snapshot must never erase a save acknowledged after the request began.
       for (const [id, saved] of confirmedNotes.current)
         if (saved.version > noteVersionAtRequest) next.notes[id] = saved.value;
-      // Only Git can say whether removing the file left a pending deletion.
       const changedRoot = model && (savedPath || deleted) && editRoot(model, savedPath || deleted);
       setGitLabels((labels) => {
         const projects = new Map<string, GitChanges['files']>();
@@ -1850,11 +1834,8 @@ export default function App() {
         return { projects, checked, refresh: !!checked && checked === changedRoot };
       });
       setModel(next);
-      // The shortcut points at a line in this scan. Reviewing a tool keeps it,
-      // while a new scan can change the line or restore the deleted file.
+      // The shortcut targets a line in this scan only.
       if (reading) setFileNotice(undefined);
-      // A tree action can remove a sibling without disturbing the open editor.
-      // A different project still needs its own view for the Git and Audit actions.
       const retainFile =
         deleted &&
         selected !== deleted &&
@@ -1902,7 +1883,7 @@ export default function App() {
         if (!previous) return '';
         if (change && previous === change.from) return change.text;
         if (deleted && model) {
-          // A broken link can keep the deleted path in the new graph as a missing target.
+          // A broken link can keep the deleted path in the graph as a missing target.
           const original = resolveTracePath(model, previous, home);
           if (original.kind === 'found' && original.id === deleted) return '';
         }
@@ -1962,7 +1943,7 @@ export default function App() {
           exists(active.path)
         ) {
           const parent = typeof active.folderMap === 'string' ? active.folderMap : dirname(deleted);
-          // Follow a run of sibling files back to the folder map it started on.
+          // Sibling visits can separate a file from its original folder map in history.
           let fromParent = false;
           for (let i = previous.index - 1; i >= 0; i--) {
             const view = shownView(previous.entries[i]);
@@ -2027,7 +2008,6 @@ export default function App() {
   }
   const gitProject =
     activeProject && model?.gitRoots?.includes(activeProject.path) ? activeProject : undefined;
-  // Keep earlier labels in the tree, but only check the project the user enters.
   const statusRoot = !atHome && gitProject ? gitProject.path : undefined;
   const entering = gitLabels.checked !== statusRoot;
   const needsStatus = !committing && (entering || !!gitLabels.refresh);
@@ -2041,7 +2021,7 @@ export default function App() {
       ({ files }) => {
         if (current) setGitLabels((labels) => withGitStatus(labels, statusRoot, files));
       },
-      // A failed recheck must not leave an old staging state on the newly active project.
+      // A failed recheck must not expose stale staging information.
       () => {
         if (current && entering) setGitLabels((labels) => withGitStatus(labels, statusRoot));
       },
@@ -2346,7 +2326,7 @@ export default function App() {
       select(root.path, next);
       return;
     }
-    // Restore only this project's view. Other projects may have been navigated since Close.
+    // Other projects may have changed since this one closed.
     const view = reopen.view;
     const nodes = nodeIndex(next);
     const item = nodes.get(view.selected);
@@ -2688,7 +2668,6 @@ export default function App() {
     } else if (singlePane && shown('inspector')) showPanel('inspector', false);
     setLayout((previous) => ({ ...previous, tool: value, bottom: true }));
   }
-  // Give the reader the space back when a link in the tool opens a file.
   useLayoutEffect(() => {
     if (
       reviewReplacesPanel &&

@@ -773,7 +773,6 @@ function usePathFit(list: RefObject<HTMLDivElement | null>, context?: SessionCon
       for (const path of element.querySelectorAll<HTMLElement>('.context-path')) {
         const style = getComputedStyle(path);
         let width = parseFloat(style.paddingLeft) || 0;
-        // Measure both parts of an abbreviated memory path even when only its tail fits.
         for (const part of path.querySelectorAll(
           ':scope > :not(.context-memory), :scope > .context-memory > span',
         )) {
