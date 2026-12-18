@@ -25,7 +25,7 @@ An agent's architecture lives in files that cite each other: instructions, memor
 - **Compare scans.** What changed on disk since a saved scan, by file, relation and observation. The comparison survives restarts. Choose when to save a new scan for one project or all open projects. A Git commit leaves the saved scan unchanged.
 - **New architecture.** Creates a new directory from explicit primitives and relations, which you review before anything is written. It never overwrites an existing directory.
 - **Edit (off by default).** In the inspector you can fix an existing Markdown document or a JSON configuration file such as `settings.json` or `.mcp.json`, in a project or among the files a harness reads outside it. Each project, and each place outside the projects, has its own permission to edit. Each save checks the file's hash on disk, so it never silently overwrites changes made by another program. You can undo the last save. The app keeps no versions, so use Git for history.
-- **Delete and commit.** Review which files link to a document before permanently deleting it. With Git installed, choose which saved document changes to commit on the current branch. The commit stays local.
+- **Delete and commit.** Check [which links will break](docs/user-guide.md#deleting-a-file) before permanently deleting a file. In a Git project, [review and commit](docs/user-guide.md#committing-documents-with-git) selected document changes and tracked deletions on the current branch. The commit stays local.
 - **CLI.** `aae` audits, gates CI, compares audits, binds requirements to content and inventories files.
 
 ![Context view in the dark theme, Claude Code tab: CLAUDE.md and the AGENTS.md it imports at the start, with a SessionStart hook, a skill by description only, a rule with paths on demand, two hooks of settings.json under configuration, and a subagent with no name that does not enter](docs/images/context.png)
@@ -140,7 +140,7 @@ Requirements:
 - Linux, the only supported system.
 - Python 3.10+ as `/usr/bin/python3`. The installed commands call that interpreter and do not use a Python from pyenv, conda or a venv.
 - Node 22.12+ and npm, for the build only. npm does not refuse an older Node, so check `node --version` first.
-- git, to clone the repository.
+- Git to clone the repository and to review or commit local changes in Adhara. Other app features work without Git.
 - Chromium or Google Chrome, to open the app in a window of its own, with its own profile. Without either, the launcher opens an ordinary window of the default browser through `xdg-open`.
 
 ```sh

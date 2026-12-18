@@ -69,7 +69,8 @@ Contributions are accepted under the project's [MIT license](LICENSE), with no C
 - **Creation:** the preview does not write; an existing directory (even empty) is refused; the created directory comes out of the scan with no observations, in both languages, and the two sets of text have the same structure.
 - **Interface (composition):** the screen by the [visual criteria](docs/visual-criteria.md): the question of each principle answered by looking at the screen, at 1536×960 and 749×396, none of the forms the criteria rule out and, for a new control, the place given by “Where a new control goes”.
 - **Interface text:** the English phrase, with `t()`; `npm run i18n:check` with no item in (c); the screen in both languages (**More** menu › Português/English), with no raw `{parameter}` or cut-off text.
-- **Editing:** without editing turned on in the most specific open project that contains the file, nothing writes, not even from another window or with tampered state; each refusal ends by checking that the tree stayed identical (bytes, inode, mode, owner, group and time of each file) and that no `.aae-edit-*` is left; the hash conflict refuses; `unconfirmed` never becomes “nothing was saved”, and a success describes the bytes that are on disk; a save that waits for the folder lock does not hold up the other routes; every refusal of the route carries `code`; the CLI still has no command that writes. The editing tests (`tests/test_editing.py`, `tests/test_editing_http.py`) use only temporaries, with a fake `HOME`: the case of the home directory never uses the real one. In the interface, `tests/ui/editing-logic.spec.ts` covers the pure rules and `tests/ui/edit-*.spec.ts` the screen, checking the bytes on disk; what cannot be provoked (lost response, server error, slow read, node without hash) is simulated by interception, and the test says so, and `tests/ui/edit-server.spec.ts` really stops and restarts a server of its own.
+- **Editing:** without editing turned on in the most specific open project that contains the file, no save succeeds, not even from another window or with tampered state; each refusal ends by checking that the tree stayed identical (bytes, inode, mode, owner, group and time of each file) and that no `.aae-edit-*` is left; the hash conflict refuses; `unconfirmed` never becomes “nothing was saved”, and a success describes the bytes that are on disk; a save that waits for the folder lock does not hold up the other routes; every refusal of the route carries `code`; the CLI still has no command that writes. The editing tests (`tests/test_editing.py`, `tests/test_editing_http.py`) use only temporaries, with a fake `HOME`: the case of the home directory never uses the real one. In the interface, `tests/ui/editing-logic.spec.ts` covers the pure rules and `tests/ui/edit-*.spec.ts` the screen, checking the bytes on disk; what cannot be provoked (lost response, server error, slow read, node without hash) is simulated by interception, and the test says so, and `tests/ui/edit-server.spec.ts` really stops and restarts a server of its own.
+- **Deletion and Git:** check that a one-time permit works only for the reviewed file and cannot be reused. Verify that committing a selection leaves other staged changes intact. Use temporary repositories (`tests/test_deletion.py`, `tests/test_git_changes.py`, `tests/ui/file-actions.spec.ts`).
 
 ## Commits
 
@@ -147,7 +148,7 @@ import { t } from './i18n'; // outside a component (pure functions): the languag
 
 ### Server text
 
-The server writes only in English; there is no language option in the server or in the CLI. A phrase that can reach the interface (observation, signal or finding message, Changes notice, API refusal, restore error) is written with `say` from `server/texts.py`, with the literal phrase and named parameters:
+The server writes only in English; there is no language option in the server or in the CLI. A phrase that can reach the interface (observation, signal or finding message, Compare scans notice, API refusal, restore error) is written with `say` from `server/texts.py`, with the literal phrase and named parameters:
 
 ```python
 from texts import of, plural, say  # in modules also imported as a package: try `from .texts import …`
@@ -193,9 +194,9 @@ The same terms in both languages, in labels, messages and documentation. These s
 | Auditoria | Audit | |
 | esperada; Marcar como esperada | expected; Mark as expected | |
 | referência ausente | broken reference | code `broken` |
-| Caminho (ferramenta A→B); Definir como A | Trace; Set as A | “path” is kept for the path of a file |
+| Caminho (ferramenta A→B); Traçar a partir daqui; Traçar até aqui | Trace; Trace from here; Trace to here | “path” is kept for the path of a file |
 | passo (uma seta do Caminho); etapa (um arquivo do Caminho) | step; file of the trace | |
-| Alterações; leitura salva; Salvar a leitura atual | Changes; saved scan; Save current scan | `delta` and `reference` in the code |
+| Comparar leituras; leitura salva; Salvar a leitura atual | Compare scans; saved scan; Save current scan | `delta` and `reference` in the code |
 | Reler; leitura parcial; lido em parte | Rescan; partial scan; partly read | the app's reading is a *scan*; what the model opens are *reads* |
 | outro tipo; não lido; falha de leitura | other type; not read; read failure | why a file has no references of its own: a type the reader does not look into, a text a limit kept out, a file it could not read; the words of the Summary |
 | Padrões | Patterns | cycles, repeated references and high fan-out, outside the count of observations; `signals` in the code |
