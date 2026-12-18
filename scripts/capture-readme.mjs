@@ -151,7 +151,7 @@ try {
     await page.reload();
     await page.locator('.home-row.is-folder .structure-open').first().click();
     await expect(page.locator('.home-list')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Audit', exact: true })).toHaveText('Audit · 3');
+    await expect(page.getByRole('button', { name: 'Audit', exact: true })).toHaveText('3');
     if (toggle) {
       await page.locator('.app-header').getByRole('button', { name: 'More', exact: true }).click();
       await page
