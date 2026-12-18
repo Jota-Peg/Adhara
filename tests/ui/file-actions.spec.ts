@@ -5166,7 +5166,7 @@ test('a missing link and the memory stay legible between both desktop side panel
             );
             const labels = Array.from(
               el.querySelectorAll(
-                '.item-tile .tile-name strong,.item-tile:has(.missing-count) .item-facts,.memory-modes button',
+                '.item-tile .tile-name strong,.item-tile.entry .item-facts,.memory-modes button',
               ),
             );
             return (

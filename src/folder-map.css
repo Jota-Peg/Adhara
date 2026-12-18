@@ -139,6 +139,12 @@
     gap: 2px;
     padding-inline: 3px;
   }
+  .contextual-canvas .item-tile.entry .tile-foot:not(:has(.tile-inspect)) {
+    flex-wrap: wrap;
+    gap: 0 2px;
+    padding: 0 5px;
+    line-height: 14px;
+  }
   .contextual-canvas .item-tile .tile-foot:has(.missing-count) > span:last-child {
     gap: 1px;
     word-spacing: -2px;
@@ -459,6 +465,7 @@ html[data-theme] .memory-box button[aria-current] {
   height: 52px;
   padding: 0 12px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 28px 20px;
 }
 .memory-header:has(.memory-preview) {
@@ -708,6 +715,15 @@ html[data-theme] .memory-leaf .memory-reopen {
   html[data-theme] .memory-leaf button {
     padding-inline: 6px;
     gap: 4px;
+  }
+}
+
+@container (width < 174px) {
+  .memory-box .memory-modes {
+    margin-inline: -4px;
+  }
+  .memory-box .memory-modes button {
+    word-spacing: -1px;
   }
 }
 
