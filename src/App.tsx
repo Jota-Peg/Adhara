@@ -926,6 +926,7 @@ export default function App() {
   const contentRef = useRef<HTMLDivElement>(null);
   const lastReading = useRef<number | undefined>(undefined);
   const readingsAsked = useRef(0);
+  const appliedReading = useRef(0);
   const readingOf = useRef(new WeakMap<Model, number>());
   const [contentVersion, setContentVersion] = useState(0);
   const [lineJump, setLineJump] = useState(0);
@@ -1791,6 +1792,7 @@ export default function App() {
     setBusy(true);
     if (!quiet) setError('');
     const noteVersionAtRequest = savedNoteVersion.current;
+    const readingAtRequest = appliedReading.current;
     const started = performance.now();
     const traced = keepView && trace ? { start: trace.nodes[0], end: trace.nodes.at(-1)! } : null;
     const reading = ['open', 'close', 'refresh', 'reorder', 'edit/delete'].includes(operation)
@@ -1798,11 +1800,14 @@ export default function App() {
       : undefined;
     try {
       const next = await loadModel(operation, body);
-      if (reading) readingOf.current.set(next, reading);
-      if (reading)
+      if (operation === 'workspace' && appliedReading.current !== readingAtRequest) return next;
+      if (reading) {
+        appliedReading.current = reading;
+        readingOf.current.set(next, reading);
         requestAnimationFrame(() =>
           requestAnimationFrame(() => (lastReading.current = performance.now() - started)),
         );
+      }
       // A late workspace snapshot must never erase a save acknowledged after the request began.
       for (const [id, saved] of confirmedNotes.current)
         if (saved.version > noteVersionAtRequest) next.notes[id] = saved.value;
