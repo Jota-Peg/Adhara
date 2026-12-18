@@ -262,7 +262,7 @@ test('the root of aurora shows its items, the 42 references summed and placed, a
   await expect(facts('convencao')).toHaveText('2 arquivos · instruções próprias');
   await expect(card(view, at('convencao')).locator('.item-tile')).toHaveAttribute(
     'title',
-    at('convencao'),
+    `Abrir pasta convencao\n${at('convencao')}`,
   );
   await expect(facts('equipes')).toHaveText('2 arquivos · 1 dentro');
   await expect(facts('hub')).toHaveText('12 arquivos');
